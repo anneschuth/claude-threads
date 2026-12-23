@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.42.1] - 2026-12-23
+
+### Security
+- `cross-spawn` 7.0.6 → 7.1.2: one critical and two high advisories, all command or argument injection on Windows (#688).
+- `ws` 8.22.1 → 8.23.2: one high advisory, memory exhaustion through automatic pong responses (#690).
+- `es-toolkit` 1.53.0 → 1.54.0: one high advisory, code injection through the `compat` `template` function (#695). It comes in through `ink`, the terminal UI library.
+
 ## [1.42.0] - 2026-11-15
 
 ### Added
