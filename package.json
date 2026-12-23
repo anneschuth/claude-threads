@@ -75,7 +75,7 @@
     "@redactpii/node": "^1.0.19",
     "cli-spinners": "^3.3.0",
     "commander": "^14.0.2",
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^8.0.0",
     "diff": "^8.0.3",
     "express-rate-limit": "^8.7.1",
     "hono": "4.13.18",
