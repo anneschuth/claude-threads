@@ -196,6 +196,14 @@ describe('fireRoutine with a target: what it leaves alone', () => {
     expect(posts).toHaveLength(0);
   });
 
+  test('starts nothing while the bot is waiting to shut down', async () => {
+    const { ctx, posts } = setup(pausedRecord());
+    (ctx.state as { isShuttingDown: boolean }).isShuttingDown = true;
+    expect(await fire(ctx)).toEqual({ status: 'skipped', reason: 'the bot was restarting' });
+    expect(posts).toHaveLength(0);
+    expect(sessions.size).toBe(0);
+  });
+
   test('skips while a person is already resuming it', async () => {
     const { ctx } = setup(pausedRecord());
     lifecycle._inFlightSessionStarts.set(KEY, Promise.resolve());

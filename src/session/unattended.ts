@@ -3,6 +3,7 @@
  * and watch fires. One policy for the gates both runners had hand-copied:
  *
  *   platform registered?      → else 'skipped'
+ *   bot not shutting down?    → else 'skipped'
  *   creator still authorized? → else 'unauthorized' (observable, so the
  *                               caller can disable the routine/watch —
  *                               startSession's own fail-closed gate returns
@@ -18,7 +19,7 @@
  *                               cooldown/period without a run)
  *
  * `resumeUnattendedSession` is the counterpart for routines bound to an
- * existing session. It shares the first three gates and adds its own.
+ * existing session. It shares the first four gates and adds its own.
  */
 
 import type { SessionContext } from '../operations/session-context/index.js';
@@ -52,6 +53,14 @@ function admit(opts: AdmissionRequest): { platform: PlatformClient } | { refused
   if (!platform) {
     log.debug(`${label}: platform ${platformId} not registered — skipping`);
     return { refused: { status: 'skipped', reason: 'the platform is not connected' } };
+  }
+
+  // Shutdown can wait minutes for open turns, and does not wait for new ones.
+  // A run started now would be killed halfway; a skipped routine is retried
+  // after the restart if its window is still open.
+  if (ctx.state.isShuttingDown) {
+    log.debug(`${label}: the bot is shutting down — skipping this run`);
+    return { refused: { status: 'skipped', reason: 'the bot was restarting' } };
   }
 
   if (!isAuthorizedForSession({ username: createdBy, platform, sessionAllowedUsers: undefined })) {
