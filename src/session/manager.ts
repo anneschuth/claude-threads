@@ -823,6 +823,7 @@ export class SessionManager extends EventEmitter {
       }
     }
 
+    const isPaused = session.lifecycle.state === 'paused' || session.lifecycle.state === 'interrupted';
     const state: PersistedSession = {
       platformId: session.platformId,
       threadId: session.threadId,
@@ -831,6 +832,8 @@ export class SessionManager extends EventEmitter {
       startedByDisplayName: session.startedByDisplayName,
       startedAt: session.startedAt.toISOString(),
       lastActivityAt: session.lastActivityAt.toISOString(),
+      // A paused session was stopped on purpose or already told its thread why.
+      openTurnAt: isPaused ? undefined : session.openTurnAt?.toISOString(),
       sessionNumber: session.sessionNumber,
       workingDir: session.workingDir,
       planApproved: session.planApproved,
@@ -857,7 +860,7 @@ export class SessionManager extends EventEmitter {
       needsContextPromptOnNextMessage: session.needsContextPromptOnNextMessage,
       lifecyclePostId: session.lifecyclePostId,
       lifecycleNotice: session.lifecycleNotice,
-      isPaused: session.lifecycle.state === 'paused' || session.lifecycle.state === 'interrupted',
+      isPaused,
       sessionTitle: session.sessionTitle,
       sessionDescription: session.sessionDescription,
       sessionTags: session.sessionTags,
@@ -1296,6 +1299,9 @@ export class SessionManager extends EventEmitter {
           activeToResume.push(state);
         }
       }
+      // Cut-off turns first: past the session limit a resume is skipped, and
+      // these are the ones whose thread still has to hear about it.
+      activeToResume.sort((a, b) => Number(!!b.openTurnAt) - Number(!!a.openTurnAt));
 
       if (pausedToSkip.length > 0) {
         log.info(`⏸️ ${pausedToSkip.length} session(s) remain paused (waiting for user message)`);

@@ -421,6 +421,14 @@ export interface Session {
   // Processing state - true when Claude is actively processing a request
   isProcessing: boolean;
 
+  /**
+   * When the turn that is open right now started; undefined between turns.
+   * Unlike `isProcessing` this is persisted, at the moment the turn opens: a
+   * SIGKILL or OOM leaves no chance to write it on the way out. A record that
+   * still has it at boot is a turn that never finished (#533).
+   */
+  openTurnAt?: Date;
+
   // Usage stats from Claude CLI (updated on each result event)
   usageStats?: SessionUsageStats;
   /**

@@ -557,6 +557,9 @@ function createMessageManager(
     emitSessionUpdate: (updates) => {
       ctx.ops.emitSessionUpdate(session.sessionId, updates);
     },
+    persistSession: () => {
+      ctx.ops.persistSession(session);
+    },
     // Tunable streaming cadence (ResolvedLimits.flushDelayMs → SessionConfig).
     flushDelayMs: ctx.config.flushDelayMs,
   });
@@ -1844,6 +1847,23 @@ async function resumeSessionImpl(
       );
     }
 
+    // A turn was open when the bot went away, and nobody has been told. The
+    // notice above cannot carry this: it usually edits the shutdown post, which
+    // notifies no one, and a quiet platform may not show it at all. Like
+    // `abnormal-exit` this reports a failure, so no visibility setting hides it.
+    if (state.openTurnAt && !askedForByAPerson) {
+      const cause = trigger === 'platform-enabled' ? 'the platform was disabled' : 'the bot stopped';
+      await withErrorHandling(
+        () => post(
+          session,
+          'warning',
+          `${sessionFormatter.formatBold('Turn cut off')} - Claude was still working when ${cause}, and that turn did not finish. ` +
+          `Its last step may have taken effect without being recorded, so have Claude check before repeating it. Send a message to continue.`,
+        ),
+        { action: 'Post cut-off turn notice', session },
+      );
+    }
+
     // Update session header
     await ctx.ops.updateSessionHeader(session);
 
@@ -2140,6 +2160,10 @@ export async function handleExit(
     });
     return;
   }
+
+  // The process is gone, and every path below tells the thread so. Leaving the
+  // turn open would blame the next bot restart for it as well.
+  session.openTurnAt = undefined;
 
   // If session was interrupted, preserve for resume (only if Claude has responded)
   if (session.lifecycle.state === 'interrupted') {

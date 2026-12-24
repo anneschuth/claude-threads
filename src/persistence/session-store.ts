@@ -84,6 +84,12 @@ export function isRevivable(session: PersistedSession): boolean {
 }
 
 /**
+ * How long `cleanStale()` spares a session whose turn was cut off. Bounded, so
+ * a platform that was removed from the config does not keep its records forever.
+ */
+const OPEN_TURN_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
  * Persisted session state for resuming after bot restart
  */
 export interface PersistedSession {
@@ -112,6 +118,7 @@ export interface PersistedSession {
    */
   taskTrackerState?: PersistedTrackedTask[];
   lastActivityAt: string;        // For stale cleanup
+  openTurnAt?: string;           // ISO date the open turn started; absent between turns, when paused, and on old data
   planApproved: boolean;
   // Worktree support
   worktreeInfo?: WorktreeInfo;              // Active worktree info
@@ -356,6 +363,12 @@ export class SessionStore {
       if (session.threadId.startsWith('dcm:')) continue;
 
       const lastActivity = new Date(session.lastActivityAt).getTime();
+
+      // A turn that was cut off is reported when the session resumes at boot.
+      // This cleanup runs first, so aging the record out here would lose that
+      // report for exactly the long outages where nobody noticed (#533).
+      if (session.openTurnAt && !session.isPaused && now - lastActivity <= OPEN_TURN_GRACE_MS) continue;
+
       if (now - lastActivity > maxAgeMs) {
         staleIds.push(sessionId);
         session.cleanedAt = new Date().toISOString();
