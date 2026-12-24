@@ -86,6 +86,13 @@ export async function createRoutine(
   }
 
   const { parsed, timezoneDefaulted } = result;
+  // Stricter than the owner gate above, which also admits allowlisted
+  // colleagues: this routine would wake someone's own conversation (#570).
+  if (parsed.target === 'thread' && username !== session.startedBy) {
+    await post(session, 'warning', `🕘 Only ${formatter.formatUserMention(session.startedBy)} can create a routine that resumes this session. Leave out "in this thread" to have each run start a new one.`);
+    sessionLog(session).warn(`🕘 @${username} tried to create a routine that resumes @${session.startedBy}'s session`);
+    return;
+  }
   const tzNote = timezoneDefaulted
     ? `\n${formatter.formatItalic(`Timezone defaulted to the bot host's ${parsed.schedule.timezone} — name one explicitly ("9am Pacific") to override.`)}`
     : '';
@@ -118,12 +125,16 @@ export async function postRoutineConfirmation(
   const choiceLine = offerAutonomous
     ? '👍 save (Claude asks approval before each action) · ✅ save + run autonomously (no approval prompts) · 👎 discard'
     : 'React 👍 to save or 👎 to discard.';
+  const runsIn = parsed.target === 'thread'
+    ? 'this thread. Each run resumes this session if it is paused, and is skipped while the session is active or once it has been stopped.'
+    : 'a new thread each time.';
   const confirmPost = await postInteractiveAndRegister(
     session,
     `${heading}\n` +
     `${formatter.formatBold('Schedule:')} ${describeSchedule(parsed.schedule)}\n` +
+    `${formatter.formatBold('Runs in:')} ${runsIn}\n` +
     `${formatter.formatBold('Task:')} ${parsed.prompt}${opts.extraNote ?? ''}\n\n` +
-    `${formatter.formatItalic(`Each run starts a full Claude session in a new thread. ${choiceLine}`)}`,
+    `${formatter.formatItalic(`Each run ${parsed.target === 'thread' ? 'uses' : 'starts'} a full Claude session. ${choiceLine}`)}`,
     reactions,
     (postId, threadId) => ctx.ops.registerPost(postId, threadId),
   );
@@ -315,14 +326,23 @@ export async function manageRoutines(
     command: 'routines',
     actions: 'pause|resume|delete|run',
     createHint: '!routine every weekday at 9:00, <task>',
-    headlineSuffix: 'each run starts a full Claude session in a new thread:',
+    headlineSuffix: 'each run is a full Claude session, in a new thread unless noted:',
     describe: (r, formatter) => {
       const status = r.enabled ? '' : ' — ⏸️ paused';
       const last = r.lastRunAt ? ` · last run ${formatIsoMinute(r.lastRunAt)} (${r.lastRunStatus})` : '';
-      return `${formatter.formatBold(r.name)} — ${describeSchedule(r.schedule)} · by ${formatter.formatCode('@' + r.createdBy)}${postureMarker(r)}${status}${last}`;
+      const where = !r.target ? '' : r.target.threadId === session.threadId
+        ? ' · resumes this thread'
+        : ` · resumes ${formatter.formatLink('its thread', session.platform.getThreadLink(r.target.threadId))}`;
+      const skips = r.consecutiveSkips ?? 0;
+      const skipped = skips > 0 ? ` · ⚠️ skipped ${skips}× in a row (${r.lastSkipReason ?? 'unknown'})` : '';
+      return `${formatter.formatBold(r.name)} — ${describeSchedule(r.schedule)}${where} · by ${formatter.formatCode('@' + r.createdBy)}${postureMarker(r)}${status}${last}${skipped}`;
     },
     list: () => ctx.state.routinesStore.list(platformId),
-    update: (id, patch) => ctx.state.routinesStore.update(platformId, id, patch),
+    update: (id, patch) => ctx.state.routinesStore.update(
+      platformId, id,
+      // Re-enabling starts both streaks over.
+      patch.enabled ? { ...patch, consecutiveSkips: 0 } : patch,
+    ),
     remove: (id) => ctx.state.routinesStore.remove(platformId, id),
     // `run` spawns a full unattended session under the routine creator's
     // identity, outside the thread a guest was invited to — hence the
@@ -331,10 +351,16 @@ export async function manageRoutines(
     extraAction: async (action, routine) => {
       if (action !== 'run') return;
       const formatter = session.platform.getFormatter();
-      await post(session, 'info', `🕘 Running ${formatter.formatBold(routine.name)} now — it will post in a new thread.`);
-      const status = await ctx.ops.fireRoutineNow(platformId, routine);
+      // Under `approvals: owner` nobody else can wake a session by message or
+      // reaction either; a manual run must not be the way around that.
+      if (routine.target && username !== routine.target.owner) {
+        await post(session, 'warning', `🕘 Only ${formatter.formatCode('@' + routine.target.owner)} can run this routine by hand: it resumes their session.`);
+        return;
+      }
+      await post(session, 'info', `🕘 Running ${formatter.formatBold(routine.name)} now — ${routine.target ? 'it resumes the thread it belongs to' : 'it will post in a new thread'}.`);
+      const { status, reason } = await ctx.ops.fireRoutineNow(platformId, routine);
       if (status === 'skipped') {
-        await post(session, 'warning', `🕘 Could not run now (session limit reached or platform busy) — try again shortly.`);
+        await post(session, 'warning', `🕘 Could not run now: ${reason ?? 'the platform is busy'}.`);
       } else if (status === 'unauthorized') {
         await post(session, 'warning', `🕘 The routine's creator ${formatter.formatCode('@' + routine.createdBy)} is no longer authorized — routine disabled.`);
       } else if (status === 'failed') {

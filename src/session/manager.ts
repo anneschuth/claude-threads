@@ -21,7 +21,7 @@ import type { PersistedTrackedTask } from '../operations/task-tracker.js';
 import { GitHubEmailsStore } from '../persistence/github-emails-store.js';
 import { WorktreeMode, type LimitsConfig, type ResolvedLimits, type ClaudeAccount, type UsageConfig, type PermissionMode, type OverheadVisibility, type PlatformOverhead, type ResolvedMemoryConfig, DEFAULT_OVERHEAD_VISIBILITY, DEFAULT_LIFECYCLE_DELIVERY, DEFAULT_TURN_MARKER, DEFAULT_MEMORY_CONFIG, DEFAULT_TOOL_ACTIVITY, DEFAULT_BUG_REPORT_REPO, resolveLimits, effectivePermissionMode } from '../config/index.js';
 import { MemoryStore } from '../memory/store.js';
-import { RoutinesStore, type Routine, type RoutineRunStatus } from '../persistence/routines-store.js';
+import { RoutinesStore, type Routine, type RoutineFireOutcome } from '../persistence/routines-store.js';
 import { WatchesStore } from '../persistence/watches-store.js';
 import { WatchEvaluator } from '../watches/evaluator.js';
 import { fireWatch } from '../watches/runner.js';
@@ -867,6 +867,7 @@ export class SessionManager extends EventEmitter {
       claudeAccountId: session.claudeAccountId,
       sessionHeaderMode: session.sessionHeaderMode,
       unattended: session.unattended,
+      routineResume: session.routineResume,
     };
     this.sessionStore.save(session.sessionId, state);
   }
@@ -1563,8 +1564,8 @@ export class SessionManager extends EventEmitter {
    * Fire one routine outside its schedule (`!routines run <n>`). Shares the
    * scheduler's bookkeeping but never consumes the period's scheduled fire.
    */
-  private async fireRoutineNowImpl(platformId: string, routine: Routine): Promise<RoutineRunStatus | 'unauthorized'> {
-    if (!this.routineScheduler) return 'skipped';
+  private async fireRoutineNowImpl(platformId: string, routine: Routine): Promise<RoutineFireOutcome> {
+    if (!this.routineScheduler) return { status: 'skipped', reason: 'the scheduler is not running' };
     return this.routineScheduler.fire(platformId, routine, new Date(), false);
   }
 

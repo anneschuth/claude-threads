@@ -23,7 +23,7 @@ import {
   MAX_CONSECUTIVE_FAILURES,
   type Routine,
   type RoutinesStore,
-  type RoutineRunStatus,
+  type RoutineFireOutcome,
 } from '../persistence/routines-store.js';
 import { recordFireOutcome } from '../persistence/fire-outcome.js';
 
@@ -137,6 +137,22 @@ export function isRoutineDue(routine: Routine, now: Date): boolean {
   return true;
 }
 
+/**
+ * Bookkeeping for a skipped scheduled fire. A skip does not anchor the period,
+ * so the scheduler retries every minute until the window closes; the streak
+ * must grow once per period, not once per retry.
+ */
+function skipPatch(routine: Routine, now: Date, reason: string | undefined): Partial<Pick<Routine, 'consecutiveSkips' | 'lastSkippedAt' | 'lastSkipReason'>> {
+  const last = routine.lastSkippedAt ? new Date(routine.lastSkippedAt) : undefined;
+  const alreadyCounted = last !== undefined && !Number.isNaN(last.getTime()) &&
+    periodKey(routine, last) === periodKey(routine, now);
+  return {
+    lastSkippedAt: now.toISOString(),
+    lastSkipReason: reason ?? 'unknown',
+    consecutiveSkips: (routine.consecutiveSkips ?? 0) + (alreadyCounted ? 0 : 1),
+  };
+}
+
 export interface RoutineSchedulerOptions {
   store: RoutinesStore;
   /** Platform ids to scan each tick (only connected/registered platforms). */
@@ -144,12 +160,12 @@ export interface RoutineSchedulerOptions {
   /** Per-platform feature toggle. */
   isRoutinesEnabled(platformId: string): boolean;
   /**
-   * Fire one routine. Returns the run status; throwing counts as 'failed'.
+   * Fire one routine. Returns the run outcome; throwing counts as 'failed'.
    * 'skipped' (e.g. MAX_SESSIONS reached) does not advance the period anchor
    * or the failure counter — the routine retries within its window.
    * 'unauthorized' disables the routine (creator lost authorization).
    */
-  fireRoutine(platformId: string, routine: Routine): Promise<RoutineRunStatus | 'unauthorized'>;
+  fireRoutine(platformId: string, routine: Routine): Promise<RoutineFireOutcome>;
   /** Post a channel notice when a routine is auto-disabled. Best-effort. */
   notifyDisabled(platformId: string, routine: Routine, reason: string): Promise<void>;
   intervalMs?: number;
@@ -211,13 +227,17 @@ export class RoutineScheduler {
    * manual `!routines run` path (manual runs pass `anchorPeriod: false` so
    * they never consume the scheduled fire of the current period).
    */
-  async fire(platformId: string, routine: Routine, now: Date, anchorPeriod = true): Promise<RoutineRunStatus | 'unauthorized'> {
-    let status: RoutineRunStatus | 'unauthorized';
+  async fire(platformId: string, routine: Routine, now: Date, anchorPeriod = true): Promise<RoutineFireOutcome> {
+    let outcome: RoutineFireOutcome;
     try {
-      status = await this.opts.fireRoutine(platformId, routine);
+      outcome = await this.opts.fireRoutine(platformId, routine);
     } catch (err) {
       log.warn(`Routine "${routine.name}" (${platformId}) failed: ${(err as Error).message}`);
-      status = 'failed';
+      outcome = { status: 'failed' };
+    }
+    const { status, reason } = outcome;
+    if (status === 'skipped') {
+      log.info(`Routine "${routine.name}" (${platformId}) skipped: ${reason ?? 'no reason given'}`);
     }
 
     // Shared state machine (recordFireOutcome) — it also guarantees the
@@ -235,16 +255,21 @@ export class RoutineScheduler {
       createdBy: routine.createdBy,
       runNoun: 'runs',
       disableUnauthorized: () => this.opts.store.update(platformId, routine.id, { enabled: false, lastRunStatus: 'failed' }),
-      recordStatusOnly: (s) => this.opts.store.update(platformId, routine.id, { lastRunStatus: s }),
+      recordStatusOnly: (s) => this.opts.store.update(platformId, routine.id, {
+        lastRunStatus: s,
+        // Manual runs leave the skip streak alone, like the failure streak.
+        ...(s === 'skipped' && anchorPeriod ? skipPatch(routine, now, reason) : {}),
+      }),
       recordCounted: (s, failures) => this.opts.store.update(platformId, routine.id, {
         lastRunAt: now.toISOString(),
         lastRunStatus: s,
         consecutiveFailures: failures,
+        consecutiveSkips: 0,
       }),
       disable: () => this.opts.store.update(platformId, routine.id, { enabled: false }),
       notifyDisabled: (reason) => this.opts.notifyDisabled(platformId, routine, reason),
       logError: (message) => log.error(`Routine "${routine.name}" (${platformId}) bookkeeping failed: ${message}`),
     });
-    return status;
+    return outcome;
   }
 }

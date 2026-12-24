@@ -988,7 +988,7 @@ describe('SessionManager', () => {
         'needsContextPromptOnNextMessage', 'lifecyclePostId', 'lifecycleNotice', 'isPaused', 'sessionTitle',
         'sessionDescription', 'sessionTags', 'pullRequestUrl', 'messageCount',
         'resumeFailCount', 'claudeAccountId', 'sessionHeaderMode', 'taskTrackerState',
-        'unattended',
+        'unattended', 'routineResume',
       ]);
       expect(new Set(Object.keys(written))).toEqual(expectedKeys);
 

@@ -16,15 +16,26 @@
  *                               a follow-up)
  *   started and registered?   → else 'skipped' (phantom-'ok' would burn a
  *                               cooldown/period without a run)
+ *
+ * `resumeUnattendedSession` is the counterpart for routines bound to an
+ * existing session. It shares the first three gates and adds its own.
  */
 
 import type { SessionContext } from '../operations/session-context/index.js';
 import type { PlatformClient } from '../platform/index.js';
 import type { Session } from './types.js';
 import { isAuthorizedForSession } from './authorization.js';
-import { isSessionStartInFlight, startSession } from './lifecycle.js';
+import {
+  isSessionStartInFlight,
+  resumeSession,
+  reviveTombstone,
+  startSession,
+  type RoutineResumeTrigger,
+} from './lifecycle.js';
+import { isRevivable } from '../persistence/session-store.js';
+import type { RoutineFireOutcome, RoutineTarget } from '../persistence/routines-store.js';
 
-export async function runUnattendedSession(opts: {
+interface AdmissionRequest {
   ctx: SessionContext;
   platformId: string;
   /** The user the session runs as; re-gated against the platform allowlist per fire. */
@@ -32,6 +43,30 @@ export async function runUnattendedSession(opts: {
   /** Log prefix, e.g. `Routine "daily standup"`. */
   label: string;
   log: { debug(message: string): void; warn(message: string): void };
+}
+
+/** The gates every unattended run passes, whether it starts or resumes a session. */
+function admit(opts: AdmissionRequest): { platform: PlatformClient } | { refused: RoutineFireOutcome } {
+  const { ctx, platformId, createdBy, label, log } = opts;
+  const platform = (ctx.state.platforms as ReadonlyMap<string, PlatformClient>).get(platformId);
+  if (!platform) {
+    log.debug(`${label}: platform ${platformId} not registered — skipping`);
+    return { refused: { status: 'skipped', reason: 'the platform is not connected' } };
+  }
+
+  if (!isAuthorizedForSession({ username: createdBy, platform, sessionAllowedUsers: undefined })) {
+    log.warn(`${label}: creator @${createdBy} no longer authorized on ${platformId}`);
+    return { refused: { status: 'unauthorized' } };
+  }
+
+  if (ctx.state.sessions.size >= ctx.config.maxSessions) {
+    log.debug(`${label}: at MAX_SESSIONS — skipping this run`);
+    return { refused: { status: 'skipped', reason: 'the session limit was reached' } };
+  }
+  return { platform };
+}
+
+export async function runUnattendedSession(opts: AdmissionRequest & {
   /**
    * Resolve the thread to anchor the session on — may post a root message
    * (routines) or return the triggering message's thread (watches). Runs
@@ -50,34 +85,20 @@ export async function runUnattendedSession(opts: {
    * must not silently execute tools unless the creator explicitly opted out.
    */
   forceApproval?: boolean;
-}): Promise<'ok' | 'skipped' | 'unauthorized'> {
+}): Promise<RoutineFireOutcome> {
   const { ctx, platformId, createdBy, label, log } = opts;
 
-  const platforms = ctx.state.platforms as ReadonlyMap<string, PlatformClient>;
-  const platform = platforms.get(platformId);
-  if (!platform) {
-    log.debug(`${label}: platform ${platformId} not registered — skipping`);
-    return 'skipped';
-  }
+  const admission = admit(opts);
+  if ('refused' in admission) return admission.refused;
 
-  if (!isAuthorizedForSession({ username: createdBy, platform, sessionAllowedUsers: undefined })) {
-    log.warn(`${label}: creator @${createdBy} no longer authorized on ${platformId}`);
-    return 'unauthorized';
-  }
-
-  if (ctx.state.sessions.size >= ctx.config.maxSessions) {
-    log.debug(`${label}: at MAX_SESSIONS — skipping this run`);
-    return 'skipped';
-  }
-
-  const threadRoot = await opts.resolveAnchor(platform);
-  if (!threadRoot) return 'skipped';
+  const threadRoot = await opts.resolveAnchor(admission.platform);
+  if (!threadRoot) return { status: 'skipped', reason: 'there was no thread to run in' };
 
   const sessions = ctx.state.sessions as ReadonlyMap<string, Session>;
   const sessionKey = ctx.ops.getSessionId(platformId, threadRoot);
   if (sessions.has(sessionKey) || isSessionStartInFlight(sessionKey)) {
     log.debug(`${label}: thread already hosts a session (or one is starting) — skipping`);
-    return 'skipped';
+    return { status: 'skipped', reason: 'the thread already had a session' };
   }
 
   await startSession(
@@ -108,7 +129,67 @@ export async function runUnattendedSession(opts: {
   // verify the session actually registered before reporting success.
   if (!sessions.has(sessionKey)) {
     log.debug(`${label}: startSession declined to start a session — skipping`);
-    return 'skipped';
+    return { status: 'skipped', reason: 'the session could not start' };
   }
-  return 'ok';
+  return { status: 'ok' };
+}
+
+/**
+ * Resume the session a routine is bound to and hand it the routine's prompt
+ * (#570). Only a session that is not running qualifies: permissions and tool
+ * gates are fixed when the CLI is spawned, so the respawn is the one moment
+ * this run's posture can be applied.
+ *
+ * Everything that is not a resumable session is a skip, never a fresh start.
+ * The user asked for this conversation, not for a new one.
+ */
+export async function resumeUnattendedSession(opts: AdmissionRequest & {
+  target: RoutineTarget;
+  /** Full prompt, including the framing that says no live user sent it. */
+  prompt: string;
+  trigger: RoutineResumeTrigger;
+}): Promise<RoutineFireOutcome> {
+  const { ctx, platformId, target, label, log } = opts;
+  const skip = (reason: string): RoutineFireOutcome => {
+    log.debug(`${label}: ${reason} — skipping`);
+    return { status: 'skipped', reason };
+  };
+
+  const sessions = ctx.state.sessions as ReadonlyMap<string, Session>;
+  const sessionKey = ctx.ops.getSessionId(platformId, target.threadId);
+  // Ahead of the shared gates: an active session is the ordinary reason to
+  // skip, and at MAX_SESSIONS it would otherwise be reported as a full bot.
+  if (sessions.has(sessionKey) || isSessionStartInFlight(sessionKey)) {
+    return skip('the session was active');
+  }
+
+  const admission = admit(opts);
+  if ('refused' in admission) return admission.refused;
+
+  const state = ctx.state.sessionStore.findByThreadIdAnyState(target.threadId, platformId);
+  if (!state) return skip('the session no longer exists');
+
+  const sameSession =
+    state.startedBy === target.owner &&
+    (state.claudeSessionId === target.claudeSessionId || state.startedAt === target.sessionStartedAt);
+  if (!sameSession) return skip('the thread now has a different session');
+  // Stopped by the user stays stopped; only an aged-out record may come back.
+  if (!isRevivable(state)) return skip('the session was stopped');
+
+  reviveTombstone(state, ctx, label);
+  await resumeSession(state, ctx, undefined, opts.trigger);
+
+  const session = sessions.get(sessionKey);
+  if (!session?.messageManager || !session.claude.isRunning()) {
+    log.warn(`${label}: the session could not be resumed`);
+    return { status: 'failed' };
+  }
+  // Someone wrote in the thread while the CLI was starting. It is their
+  // session again, and the prompt would interleave with their turn.
+  if (!session.routineResume) return skip('someone picked up the session');
+
+  session.messageCount++;
+  // No username: this turn must not be attributed to the owner.
+  const sent = await session.messageManager.handleUserMessage(opts.prompt);
+  return sent ? { status: 'ok' } : { status: 'failed' };
 }

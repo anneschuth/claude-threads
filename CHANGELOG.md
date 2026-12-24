@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A routine can resume a paused session instead of starting a new one** (#570, thanks @kaza for the design). `!routine every hour, in this thread, check the migration and continue or report` wakes the session it was created in, so long-running work that stalled overnight gets a nudge with its own history in front of it. The confirmation card names the target, and only the session owner can create or approve such a routine. A run is skipped while the session is active, after `!stop`, or when the thread has since got another session. The resumed run is unattended and follows the routine's approval posture until someone sends a message in the thread.
+- **`!routines` shows skipped runs.** A routine that keeps being skipped now lists how many scheduled runs it missed in a row and why, and `!routines run <n>` gives the reason when it cannot run.
+
 ## [1.42.1] - 2026-12-23
 
 ### Security

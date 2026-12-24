@@ -876,6 +876,9 @@ export async function setSessionPermissionMode(
   //   who opted into `default` doesn't silently lose it on resume.
   session.permissionModeOverride = mode;
   session.forceInteractivePermissions = mode === 'default';
+  // An explicit choice by the owner replaces the mode a routine imposed on its
+  // run. The session stays unattended until someone sends a message.
+  if (session.routineResume) session.routineResume.forceInteractive = false;
 
   sessionLog(session).info(`🔐 Setting permission mode to "${mode}"`);
   auditCommand(session, 'permissions', mode, username);
