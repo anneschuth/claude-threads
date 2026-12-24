@@ -215,6 +215,16 @@ export function handleEventPreProcessing(
   // Reset activity and clear timeout tracking (prevents updating stale posts in long threads)
   resetSessionActivity(session);
 
+  // Most turns are opened by handleUserMessage, but not all: the first prompt,
+  // an approval sent over stdin, and a message queued during the previous turn
+  // only show up here, as output with no turn on record. A subagent's output is
+  // no evidence of a turn, it can arrive after the result.
+  const opensTurn = event.type === 'assistant' && !isSidechainEvent(event) && !session.openTurnAt;
+  if (opensTurn) {
+    session.openTurnAt = new Date();
+    if (session.lifecycle.hasClaudeResponded) ctx.ops.persistSession(session);
+  }
+
   // On first meaningful response from Claude, mark session as safe to resume and persist
   if (!session.lifecycle.hasClaudeResponded && (event.type === 'assistant' || event.type === 'tool_use')) {
     markClaudeResponded(session);
@@ -398,6 +408,10 @@ export function handleEventPostProcessing(
   if (event.type === 'result') {
     ctx.ops.stopTyping(session);
     session.isProcessing = false;
+    // Killing the CLI on shutdown makes it report the open turn as failed.
+    // That is the restart cutting the turn off, not the turn ending.
+    const cutOffByShutdown = ctx.state.isShuttingDown && event.is_error === true;
+    if (!cutOffByShutdown) session.openTurnAt = undefined;
     ctx.ops.emitSessionUpdate(session.sessionId, { status: getSessionStatus(session) });
     updateUsageStats(session, event, ctx);
     // Persist at every turn end so the incremental task-tracker snapshot
