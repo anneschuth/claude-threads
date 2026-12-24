@@ -655,7 +655,7 @@ The version is checked at startup against a three-tier policy
 | CLI version | Behavior |
 |-------------|----------|
 | Below `2.0.74` (hard floor) | Error message and **exit** — the bot can't work at all |
-| `>=2.0.74 <2.2.0` (verified range; latest verified: 2.1.314) | Runs normally |
+| `>=2.0.74 <2.2.0` (verified range; latest verified: 2.1.358) | Runs normally |
 | Newer 2.x above the verified range | **Warn-and-run**: startup warning + "⚠️ untested" marker in the sticky message and session headers. A new CLI minor must not take every bot down until a claude-threads release ships |
 | A new major (3.x+) | Error message and **exit** — different contract, warn-and-run would be reckless |
 
@@ -666,7 +666,7 @@ next to the CLI version in the sticky message and session headers.
 
 To install the latest verified version:
 ```bash
-npm install -g @anthropic-ai/claude-code@2.1.314
+npm install -g @anthropic-ai/claude-code@2.1.358
 ```
 
 The Claude CLI version is displayed:
@@ -677,7 +677,8 @@ The Claude CLI version is displayed:
 **Updating the verified range:** when a new CLI minor ships, run the manual
 e2e (`tests/e2e-real-cli/decision-bridge-e2e.ts`), re-capture the reference
 event streams (`tests/e2e-real-cli/capture-events.ts`) and diff them against
-`tests/integration/fixtures/real-cli-captures/` for dialect drift, do a live
+`tests/integration/fixtures/real-cli-captures/` for dialect drift, check that
+`parseUsageOutput` still reads `claude -p "/usage"`, do a live
 smoke, then bump `CLAUDE_CLI_VERIFIED_RANGE` / `CLAUDE_CLI_LATEST_VERIFIED`
 in `src/claude/version-check.ts` (and `CLAUDE_CLI_MIN_VERSION` /
 `CLAUDE_CLI_SUPPORTED_MAJOR` only when the floor or major actually moves) in

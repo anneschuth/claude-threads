@@ -1,7 +1,7 @@
 # Real Claude CLI reference captures
 
 Verbatim stream-json event streams recorded from the **real** Claude CLI
-(2.1.251 — each file's `_meta` line records its exact version), one
+(see the re-capture sections below; each file's `_meta` line records its exact version), one
 JSONL file per flow. Each file starts with a `_meta` line
 recording the CLI version, argv, and the prompts that drove the flow.
 
@@ -28,6 +28,30 @@ These captures are the **ground truth** for the integration mock CLI
 (`../mock-claude/runner.ts`): every event shape the mock emits was written
 against them. When the mock and a capture disagree, the capture wins — fix
 the mock.
+
+## Re-captured against 2.1.358 (2026-12-24)
+
+Every flow here except `compact-failed` was recorded fresh against 2.1.358.
+
+**No event shape the bot reads moved**, and every flow ends with the same
+result subtype and `terminal_reason`. `/compact` is followed again by two
+`user` events with plain-string content (the summary and the "Compacted"
+stdout); `transformUser` skips string content. The rest is new fields without
+a reader in `src/`: `written_at` on most events; `sandbox_enabled`,
+`served_by_anthropic` and two `ultrathink_*` flags on `system/init`;
+`credential_expires_at` and sometimes `tool_calls` on `result`; `usageScopes`
+in `rate_limit_info`; `accepts_messages`, `wakes_on_message` and
+`report_message_uuids` on the `system/task_*` events. `rate_limit_info` has no
+`five_hour` window here because the recording account reported none, on
+2.1.314 as well.
+
+The change that did matter is not in these files: the text of `/usage` gained
+a "day 3 of 7" segment, which `parseUsageOutput` rejected. Run
+`claude -p "/usage" --output-format json` through that parser on every new CLI.
+
+`scrub-capture.ts` now blanks the login expiry and the ids in `usageScopes`.
+One tool name that came from the recording session was removed from
+`system/init` by hand.
 
 ## Re-captured against 2.1.314 (2026-10-30)
 
