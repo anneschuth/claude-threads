@@ -21,6 +21,7 @@ import { createSessionLog } from '../../utils/session-log.js';
 import { extractPullRequestUrl } from '../../utils/pr-detector.js';
 import { changeDirectory, reportBug } from '../commands/index.js';
 import { buildWorktreeListMessage } from '../worktree/index.js';
+import { clearStallNotice, trackOpenToolUses } from '../../session/stall.js';
 import { trackEvent } from '../bug-report/index.js';
 import { parseClaudeCommand, removeCommandFromText, isClaudeAllowedCommand } from '../../commands/index.js';
 
@@ -214,6 +215,8 @@ export function handleEventPreProcessing(
 
   // Reset activity and clear timeout tracking (prevents updating stale posts in long threads)
   resetSessionActivity(session);
+  clearStallNotice(session);
+  trackOpenToolUses(session, event);
 
   // Most turns are opened by handleUserMessage, but not all: the first prompt,
   // an approval sent over stdin, and a message queued during the previous turn
