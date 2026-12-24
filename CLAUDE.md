@@ -317,6 +317,8 @@ starting a session. Invariants:
   authorization gate. That file explains why the release restores distillation
   here and never for watches.
 - The posture is per run and never written to `forceInteractivePermissions`.
+- In direct channel mode `withRoutineTarget` forces the target: the channel is the
+  session. `propose_watch` stays refused there.
 
 Commands: `!routine <natural language>` (owner-gated create), `!routines`
 (list), `!routines pause|resume|delete <n>` (owner-gated), `!routines run <n>`.

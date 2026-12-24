@@ -173,6 +173,20 @@ describe('fireRoutine with a target: waking the session', () => {
   });
 });
 
+describe('fireRoutine in direct channel mode', () => {
+  test('resumes the channel session', async () => {
+    const threadId = `dcm:${PLATFORM}`;
+    const { ctx } = setup(pausedRecord({ threadId }));
+    const platform = (ctx.state.platforms as Map<string, PlatformClient>).get(PLATFORM)!;
+    (platform as { directChannelMode?: unknown }).directChannelMode = { enabled: true, respondTo: 'all_messages' };
+
+    const outcome = await fire(ctx, { target: { ...makeRoutine().target!, threadId } });
+
+    expect(outcome).toEqual({ status: 'ok' });
+    expect([...sessions.keys()]).toEqual([`${PLATFORM}:${threadId}`]);
+  });
+});
+
 describe('fireRoutine with a target: what it leaves alone', () => {
   const cases: Array<[string, PersistedSession | undefined, string]> = [
     ['no record', undefined, 'no longer exists'],

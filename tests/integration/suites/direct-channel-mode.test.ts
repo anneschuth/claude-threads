@@ -15,6 +15,7 @@ import {
   type TestSessionContext,
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
+import { RoutinesStore, type Routine, type RoutineFireOutcome } from '../../../src/persistence/routines-store.js';
 import { waitFor, sleep } from '../helpers/wait-for.js';
 import type { PlatformTestPost } from '../fixtures/platform-test-api.js';
 
@@ -117,6 +118,40 @@ describe.skipIf(SKIP)('Direct Channel Mode', () => {
     // The bot still answers (at channel root) and no second session appears.
     await waitForBotChannelPost(since);
     expect(bot.sessionManager.registry.getActiveThreadIds().length).toBe(1);
+  });
+
+  it('a routine resumes the paused channel session and reports at channel root (#550)', async () => {
+    const live = await waitForDcmSession();
+    const added = await new RoutinesStore(process.env.CLAUDE_THREADS_ROUTINES_PATH).add(bot.platformId, {
+      name: 'Watchdog',
+      prompt: 'check the work and continue or report',
+      schedule: { preset: 'hourly', timezone: 'UTC' },
+      createdBy: live.startedBy,
+      target: {
+        threadId: live.threadId,
+        claudeSessionId: live.claudeSessionId,
+        sessionStartedAt: live.startedAt.toISOString(),
+        owner: live.startedBy,
+      },
+    });
+    if (!added.ok) throw new Error(added.error);
+
+    await bot.sessionManager.killSession(live.threadId, false);
+    await waitFor(async () => (bot.sessionManager.registry.size === 0 ? true : null), {
+      timeout: 10000, interval: 100, description: 'the channel session to be paused',
+    });
+
+    // Fired directly: `!routines run` needs a running session, and in this
+    // mode that is the very session the routine would have to resume.
+    const since = Date.now() - 1000;
+    const manager = bot.sessionManager as unknown as {
+      fireRoutineNowImpl(platformId: string, routine: Routine): Promise<RoutineFireOutcome>;
+    };
+    expect(await manager.fireRoutineNowImpl(bot.platformId, added.routine)).toEqual({ status: 'ok' });
+
+    const notice = await waitForBotChannelPost(since, /Session resumed.*by routine/);
+    expect(notice.rootId ?? '').toBe('');
+    expect(bot.sessionManager.registry.getActiveThreadIds()).toEqual([live.threadId]);
   });
 
   it('!stop ends the channel session without a mention', async () => {

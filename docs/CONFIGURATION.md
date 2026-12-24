@@ -678,6 +678,8 @@ The confirmation card names the target in plain words before you approve it.
   ended by an error. It is **skipped** while the session is active, after
   `!stop`, and when the thread has since got a different session. A skipped
   run never starts a new session and posts nothing in the thread.
+- In [direct channel mode](#direct-channel-mode) every routine works this way,
+  because the channel is the session.
 - An idle session counts as active until `sessionTimeoutMinutes` has passed, so
   an hourly routine needs a timeout well under an hour (the default is 30
   minutes).

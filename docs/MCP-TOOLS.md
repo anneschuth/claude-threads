@@ -137,8 +137,9 @@ Proposes a scheduled recurring task. **Creates nothing**: it posts the same conf
 | `name` | string | Short routine name. |
 | `prompt` | string | The task each run performs. |
 | `schedule` | object | `{ preset: hourly\|daily\|weekdays\|weekly, time?, weekday?, timezone? }` — validated with the same rules as `!routine`; timezone defaults to the bot host's. |
+| `target` | `"new"` \| `"thread"` | `new` (default): each run starts a session in a new thread. `thread`: each run resumes the current session if it is paused, and only the session owner can approve the card. Always `thread` in direct channel mode, where the channel is the session. |
 
-**Guardrail:** Refused when routines are disabled, in direct channel mode (the tool is not even registered there — DCM can list but never create), and — critically — in **unattended sessions** (routine/watch fires): an unattended run proposing new unattended work would be a self-replication loop, so the tool is neither registered there nor honored bot-side. Over-length fields are refused rather than truncated. An unauthorized participant's reaction on the card is refused **without consuming the proposal** — the owner's later reaction still decides it. `limits.maxRoutines` is enforced at save time as always.
+**Guardrail:** Refused when routines are disabled and — critically — in **unattended sessions** (routine/watch fires): an unattended run proposing new unattended work would be a self-replication loop, so the tool is neither registered there nor honored bot-side. Over-length fields are refused rather than truncated. An unauthorized participant's reaction on the card is refused **without consuming the proposal** — the owner's later reaction still decides it. `limits.maxRoutines` is enforced at save time as always.
 
 ### propose_watch
 

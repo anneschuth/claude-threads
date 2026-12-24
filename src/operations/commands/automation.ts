@@ -12,6 +12,7 @@ import { APPROVAL_EMOJIS, ALLOW_ALL_EMOJIS, DENIAL_EMOJIS } from '../../utils/em
 import { describeSchedule } from '../../persistence/routines-store.js';
 import { parseRoutineRequest, hostTimezone, type ParsedRoutineRequest } from '../../routines/parser.js';
 import { parseWatchRequest, type ParsedWatchRequest } from '../../watches/parser.js';
+import { isDcmThreadId } from '../../platform/utils.js';
 import { formatIsoMinute } from '../../utils/format.js';
 import { auditCommand, requireSessionOwner } from './guards.js';
 import { createLogger } from '../../utils/logger.js';
@@ -23,18 +24,6 @@ const sessionLog = createSessionLog(log);
 // ---------------------------------------------------------------------------
 // Routine commands (!routine, !routines)
 // ---------------------------------------------------------------------------
-
-/**
- * Post `message` and return true when the platform runs in direct channel
- * mode. Routine/watch creation is refused there: a fired session would be
- * keyed on a thread that no typed message can reach (everything routes to
- * the synthetic channel-session key).
- */
-async function refuseInDirectChannelMode(session: Session, message: string): Promise<boolean> {
-  if (!session.platform.directChannelMode?.enabled) return false;
-  await post(session, 'info', message);
-  return true;
-}
 
 async function requireRoutinesEnabled(session: Session, ctx: SessionContext): Promise<boolean> {
   if (ctx.ops.isRoutinesEnabled(session.platformId)) return true;
@@ -62,12 +51,6 @@ export async function createRoutine(
   parse: typeof parseRoutineRequest = parseRoutineRequest,
 ): Promise<void> {
   if (!await requireRoutinesEnabled(session, ctx)) return;
-  // Creation only: routines that predate this guard stay listable/pausable/
-  // deletable via !routines, and their write-only fires keep working.
-  if (await refuseInDirectChannelMode(
-    session,
-    `🕘 Routines are not available in direct channel mode — a fired routine's session could not be reached from this channel.`,
-  )) return;
   if (!await requireSessionOwner(session, username, 'create routines')) return;
   const formatter = session.platform.getFormatter();
 
@@ -85,11 +68,12 @@ export async function createRoutine(
     return;
   }
 
-  const { parsed, timezoneDefaulted } = result;
+  const { timezoneDefaulted } = result;
+  const parsed = withRoutineTarget(session, result.parsed);
   // Stricter than the owner gate above, which also admits allowlisted
   // colleagues: this routine would wake someone's own conversation (#570).
   if (parsed.target === 'thread' && username !== session.startedBy) {
-    await post(session, 'warning', `🕘 Only ${formatter.formatUserMention(session.startedBy)} can create a routine that resumes this session. Leave out "in this thread" to have each run start a new one.`);
+    await post(session, 'warning', `🕘 Only ${formatter.formatUserMention(session.startedBy)} can create a routine that resumes this session.${isDcmThreadId(session.threadId) ? '' : ' Leave out "in this thread" to have each run start a new one.'}`);
     sessionLog(session).warn(`🕘 @${username} tried to create a routine that resumes @${session.startedBy}'s session`);
     return;
   }
@@ -97,6 +81,16 @@ export async function createRoutine(
     ? `\n${formatter.formatItalic(`Timezone defaulted to the bot host's ${parsed.schedule.timezone} — name one explicitly ("9am Pacific") to override.`)}`
     : '';
   await postRoutineConfirmation(session, ctx, parsed, username, { extraNote: tzNote });
+}
+
+/**
+ * Settle where a routine runs. In direct channel mode the channel IS the
+ * session, so a run always resumes it, whatever the request said: a new
+ * session would sit in a thread of a channel that does not use threads, where
+ * no typed message can reach it (#550).
+ */
+export function withRoutineTarget(session: Session, parsed: ParsedRoutineRequest): ParsedRoutineRequest {
+  return isDcmThreadId(session.threadId) ? { ...parsed, target: 'thread' } : parsed;
 }
 
 /**
@@ -126,7 +120,7 @@ export async function postRoutineConfirmation(
     ? '👍 save (Claude asks approval before each action) · ✅ save + run autonomously (no approval prompts) · 👎 discard'
     : 'React 👍 to save or 👎 to discard.';
   const runsIn = parsed.target === 'thread'
-    ? 'this thread. Each run resumes this session if it is paused, and is skipped while the session is active or once it has been stopped.'
+    ? `this ${isDcmThreadId(session.threadId) ? 'channel' : 'thread'}. Each run resumes this session if it is paused, and is skipped while the session is active or once it has been stopped.`
     : 'a new thread each time.';
   const confirmPost = await postInteractiveAndRegister(
     session,
@@ -330,7 +324,10 @@ export async function manageRoutines(
     describe: (r, formatter) => {
       const status = r.enabled ? '' : ' — ⏸️ paused';
       const last = r.lastRunAt ? ` · last run ${formatIsoMinute(r.lastRunAt)} (${r.lastRunStatus})` : '';
-      const where = !r.target ? '' : r.target.threadId === session.threadId
+      // A direct channel mode id is not a post, so there is nothing to link to.
+      const where = !r.target ? '' : isDcmThreadId(r.target.threadId)
+        ? " · resumes this channel's session"
+        : r.target.threadId === session.threadId
         ? ' · resumes this thread'
         : ` · resumes ${formatter.formatLink('its thread', session.platform.getThreadLink(r.target.threadId))}`;
       const skips = r.consecutiveSkips ?? 0;
@@ -357,7 +354,7 @@ export async function manageRoutines(
         await post(session, 'warning', `🕘 Only ${formatter.formatCode('@' + routine.target.owner)} can run this routine by hand: it resumes their session.`);
         return;
       }
-      await post(session, 'info', `🕘 Running ${formatter.formatBold(routine.name)} now — ${routine.target ? 'it resumes the thread it belongs to' : 'it will post in a new thread'}.`);
+      await post(session, 'info', `🕘 Running ${formatter.formatBold(routine.name)} now — ${routine.target ? 'it resumes the session it belongs to' : 'it will post in a new thread'}.`);
       const { status, reason } = await ctx.ops.fireRoutineNow(platformId, routine);
       if (status === 'skipped') {
         await post(session, 'warning', `🕘 Could not run now: ${reason ?? 'the platform is busy'}.`);
@@ -408,10 +405,10 @@ export async function createWatch(
   // channel mode, so refuse instead of saving a permanently inert watch —
   // but watches that predate a switch to DCM must stay listable/pausable/
   // deletable via !watches.
-  if (await refuseInDirectChannelMode(
-    session,
-    `\u{1F441}\uFE0F Watches are not available in direct channel mode \u2014 the whole channel already routes to one session.`,
-  )) return;
+  if (session.platform.directChannelMode?.enabled) {
+    await post(session, 'info', `\u{1F441}\uFE0F Watches are not available in direct channel mode \u2014 the whole channel already routes to one session.`);
+    return;
+  }
   if (!await requireSessionOwner(session, username, 'create watches')) return;
   const formatter = session.platform.getFormatter();
 

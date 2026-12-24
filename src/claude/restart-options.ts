@@ -59,8 +59,8 @@ export function sessionAgentFeatures(
     routines: ops.isRoutinesEnabled(session.platformId),
     watches: ops.isWatchesEnabled(session.platformId),
     unattended: session.unattended === true,
-    // Routines/watches cannot be CREATED in DCM — don't offer tools that
-    // can only be refused (list_* stays useful, so the feature flags stay).
+    // Watches cannot be CREATED in DCM — don't offer a tool that can only be
+    // refused (list_* stays useful, so the feature flags stay).
     dcm: isDcmThreadId(session.threadId),
   };
 }
