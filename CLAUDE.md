@@ -856,7 +856,7 @@ gh release create vX.Y.Z --title "vX.Y.Z" --generate-notes
 **GitHub Actions Workflow:** `.github/workflows/publish.yml`
 - Triggered on: GitHub release published
 - Builds TypeScript and publishes to the npm registry
-- Requires `NPM_TOKEN` secret in repository settings
+- Authenticates with npm trusted publishing (see below)
 
 **⚠️ IMPORTANT: NEVER modify `publish.yml`'s trigger!**
 - The workflow MUST trigger on `release: types: [published]`
@@ -871,9 +871,14 @@ skips entirely when the current version's tag already exists, and npm refuses to
 republish a version that is already on the registry, so a redundant run fails
 loudly rather than shipping anything unexpected.
 
-**Token Setup (already configured):**
-- Classic Automation token stored in GitHub repository secrets as `NPM_TOKEN`
-- To update: https://github.com/anneschuth/claude-threads/settings/secrets/actions
+**npm authentication:**
+- Both workflows use npm [trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+  (OIDC). There is no `NPM_TOKEN` to rotate.
+- The trusted publishers are configured at
+  https://www.npmjs.com/package/claude-threads/access, one each for `release.yml`
+  and `publish.yml` in `anneschuth/claude-threads`, with `npm publish` allowed.
+  Renaming either workflow file breaks its publishing until that is updated.
+- An E404 on `npm publish` usually means npm rejected the credentials.
 
 ## Testing Deployed Versions in Mattermost
 

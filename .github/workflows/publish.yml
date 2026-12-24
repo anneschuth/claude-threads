@@ -12,6 +12,9 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC)
     steps:
       - uses: actions/checkout@v7
 
@@ -32,6 +35,9 @@ jobs:
 
       - run: bun run build
 
+      # Trusted publishing needs npm >= 11.5.1; Node 22 bundles npm 10.
+      - run: npm install -g npm@11
+
+      # No token: the trusted publisher on npmjs.com is tied to this workflow's
+      # filename, so renaming publish.yml breaks publishing.
       - run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
