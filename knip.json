@@ -5,7 +5,7 @@
     "src/mcp/mcp-server.ts",
     "src/statusline/writer.ts",
     "src/**/index.ts",
-    "src/**/*.test.ts",
+    "src/**/*.test.{ts,tsx}",
     "tests/**/*.ts"
   ],
   "project": ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts"],
