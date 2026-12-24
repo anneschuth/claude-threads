@@ -1088,6 +1088,11 @@ async function startWithoutDaemon() {
 
   // Shutdown flag - shared between shutdown() and prepareForRestart callback
   let isShuttingDown = false;
+  // A second signal or Ctrl+C stops waiting for open turns.
+  const drainAbort = new AbortController();
+  // Set while an update restart is stopping the sessions, so that a signal
+  // arriving in the meantime waits for that instead of exiting halfway.
+  let restartStop: Promise<void> | null = null;
 
   // Initialize auto-update manager
   autoUpdateManager = new AutoUpdateManager(config.autoUpdate, {
@@ -1103,8 +1108,12 @@ async function startWithoutDaemon() {
 
       ui.setShuttingDown();
       session.setShuttingDown();
-      await session.updateAllStickyMessages();
-      await session.killAllSessions();
+      restartStop = (async () => {
+        await session.updateAllStickyMessages();
+        await session.drainOpenTurns(drainAbort.signal);
+        await session.killAllSessions();
+      })();
+      await restartStop;
       autoUpdateManager?.stop();
 
       // Await disconnects so the new bot process can re-establish
@@ -1209,6 +1218,10 @@ async function startWithoutDaemon() {
   let shutdownInFlight: Promise<void> | null = null;
 
   const shutdown = async (signal: string): Promise<void> => {
+    if (shutdownInFlight || restartStop) {
+      // A platform giving up is no reason to cut turns on the others short.
+      if (!signal.startsWith('reconnect-exhausted')) drainAbort.abort();
+    }
     if (shutdownInFlight) return shutdownInFlight;
     shutdownInFlight = runShutdown(signal);
     return shutdownInFlight;
@@ -1216,7 +1229,10 @@ async function startWithoutDaemon() {
 
   const runShutdown = async (_signal: string) => {
     // Guard against multiple shutdown calls (SIGINT + SIGTERM)
-    if (isShuttingDown) return;
+    if (isShuttingDown) {
+      await restartStop;
+      return;
+    }
     isShuttingDown = true;
     // Set the shutdown flag before ANY await: a service manager that signals
     // the whole process group (systemd KillMode=control-group) kills the
@@ -1232,6 +1248,8 @@ async function startWithoutDaemon() {
 
     // Update sticky messages to show shutdown state
     await session.updateAllStickyMessages();
+
+    await session.drainOpenTurns(drainAbort.signal);
 
     // Post shutdown message to active sessions (updates existing timeout posts or creates new ones)
     const activeCount = session.getActiveThreadIds().length;

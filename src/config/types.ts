@@ -751,6 +751,11 @@ export interface LimitsConfig {
   watchCooldownMinutes?: number;
   /** Maximum fires per watch per day (default: 20). */
   watchDailyCap?: number;
+  /**
+   * On shutdown or an update restart, wait up to this many seconds for open
+   * turns to finish (default: 0, stop right away).
+   */
+  shutdownDrainSeconds?: number;
 }
 
 /**
@@ -770,6 +775,7 @@ export interface ResolvedLimits {
   maxWatches: number;
   watchCooldownMinutes: number;
   watchDailyCap: number;
+  shutdownDrainSeconds: number;
 }
 
 /**
@@ -788,6 +794,7 @@ export const LIMITS_DEFAULTS: ResolvedLimits = {
   maxWatches: 10,
   watchCooldownMinutes: 5,
   watchDailyCap: 20,
+  shutdownDrainSeconds: 0,
 };
 
 /**
@@ -813,6 +820,7 @@ export function resolveLimits(limits?: LimitsConfig): ResolvedLimits {
     maxWatches: limits?.maxWatches ?? LIMITS_DEFAULTS.maxWatches,
     watchCooldownMinutes: limits?.watchCooldownMinutes ?? LIMITS_DEFAULTS.watchCooldownMinutes,
     watchDailyCap: limits?.watchDailyCap ?? LIMITS_DEFAULTS.watchDailyCap,
+    shutdownDrainSeconds: limits?.shutdownDrainSeconds ?? LIMITS_DEFAULTS.shutdownDrainSeconds,
   };
 }
 
