@@ -25,6 +25,12 @@ export interface ParsedRoutineRequest {
   name: string;
   prompt: string;
   schedule: RoutineSchedule;
+  /**
+   * 'thread': each run resumes the session the routine was created in.
+   * Absent: each run starts a new thread. The session itself is bound when the
+   * card is approved, never taken from the parse.
+   */
+  target?: 'thread';
 }
 
 export type ParseRoutineResult =
@@ -48,6 +54,7 @@ Output ONLY a JSON object, no other text, with exactly these fields:
 - "time": "HH:MM" 24-hour (omit for hourly)
 - "weekday": 1-7 where 1=Monday (only for weekly)
 - "timezone": IANA timezone ONLY if the user named one (e.g. "9am Pacific" -> "America/Los_Angeles"); otherwise omit and ${defaultTimezone} will be used
+- "target": "thread" ONLY if the user explicitly wants the runs to happen in, continue or resume this same thread, session or conversation (e.g. "every hour, in this thread, check whether the migration is done"); leave that wording out of "prompt". A task that merely mentions threads ("summarize open threads") is not enough. Otherwise omit
 
 If the request is not actually asking for a recurring schedule, output exactly: {"error": "reason"}`;
 }
@@ -92,7 +99,9 @@ export function validateParsedRoutine(
   const scheduleError = validateSchedule(schedule);
   if (scheduleError) return { ok: false, error: scheduleError };
 
-  return { ok: true, parsed: { name, prompt, schedule }, timezoneDefaulted };
+  const target = raw.target === 'thread' ? 'thread' as const : undefined;
+
+  return { ok: true, parsed: { name, prompt, schedule, ...(target ? { target } : {}) }, timezoneDefaulted };
 }
 
 /**

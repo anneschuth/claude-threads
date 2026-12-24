@@ -20,6 +20,7 @@ import {
   initAdminApi,
   startSession,
   waitForBotResponse,
+  waitForPostMatching,
   sendFollowUp,
   getThreadPosts,
   waitForSessionEnded,
@@ -319,11 +320,10 @@ describe.skipIf(SKIP)('Session Lifecycle', () => {
         const rootPost = await startSession(ctx, 'Hello bot', getBotUsername());
         testThreadIds.push(rootPost.id);
 
-        // Wait for initial response
-        await waitForBotResponse(ctx, rootPost.id, {
-          timeout: 30000,
-          minResponses: 1,
-        });
+        // Wait for the reply itself. The session header also counts as a bot
+        // response, and before the CLI has started "session ended" is already
+        // true, so a slow start would let the message below reach a live session.
+        await waitForPostMatching(ctx, rootPost.id, /mock response/, { timeout: 30000 });
 
         // Wait for session to end (result event processed)
         await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 5000 });

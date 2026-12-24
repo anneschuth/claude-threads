@@ -21,7 +21,7 @@ import type { BuiltMessageContent } from '../streaming/handler.js';
 import type { ClaudeAccount, PermissionMode, PlatformOverhead, ResolvedMemoryConfig } from '../../config/index.js';
 import type { AccountPoolStatus, AcquireOptions } from '../../claude/account-pool.js';
 import type { MemoryStore } from '../../memory/store.js';
-import type { Routine, RoutinesStore, RoutineRunStatus } from '../../persistence/routines-store.js';
+import type { Routine, RoutinesStore, RoutineFireOutcome } from '../../persistence/routines-store.js';
 import type { WatchesStore } from '../../persistence/watches-store.js';
 
 // =============================================================================
@@ -374,7 +374,7 @@ export interface SessionOperations {
    * the scheduler's bookkeeping but does not consume the current period's
    * scheduled fire.
    */
-  fireRoutineNow(platformId: string, routine: Routine): Promise<RoutineRunStatus | 'unauthorized'>;
+  fireRoutineNow(platformId: string, routine: Routine): Promise<RoutineFireOutcome>;
 
   /**
    * Whether event triggers (watches) are enabled for a platform instance

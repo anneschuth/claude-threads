@@ -26,7 +26,7 @@ const log = createLogger('watches');
  *   failure count — the next matching message can fire.
  * - 'failed': the fire itself broke; counts toward auto-disable.
  */
-export function fireWatch(
+export async function fireWatch(
   watch: Watch,
   platformId: string,
   post: { id: string; rootId?: string },
@@ -34,7 +34,7 @@ export function fireWatch(
   ctx: SessionContext,
   matched?: string,
 ): Promise<WatchFireStatus | 'unauthorized'> {
-  return runUnattendedSession({
+  const { status } = await runUnattendedSession({
     ctx,
     platformId,
     createdBy: watch.createdBy,
@@ -65,4 +65,5 @@ export function fireWatch(
     // watch — a watch fires on attacker-influenceable channel content.
     forceApproval: watch.requireApproval ?? true,
   });
+  return status;
 }

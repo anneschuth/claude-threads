@@ -51,6 +51,18 @@ describe('validateParsedRoutine', () => {
     expect(result.timezoneDefaulted).toBe(true);
   });
 
+  test('only an explicit "thread" target survives; anything else means a new thread', () => {
+    const parse = (target: unknown) => {
+      const result = validateParsedRoutine({ name: 'X', prompt: 'y', preset: 'hourly', target }, TZ);
+      if (!result.ok) throw new Error(result.error);
+      return result.parsed.target;
+    };
+    expect(parse('thread')).toBe('thread');
+    for (const other of ['new', 'channel', '', true, { threadId: 'someone-elses' }, undefined]) {
+      expect(parse(other)).toBeUndefined();
+    }
+  });
+
   test('an explicit timezone wins over the default', () => {
     const result = validateParsedRoutine(
       { name: 'X', prompt: 'y', preset: 'daily', time: '09:00', timezone: 'America/Los_Angeles' },

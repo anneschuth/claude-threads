@@ -150,5 +150,46 @@ describe.skipIf(SKIP)('Routines', () => {
       await sendCommand(ctx, rootPost.id, '!routines delete 1');
       await waitForPostMatching(ctx, rootPost.id, /deleted/, { timeout: 10000 });
     });
+
+    it('a thread-targeted routine is skipped while its session runs and resumes it once paused', async () => {
+      const target = await startCommandSession('Long migration');
+      const live = bot.sessionManager.registry.findByThreadId(target.id)!;
+      const added = await openStore().add(bot.platformId, {
+        name: 'Watchdog',
+        prompt: 'check the migration and continue or report',
+        schedule: { preset: 'hourly', timezone: 'UTC' },
+        createdBy: live.startedBy,
+        target: {
+          threadId: live.threadId,
+          claudeSessionId: live.claudeSessionId,
+          sessionStartedAt: live.startedAt.toISOString(),
+          owner: live.startedBy,
+        },
+      });
+      if (!added.ok) throw new Error(added.error);
+      const lastStatus = () => openStore().get(bot.platformId, added.routine.id)?.lastRunStatus;
+
+      await sendCommand(ctx, target.id, '!routines run 1');
+      await waitForPostMatching(ctx, target.id, /Could not run now: the session was active/, { timeout: 10000 });
+      expect(lastStatus()).toBe('skipped');
+
+      // Pause it, then fire from another thread, as the scheduler would.
+      await bot.sessionManager.killSession(target.id, false);
+      await waitFor(() => !bot.sessionManager.registry.findByThreadId(target.id), {
+        timeout: 10000,
+        description: 'the target session to be paused',
+      });
+      const other = await startCommandSession('Another conversation');
+      await sendCommand(ctx, other.id, '!routines run 1');
+
+      await waitForPostMatching(ctx, target.id, /Session resumed.*by routine.*Watchdog/, { timeout: 20000 });
+      await waitFor(() => lastStatus() === 'ok', { timeout: 10000, description: 'routine run bookkeeping' });
+      const resumed = bot.sessionManager.registry.findByThreadId(target.id)!;
+      expect(resumed.claudeSessionId).toBe(live.claudeSessionId);
+      expect(resumed.unattended).toBe(true);
+
+      await sendCommand(ctx, other.id, '!routines delete 1');
+      await waitForPostMatching(ctx, other.id, /deleted/, { timeout: 10000 });
+    });
   });
 });

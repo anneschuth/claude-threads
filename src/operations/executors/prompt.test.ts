@@ -1203,6 +1203,25 @@ describe('PromptExecutor — agent-proposal decision gate', () => {
     expect(executor.hasPendingRoutinePrompt()).toBe(false);
   });
 
+  it('a routine that resumes this session waits for its owner, also past an allowlisted colleague', async () => {
+    for (const proposedByAgent of [true, undefined]) {
+      const { executor, ctx, completions } = setup();
+      executor.setPendingRoutinePrompt({
+        postId: 'post-t',
+        parsed: { name: 'W', prompt: 'p', schedule: { preset: 'hourly' as const, timezone: 'UTC' }, target: 'thread' },
+        requestedBy: 'anne',
+        proposedByAgent,
+      });
+      for (const emoji of ['+1', 'white_check_mark']) {
+        await executor.handleReaction('post-t', emoji, 'allowlisted', 'added', ctx);
+      }
+      expect(completions).toHaveLength(0);
+      expect(executor.hasPendingRoutinePrompt()).toBe(true);
+      await executor.handleReaction('post-t', '+1', 'anne', 'added', ctx);
+      expect(completions).toEqual([{ approved: true, decidedBy: 'anne' }]);
+    }
+  });
+
   it('platform-allowlisted users may decide', async () => {
     const { executor, ctx, completions } = setup();
     await executor.handleReaction('post-r1', '-1', 'allowlisted', 'added', ctx);

@@ -8,6 +8,7 @@ import type { PersistedTrackedTask } from '../operations/task-tracker.js';
 import type { ContextPromptFile } from '../operations/executors/types.js';
 import type { OverheadVisibility } from '../config/types.js';
 import type { LifecycleNotice } from '../session/lifecycle-delivery.js';
+import type { RoutineResumeState } from '../session/routine-resume.js';
 import { stateHome } from '../utils/state-home.js';
 
 const log = createLogger('persist');
@@ -169,6 +170,13 @@ export interface PersistedSession {
    * Optional for backward compatibility (missing = attended).
    */
   unattended?: boolean;
+  /**
+   * Set while a thread-targeted routine is driving this session; see
+   * RoutineResumeState for when it comes off. Persisted so a bot restart in
+   * the middle of a run cannot widen its permissions. Absent on older data
+   * and on sessions no routine has resumed.
+   */
+  routineResume?: RoutineResumeState;
 }
 
 /**

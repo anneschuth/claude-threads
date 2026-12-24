@@ -13,6 +13,7 @@ import type { MessageManager } from '../operations/message-manager.js';
 import type { DecisionBridgeServer } from '../mcp/decision-bridge.js';
 import type { QuestionOption } from '../operations/types.js';
 import type { LifecycleNotice } from './lifecycle-delivery.js';
+import type { RoutineResumeState } from './routine-resume.js';
 import type { SessionTimers } from './timer-manager.js';
 import { checkTransition } from './lifecycle-fsm.js';
 
@@ -281,6 +282,12 @@ export interface Session {
    * a self-replication loop. Persisted so resume keeps the gate.
    */
   unattended?: boolean;
+
+  /**
+   * Set while a thread-targeted routine is driving this session. A message
+   * from a human releases it; see RoutineResumeState.
+   */
+  routineResume?: RoutineResumeState;
 
   /**
    * Count of agent-initiated remember_fact writes this process-lifetime of

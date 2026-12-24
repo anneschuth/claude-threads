@@ -1338,6 +1338,81 @@ describe('routine commands', () => {
     expect(ctx.state.routinesStore.list('test-platform')).toHaveLength(0);
   });
 
+  describe('that resume this session (#570)', () => {
+    const parseThread = async () => ({
+      ok: true as const,
+      parsed: {
+        name: 'Watchdog',
+        prompt: 'check the migration',
+        schedule: { preset: 'hourly' as const, timezone: 'UTC' },
+        target: 'thread' as const,
+      },
+      timezoneDefaulted: false,
+    });
+    const target = (owner: string) => ({
+      threadId: 'thread-123', claudeSessionId: 'c1', sessionStartedAt: '2026-12-01T10:00:00.000Z', owner,
+    });
+    const postsOf = (session: Session) =>
+      (session.platform.createPost as any).mock.calls.map((c: any[]) => c[0] as string);
+
+    it('says on the card that runs resume this session', async () => {
+      const session = createMockSession();
+      const ctx = createRoutinesCtx(new Map([[session.sessionId, session]]));
+      await commands.createRoutine(session, 'every hour, in this thread, check', 'testuser', ctx, parseThread);
+      const card = (session.platform.createInteractivePost as any).mock.calls[0][0];
+      expect(card).toContain('this thread');
+      expect(card).toContain('resumes this session');
+      expect(card).not.toContain('new thread');
+    });
+
+    it('refuses an allowlisted colleague, who may create ordinary routines here', async () => {
+      const session = createMockSession();
+      (session.platform.isUserAllowed as any) = mock(() => true);
+      const ctx = createRoutinesCtx(new Map([[session.sessionId, session]]));
+      await commands.createRoutine(session, 'every hour, in this thread, check', 'colleague', ctx, parseThread);
+      expect((session.messageManager as any).setPendingRoutinePrompt).not.toHaveBeenCalled();
+      expect(postsOf(session).some((m: string) => m.includes('can create a routine that resumes this session'))).toBe(true);
+    });
+
+    it('lists the target and a skip streak with its reason; re-enabling clears the streak', async () => {
+      const session = createMockSession();
+      const ctx = createRoutinesCtx(new Map([[session.sessionId, session]]));
+      const added = await ctx.state.routinesStore.add('test-platform', {
+        name: 'Watchdog', prompt: 'check', schedule: { preset: 'hourly', timezone: 'UTC' },
+        createdBy: 'testuser', target: { ...target('testuser'), threadId: session.threadId },
+      });
+      if (!added.ok) throw new Error(added.error);
+      await ctx.state.routinesStore.update('test-platform', added.routine.id, {
+        consecutiveSkips: 7, lastSkipReason: 'the session was active',
+      });
+
+      await commands.manageRoutines(session, undefined, 'testuser', ctx);
+      const listing = postsOf(session).find((m: string) => m.includes('Watchdog'))!;
+      expect(listing).toContain('resumes this thread');
+      expect(listing).toContain('skipped 7× in a row (the session was active)');
+
+      await commands.manageRoutines(session, 'resume 1', 'testuser', ctx);
+      expect(ctx.state.routinesStore.get('test-platform', added.routine.id)?.consecutiveSkips).toBe(0);
+    });
+
+    it('lets only the session owner run it by hand, and passes on why a run was skipped', async () => {
+      const session = createMockSession();
+      (session.platform.isUserAllowed as any) = mock(() => true);
+      const ctx = createRoutinesCtx(new Map([[session.sessionId, session]]));
+      (ctx.ops as any).fireRoutineNow = mock(async () => ({ status: 'skipped', reason: 'the session was active' }));
+      await ctx.state.routinesStore.add('test-platform', {
+        name: 'Watchdog', prompt: 'check', schedule: { preset: 'hourly', timezone: 'UTC' },
+        createdBy: 'testuser', target: target('testuser'),
+      });
+
+      await commands.manageRoutines(session, 'run 1', 'colleague', ctx);
+      expect(ctx.ops.fireRoutineNow).not.toHaveBeenCalled();
+      await commands.manageRoutines(session, 'run 1', 'testuser', ctx);
+      expect(ctx.ops.fireRoutineNow).toHaveBeenCalledTimes(1);
+      expect(postsOf(session).some((m: string) => m.includes('Could not run now: the session was active'))).toBe(true);
+    });
+  });
+
   it('lists routines numbered with schedule and creator', async () => {
     const session = createMockSession();
     const ctx = createRoutinesCtx(new Map([[session.sessionId, session]]));

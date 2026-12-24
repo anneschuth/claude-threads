@@ -663,10 +663,40 @@ result, and **nothing is saved until someone reacts 👍**. Timezones: name one
 explicitly ("9am Pacific"); otherwise the bot host's timezone is used and the
 confirmation says so.
 
+**Resuming a session instead of starting one.** Say so in the request, and each
+run wakes the session you created the routine in:
+
+```
+!routine every hour, in this thread, check whether the migration is done and continue or report
+```
+
+This is meant for long-running work that may stall while nobody is watching.
+The confirmation card names the target in plain words before you approve it.
+
+- Only the session owner can create, approve or manually run such a routine.
+- A run resumes the session when it is **paused**: timed out, interrupted, or
+  ended by an error. It is **skipped** while the session is active, after
+  `!stop`, and when the thread has since got a different session. A skipped
+  run never starts a new session and posts nothing in the thread.
+- An idle session counts as active until `sessionTimeoutMinutes` has passed, so
+  an hourly routine needs a timeout well under an hour (the default is 30
+  minutes).
+- `!routines` shows how many scheduled runs were skipped in a row and why.
+- With 👍 the run asks for approval per action, even when the platform skips
+  permissions. With ✅ it uses the platform's mode, but a session on
+  `!permissions default` stays interactive. An earlier "Allow all" does not
+  carry over.
+- The run is unattended: Claude cannot propose routines or watches, or save
+  channel memory. A message from a person in the thread ends that, and the
+  session is an ordinary one again.
+- A paused session is eventually removed from the bot's history (3 days after it
+  is marked stale, which happens when the bot starts). A weekly routine can
+  therefore find its session gone.
+
 **Managing:**
 
-- `!routines` — numbered list with schedule, creator, last-run status, and
-  the approval posture (👍 approvals · ✅ autonomous)
+- `!routines` — numbered list with schedule, creator, last-run status, skipped
+  runs, and the approval posture (👍 approvals · ✅ autonomous)
 - `!routines pause|resume|delete <n>` — owner-gated
 - `!routines approval <n> on|off` — owner-gated; flip the approval posture
   after creation. `on` restores per-action approval, `off` makes each run

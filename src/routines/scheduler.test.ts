@@ -15,7 +15,7 @@ import {
   isRoutineDue,
   RoutineScheduler,
 } from './scheduler.js';
-import { RoutinesStore, type Routine, MAX_CONSECUTIVE_FAILURES } from '../persistence/routines-store.js';
+import { RoutinesStore, type Routine, type RoutineFireOutcome, MAX_CONSECUTIVE_FAILURES } from '../persistence/routines-store.js';
 
 function makeRoutine(overrides: Omit<Partial<Routine>, 'schedule'> & { schedule?: Partial<Routine['schedule']> } = {}): Routine {
   const { schedule, ...rest } = overrides;
@@ -178,12 +178,12 @@ describe('RoutineScheduler.fire bookkeeping', () => {
     return result.routine;
   }
 
-  function makeScheduler(fireResult: () => Promise<'ok' | 'failed' | 'skipped' | 'unauthorized'>, notices: string[]) {
+  function makeScheduler(fireResult: () => Promise<RoutineFireOutcome['status']>, notices: string[]) {
     return new RoutineScheduler({
       store,
       listPlatformIds: () => ['mm'],
       isRoutinesEnabled: () => true,
-      fireRoutine: fireResult,
+      fireRoutine: async () => ({ status: await fireResult() }),
       notifyDisabled: async (_pid, routine, reason) => {
         notices.push(`${routine.name}: ${reason}`);
       },
@@ -209,6 +209,37 @@ describe('RoutineScheduler.fire bookkeeping', () => {
     expect(updated.lastRunAt).toBeUndefined();
     expect(updated.lastRunStatus).toBe('skipped');
     expect(isRoutineDue(updated, new Date('2026-08-19T07:02:00Z'))).toBe(true);
+  });
+
+  test('a skip streak grows once per period, not once per retry, and a run ends it', async () => {
+    const routine = await addRoutine();
+    const current = () => store.get('mm', routine.id)!;
+    let next: RoutineFireOutcome = { status: 'skipped', reason: 'the session was active' };
+    const scheduler = new RoutineScheduler({
+      store,
+      listPlatformIds: () => ['mm'],
+      isRoutinesEnabled: () => true,
+      fireRoutine: async () => next,
+      notifyDisabled: async () => {},
+    });
+
+    // Three ticks inside one window, then the next day.
+    for (const at of ['2026-08-19T07:00:00Z', '2026-08-19T07:01:00Z', '2026-08-19T07:02:00Z']) {
+      await scheduler.tick(new Date(at));
+    }
+    expect(current().consecutiveSkips).toBe(1);
+    expect(current().lastSkipReason).toBe('the session was active');
+    await scheduler.tick(new Date('2026-08-20T07:00:00Z'));
+    expect(current().consecutiveSkips).toBe(2);
+    expect(current().enabled).toBe(true);
+
+    // A manual attempt is not a missed period.
+    await scheduler.fire('mm', current(), new Date('2026-08-21T12:00:00Z'), false);
+    expect(current().consecutiveSkips).toBe(2);
+
+    next = { status: 'ok' };
+    await scheduler.tick(new Date('2026-08-21T07:00:00Z'));
+    expect(current().consecutiveSkips).toBe(0);
   });
 
   test('auto-disables after consecutive failures, with a notice', async () => {
@@ -281,21 +312,21 @@ describe('RoutineScheduler.fire bookkeeping', () => {
       store: brokenStore,
       listPlatformIds: () => ['mm'],
       isRoutinesEnabled: () => true,
-      fireRoutine: async () => 'ok',
+      fireRoutine: async () => ({ status: 'ok' }),
       notifyDisabled: async () => {},
     });
     // Every status path hits at least one store.update — none may reject out.
-    await expect(scheduler.fire('mm', makeRoutine(), new Date('2026-08-19T07:01:00Z'))).resolves.toBe('ok');
-    await expect(scheduler.fire('mm', makeRoutine(), new Date('2026-08-19T07:01:00Z'), false)).resolves.toBe('ok');
+    await expect(scheduler.fire('mm', makeRoutine(), new Date('2026-08-19T07:01:00Z'))).resolves.toEqual({ status: 'ok' });
+    await expect(scheduler.fire('mm', makeRoutine(), new Date('2026-08-19T07:01:00Z'), false)).resolves.toEqual({ status: 'ok' });
 
     const failing = new RoutineScheduler({
       store: brokenStore,
       listPlatformIds: () => ['mm'],
       isRoutinesEnabled: () => true,
-      fireRoutine: async () => 'failed',
+      fireRoutine: async () => ({ status: 'failed' }),
       notifyDisabled: async () => {},
     });
-    await expect(failing.fire('mm', makeRoutine(), new Date('2026-08-19T07:01:00Z'))).resolves.toBe('failed');
+    await expect(failing.fire('mm', makeRoutine(), new Date('2026-08-19T07:01:00Z'))).resolves.toEqual({ status: 'failed' });
   });
 
   test('start() runs an immediate tick so a restart inside a window does not miss it', () => {
@@ -319,7 +350,7 @@ describe('RoutineScheduler.fire bookkeeping', () => {
       isRoutinesEnabled: () => true,
       fireRoutine: async (_pid, r) => {
         fired.push(r.id);
-        return 'ok';
+        return { status: 'ok' };
       },
       notifyDisabled: async () => {},
     });

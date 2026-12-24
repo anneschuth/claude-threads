@@ -21,6 +21,7 @@ import { DEFAULT_OVERHEAD_VISIBILITY } from '../config/index.js';
 import { clearAllTimers } from './timer-manager.js';
 import { isDcmThreadId, resolveApprovals } from '../platform/utils.js';
 import { isAuthorizedForSession, sessionAllowedUserSet } from './authorization.js';
+import { releaseRoutineResume } from './routine-resume.js';
 import type { PlatformClient, PlatformFile } from '../platform/index.js';
 import type { ClaudeCliOptions, ClaudeEvent, RateLimitHit } from '../claude/cli.js';
 import { DecisionBridgeServer, BridgeUnavailableError } from '../mcp/decision-bridge.js';
@@ -148,7 +149,7 @@ export function _resumedUnattended(state: PersistedSession): boolean {
 // direct red-green coverage.
 export async function _handleCreationConfirmation(
   session: Session,
-  payload: { approved: boolean; parsed: { name: string }; requestedBy: string; decidedBy: string; postId: string; proposedByAgent?: boolean; requireApproval?: boolean },
+  payload: { approved: boolean; parsed: { name: string; target?: 'thread' }; requestedBy: string; decidedBy: string; postId: string; proposedByAgent?: boolean; requireApproval?: boolean },
   flavor: {
     /** Audit tool name and user-facing noun ('routine' | 'watch'). */
     tool: string;
@@ -188,6 +189,29 @@ export async function _handleCreationConfirmation(
       { action: `Update ${flavor.tool} confirmation post`, session },
     );
     sessionLog(session).warn(`${flavor.logPrefix} agent proposal "${parsed.name}": unauthorized approval by @${decidedBy} refused`);
+    return;
+  }
+  // A thread-targeted routine wakes this very conversation as its owner, so
+  // only the owner may stand one up (#570): not an allowlisted colleague, and
+  // not a guest reacting to the owner's own card.
+  if (parsed.target === 'thread' && approved && decidedBy !== session.startedBy) {
+    auditLog(session.platformId, {
+      threadId: session.threadId,
+      sessionId: session.sessionId,
+      actor: decidedBy,
+      kind: 'command',
+      tool: flavor.tool,
+      detail: `unauthorized-approval: ${parsed.name} (resumes @${session.startedBy}'s session)`,
+    });
+    const fmt = session.platform.getFormatter();
+    await withErrorHandling(
+      () => session.platform.updatePost(
+        postId,
+        `⚠️ Only ${fmt.formatUserMention(session.startedBy)} can approve a ${flavor.tool} that resumes this session. Nothing was saved.`,
+      ),
+      { action: `Update ${flavor.tool} confirmation post`, session },
+    );
+    sessionLog(session).warn(`${flavor.logPrefix} "${parsed.name}": approval by non-owner @${decidedBy} refused`);
     return;
   }
   // The actor is the user whose REACTION decided the confirmation — the
@@ -576,6 +600,7 @@ function createMessageManager(
   });
 
   messageManager.events.on('message-approval:complete', async ({ decision, fromUser, originalMessage, approvedBy }) => {
+    if (decision !== 'deny') releaseRoutineResume(session);
     if (decision === 'allow') {
       // Allow this single message - format with source attribution
       const formattedMessage = formatApprovedMessage(originalMessage, fromUser, approvedBy);
@@ -604,15 +629,25 @@ function createMessageManager(
       save: async () => {
         const result = await ctx.state.routinesStore.add(
           session.platformId,
-          { name: payload.parsed.name, prompt: payload.parsed.prompt, schedule: payload.parsed.schedule, createdBy: payload.requestedBy, requireApproval: payload.requireApproval ?? true },
+          { name: payload.parsed.name, prompt: payload.parsed.prompt, schedule: payload.parsed.schedule, createdBy: payload.requestedBy, requireApproval: payload.requireApproval ?? true,
+            // Bound now, from the live session: the parse only says "this
+            // thread", and the session may have changed since the card went up.
+            ...(payload.parsed.target === 'thread' ? { target: {
+              threadId: session.threadId,
+              claudeSessionId: session.claudeSessionId,
+              sessionStartedAt: session.startedAt.toISOString(),
+              owner: session.startedBy,
+            } } : {}) },
           ctx.config.maxRoutines,
         );
         if (!result.ok) return result;
         return { ok: true, name: result.routine.name, position: ctx.state.routinesStore.list(session.platformId).length };
       },
       savedText: (formatter, position, name) =>
-        `✅ ${formatter.formatBold(`Routine ${position}: ${name}`)} saved — it will post its runs as new threads in this channel. ` +
-        `${formatter.formatItalic(`Manage with ${'`!routines`'}. Each run starts a full Claude session.`)}`,
+        `✅ ${formatter.formatBold(`Routine ${position}: ${name}`)} saved — ${payload.parsed.target === 'thread'
+          ? 'each run resumes this session, if it is paused by then.'
+          : 'it will post its runs as new threads in this channel.'} ` +
+        `${formatter.formatItalic(`Manage with ${'`!routines`'}. Each run ${payload.parsed.target === 'thread' ? 'uses' : 'starts'} a full Claude session.`)}`,
     }));
 
   messageManager.events.on('watch-prompt:complete', (payload) =>
@@ -1344,9 +1379,19 @@ async function startSessionImpl(
  * Why a resume happened, for the notice. `resumedBy` cannot answer this: it
  * only says whether a chat identity was supplied, and the daemon reaches
  * `resumeSession` for two different reasons without one — boot restore, and
- * an operator re-enabling a platform from the UI (Codex review).
+ * an operator re-enabling a platform from the UI (Codex review). The third is
+ * a routine that targets this session (#570), which also decides the posture
+ * the CLI is respawned with.
  */
-export type ResumeTrigger = 'boot' | 'platform-enabled';
+export type ResumeTrigger = 'boot' | 'platform-enabled' | RoutineResumeTrigger;
+
+export interface RoutineResumeTrigger {
+  kind: 'routine';
+  /** The routine's name, for the notice in the thread. */
+  name: string;
+  /** Ask for approval per action during this run, whatever the platform's mode. */
+  forceInteractive: boolean;
+}
 
 export async function resumeSession(
   state: PersistedSession,
@@ -1468,8 +1513,25 @@ async function resumeSessionImpl(
   //   sessions inherit whatever the bot-wide mode is at resume time. If a
   //   user had run `!permissions auto` before a crash, they pick up the
   //   bot-wide default on resume and would need to rerun the command.
+  // - A run started by a routine brings its own approval posture. It can only
+  //   narrow: an autonomous routine does not lift the user's own `default`.
+  //   An "Allow all" from an earlier run needs no handling here, because it
+  //   lives in the MCP child's memory and this resume spawns a new child.
+  const routineTrigger = typeof trigger === 'object' ? trigger : undefined;
+  const routineResume = routineTrigger
+    ? {
+        forceInteractive: routineTrigger.forceInteractive,
+        // A second fire with no human in between must not record the first
+        // fire's flag as the session's own.
+        wasUnattended: state.routineResume?.wasUnattended ?? _resumedUnattended(state),
+      }
+    : state.routineResume;
+  // Settled before the CLI options are built: the MCP child gets its tool
+  // gates at spawn, so a flag set afterwards would withhold nothing.
+  const unattended = routineTrigger !== undefined || _resumedUnattended(state);
+  const routineForcesInteractive = routineResume?.forceInteractive === true;
   const resumePermissionMode: PermissionMode =
-    state.forceInteractivePermissions ? 'default' : ctx.config.permissionMode;
+    state.forceInteractivePermissions || routineForcesInteractive ? 'default' : ctx.config.permissionMode;
   const userAttribution = state.userAttribution ?? false;
   const platformMcpConfig = platform.getMcpConfig();
   // Approvals scoping on resume mirrors the fresh-start path: session
@@ -1539,7 +1601,7 @@ async function resumeSessionImpl(
       activeWorktreeRepoRoot(state.workingDir, state.worktreeInfo),
     ),
     agentFeatures: sessionAgentFeatures(
-      { platformId: state.platformId, threadId: state.threadId, unattended: _resumedUnattended(state) },
+      { platformId: state.platformId, threadId: state.threadId, unattended },
       ctx.ops,
     ),
   };
@@ -1560,7 +1622,9 @@ async function resumeSessionImpl(
     platform,
     claudeSessionId: state.claudeSessionId,
     claudeAccountId: claudeAccount?.id,
-    unattended: _resumedUnattended(state) || undefined,
+    // An explicit false is kept: see releaseRoutineResume.
+    unattended: unattended || state.unattended,
+    routineResume,
     startedBy: state.startedBy,
     startedByDisplayName: state.startedByDisplayName,
     startedAt: new Date(state.startedAt),
@@ -1571,6 +1635,8 @@ async function resumeSessionImpl(
     planApproved: state.planApproved ?? false,
     sessionAllowedUsers: sessionAllowedUserSet(state),
     forceInteractivePermissions: state.forceInteractivePermissions ?? false,
+    // Not persisted, so the mode a routine imposed ends with this process.
+    permissionModeOverride: routineForcesInteractive ? 'default' : undefined,
     respondOnlyWhenMentioned: state.respondOnlyWhenMentioned ?? false,
     userAttribution,
     sessionStartPostId: state.sessionStartPostId ?? null,
@@ -1678,6 +1744,7 @@ async function resumeSessionImpl(
     sessionId: session.sessionId,
     actor: resumedBy ?? session.startedBy,
     kind: 'session_resume',
+    ...(routineTrigger ? { detail: `by routine: ${routineTrigger.name}` } : {}),
   });
   session.threadLogger?.logLifecycle('resume', {
     username: state.startedBy,
@@ -1731,6 +1798,8 @@ async function resumeSessionImpl(
     const askedForByAPerson = resumedBy !== undefined;
     const outcome = askedForByAPerson
       ? 'Reconnected to Claude session. You can continue where you left off.'
+      : routineTrigger
+        ? 'This is a scheduled run. Send a message to take over.'
       : trigger === 'platform-enabled'
         ? 'Conversation history is intact, but anything that was still running when the platform was disabled has stopped — send a message to pick it up.'
         : 'Conversation history is intact, but anything that was still running when the bot stopped did not survive the restart — send a message to pick it up.';
@@ -1742,6 +1811,8 @@ async function resumeSessionImpl(
       // were here (Gemini review).
       const by = askedForByAPerson
         ? ` by ${sessionFormatter.formatUserMention(session.startedBy)}`
+        : routineTrigger
+          ? ` by routine ${sessionFormatter.formatBold(routineTrigger.name)}`
         : trigger === 'platform-enabled'
           ? ' (platform re-enabled)'
           : ` after bot restart (v${VERSION})`;
@@ -1771,7 +1842,7 @@ async function resumeSessionImpl(
       // post, this one adds a post and a push notification. At `hidden` the
       // pause post is suppressed, so this branch is the only one ever taken —
       // and a quiet thread announced a bot restart on every resume.
-      const suffix = trigger === 'platform-enabled' ? ' (platform re-enabled)' : ` after bot restart (v${VERSION})`;
+      const suffix = routineTrigger ? ` by routine ${sessionFormatter.formatBold(routineTrigger.name)}` : trigger === 'platform-enabled' ? ' (platform re-enabled)' : ` after bot restart (v${VERSION})`;
       const restartMsg = `${sessionFormatter.formatBold('Session resumed')}${suffix}\n${sessionFormatter.formatItalic(outcome)}`;
       await deliverLifecycleNotice(
         session,
@@ -1888,6 +1959,9 @@ export async function sendFollowUp(
   // not poison the attribution of subsequent tool calls.
   if (username && !options?.system) session.lastActorUsername = username;
 
+  // A person is talking to the session again, so it stops being a routine's.
+  if (!options?.system) releaseRoutineResume(session);
+
   // Check if we need to offer context prompt (e.g., after !cd)
   // This must happen BEFORE MessageManager handles the message
   if (session.needsContextPromptOnNextMessage) {
@@ -1918,6 +1992,25 @@ export async function sendFollowUp(
   session.messageCount++;
 
   await session.messageManager.handleUserMessage(message, files, username, displayName);
+}
+
+/**
+ * Take a stale tombstone off a record that is about to be resumed. Callers
+ * check `isRevivable` and authorization first.
+ */
+export function reviveTombstone(state: PersistedSession, ctx: SessionContext, by: string): void {
+  if (!state.cleanedAt) return;
+  log.info(`🪦 Reviving soft-deleted session ${state.threadId.substring(0, 8)}... (resumed by ${by})`);
+  delete state.cleanedAt;
+  // Both fields, or the record carries a reason for an ending that no longer
+  // happened. `resolveEndReason` reads it as undefined without `cleanedAt`,
+  // so this is hygiene rather than a bug — but the pair is written together
+  // and has to be cleared together, or the next reader has to know that.
+  delete state.endReason;
+  // Written back here rather than left to the resume's own persistence: the
+  // tombstone has to be off DISK, not just off this object, or a restart
+  // before the next save puts the thread straight back in the trap.
+  ctx.state.sessionStore.save(compositeSessionId(state.platformId, state.threadId), state);
 }
 
 /**
@@ -1979,19 +2072,10 @@ export async function resumePausedSession(
   // Clearing it here — after the authorization gate, so a refused resume
   // cannot launder a soft-deleted session back into the visible set — makes
   // the revival stick.
-  if (state.cleanedAt) {
-    log.info(`🪦 Reviving soft-deleted session ${shortId}... (resumed by @${username})`);
-    delete state.cleanedAt;
-    // Both fields, or the record carries a reason for an ending that no longer
-    // happened. `resolveEndReason` reads it as undefined without `cleanedAt`,
-    // so this is hygiene rather than a bug — but the pair is written together
-    // and has to be cleared together, or the next reader has to know that.
-    delete state.endReason;
-    // Written back here rather than left to the resume's own persistence: the
-    // tombstone has to be off DISK, not just off this object, or a restart
-    // before the next save puts the thread straight back in the trap.
-    ctx.state.sessionStore.save(compositeSessionId(state.platformId, state.threadId), state);
-  }
+  reviveTombstone(state, ctx, `@${username}`);
+
+  // Released before the respawn, so the new process starts attended.
+  releaseRoutineResume(state);
 
   log.info(`🔄 Resuming paused session ${shortId}... for new message`);
 
@@ -2011,6 +2095,9 @@ export async function resumePausedSession(
     compositeSessionId(state.platformId, state.threadId)
   );
   if (session && session.claude.isRunning() && session.messageManager) {
+    // Again on the live session: when a routine's resume was already in
+    // flight, resumeSession above waited for that one instead of ours.
+    releaseRoutineResume(session);
     // Increment message counter and delegate to MessageManager
     session.messageCount++;
     await session.messageManager.handleUserMessage(message, files, username);

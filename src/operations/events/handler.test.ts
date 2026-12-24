@@ -195,7 +195,7 @@ function createSessionContext(): SessionContext {
       getPlatformMemoryConfig: mock(() => ({ enabled: false, repoLayer: false, channelLayer: false, distillation: false })),
       isRoutinesEnabled: mock(() => true),
       isWatchesEnabled: mock(() => true),
-      fireRoutineNow: mock(() => Promise.resolve('ok' as const)),
+      fireRoutineNow: mock(() => Promise.resolve({ status: 'ok' as const })),
     },
   };
 }

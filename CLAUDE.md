@@ -304,6 +304,20 @@ under interactive permissions even on a `skipPermissions` platform. Safe
 default: `undefined`/older data → `true`; agent proposals never offer the
 autonomous option.
 
+**Thread-targeted routines (#570).** `Routine.target` binds a routine to one
+session (`claudeSessionId` or `sessionStartedAt`, plus the owner), and the fire
+goes through `resumeUnattendedSession` (`src/session/unattended.ts`) instead of
+starting a session. Invariants:
+- Only a session that is not running is resumed. Posture is fixed at CLI spawn,
+  so the respawn is the only place it can change. Anything else is a skip with
+  a reason (`consecutiveSkips` / `lastSkipReason`), never a fresh start.
+- `Session.routineResume` (persisted) marks a session a routine is driving.
+  Every path that hands a human message to Claude must call
+  `releaseRoutineResume` (`src/session/routine-resume.ts`) after its
+  authorization gate. That file explains why the release restores distillation
+  here and never for watches.
+- The posture is per run and never written to `forceInteractivePermissions`.
+
 Commands: `!routine <natural language>` (owner-gated create), `!routines`
 (list), `!routines pause|resume|delete <n>` (owner-gated), `!routines run <n>`.
 Config: per-platform `routines: false` disables; `limits.maxRoutines` caps
@@ -398,6 +412,8 @@ Session is a thin container; most logic lives in `src/operations/`:
 | `src/session/types.ts` | TypeScript types (Session interface) |
 | `src/session/registry.ts` | Session lookup and registration |
 | `src/session/timer-manager.ts` | Per-session timer management |
+| `src/session/unattended.ts` | Admission and start/resume of unattended runs (routines, watches) |
+| `src/session/routine-resume.ts` | Posture of a session a routine resumed, and its release by a human message |
 | `src/session/metadata-suggestions.ts` | Out-of-band haiku title/tag suggestions + periodic reclassification |
 | `src/session/index.ts` | Public exports |
 

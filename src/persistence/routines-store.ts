@@ -47,6 +47,29 @@ export interface RoutineSchedule {
 
 export type RoutineRunStatus = 'ok' | 'failed' | 'skipped';
 
+/** What one fire came to. `reason` explains a skip in words a user can read. */
+export interface RoutineFireOutcome {
+  status: RoutineRunStatus | 'unauthorized';
+  reason?: string;
+}
+
+/**
+ * The existing session a routine resumes instead of starting a new one (#570).
+ *
+ * Bound to the SESSION, not the thread: a thread can host a different session
+ * later (the old one stopped, someone started fresh), and that conversation
+ * must not receive this routine's prompt. `claudeSessionId` identifies the
+ * conversation; `!cd` and worktree switches replace that id inside the same
+ * session, which `sessionStartedAt` survives. Either one matching, together
+ * with the owner, means it is still the same session.
+ */
+export interface RoutineTarget {
+  threadId: string;
+  claudeSessionId: string;
+  sessionStartedAt: string;
+  owner: string;
+}
+
 export interface Routine {
   id: string;
   /** Short human name, shown in lists and as the routine thread's root post. */
@@ -71,13 +94,25 @@ export interface Routine {
    * `applyItemDefaults` fills the safe default (`true`) on read.
    */
   requireApproval?: boolean;
+  /** Resume this session on each run. Absent: every run starts a new thread. */
+  target?: RoutineTarget;
   lastRunAt?: string;
   lastRunStatus?: RoutineRunStatus;
+  /**
+   * Scheduled periods skipped in a row, counted once per period (the
+   * scheduler retries every minute inside a firing window). Shown in
+   * `!routines`, so a routine that never gets to run does not pass for a
+   * working one.
+   */
+  consecutiveSkips?: number;
+  lastSkippedAt?: string;
+  /** Why the most recent scheduled period was skipped. */
+  lastSkipReason?: string;
   consecutiveFailures: number;
 }
 
 /** Input for creating a routine; id/bookkeeping fields are filled in by the store. */
-export type NewRoutine = Omit<Routine, 'id' | 'createdAt' | 'enabled' | 'consecutiveFailures'>;
+export type NewRoutine = Pick<Routine, 'name' | 'prompt' | 'schedule' | 'createdBy' | 'requireApproval' | 'target'>;
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -186,7 +221,7 @@ export class RoutinesStore extends PlatformListStore<Routine> {
   }
 
   /** Merge a partial update into one routine. Returns the updated routine or undefined. */
-  override update(platformId: string, id: string, patch: Partial<Pick<Routine, 'enabled' | 'requireApproval' | 'lastRunAt' | 'lastRunStatus' | 'consecutiveFailures'>>): Promise<Routine | undefined> {
+  override update(platformId: string, id: string, patch: Partial<Pick<Routine, 'enabled' | 'requireApproval' | 'lastRunAt' | 'lastRunStatus' | 'consecutiveFailures' | 'consecutiveSkips' | 'lastSkippedAt' | 'lastSkipReason'>>): Promise<Routine | undefined> {
     return super.update(platformId, id, patch);
   }
 }
