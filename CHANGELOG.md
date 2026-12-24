@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- `ws` 8.23.2 → 8.23.4: two remote denial-of-service advisories.
+- `hono` 4.13.18 → 4.13.28 and `@hono/node-server` 2.1.8 → 2.1.13: several advisories. Both are bundled into what users run.
+- `minimatch` is forced to 11.0.12 or newer (low). It only reaches the linter, so nothing users run changes.
+
+### Changed
+- `@modelcontextprotocol/sdk` 1.32.3, `express-rate-limit` 8.7.6, `js-yaml` 4.3.3, plus dev tooling.
+
 ## [1.42.1] - 2026-12-23
 
 ### Security

@@ -18,6 +18,13 @@ updates:
       # TS 7 support.
       - dependency-name: "typescript"
         versions: [">=7.0.0"]
+      # cross-spawn 8 needs Node 22.13 and hono 5 needs Node 22.12, both above
+      # our Node floor (package.json#engines). The MCP SDK also still asks for
+      # cross-spawn ^7 and hono ^4. Both old majors get security fixes.
+      - dependency-name: "cross-spawn"
+        versions: [">=8.0.0"]
+      - dependency-name: "hono"
+        versions: [">=5.0.0"]
     groups:
       dev-dependencies:
         dependency-type: "development"
