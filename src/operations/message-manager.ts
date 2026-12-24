@@ -143,6 +143,8 @@ export interface MessageManagerOptions {
   startTyping?: StartTypingCallback;
   /** Callback to emit session update events */
   emitSessionUpdate?: EmitSessionUpdateCallback;
+  /** Callback to persist the session when a turn opens */
+  persistSession?: () => void;
   /**
    * Delay between the first streaming chunk and flushing, in ms. When undefined,
    * uses MessageManager.DEFAULT_FLUSH_DELAY_MS (500ms). Plumbed from
@@ -213,6 +215,7 @@ export class MessageManager {
   private buildMessageContentCallback?: BuildMessageContentCallback;
   private startTypingCallback?: StartTypingCallback;
   private emitSessionUpdateCallback?: EmitSessionUpdateCallback;
+  private persistSessionCallback?: () => void;
 
   // Tool start times for elapsed time calculation
   private toolStartTimes: Map<string, number> = new Map();
@@ -282,6 +285,7 @@ export class MessageManager {
     this.buildMessageContentCallback = options.buildMessageContent;
     this.startTypingCallback = options.startTyping;
     this.emitSessionUpdateCallback = options.emitSessionUpdate;
+    this.persistSessionCallback = options.persistSession;
     this.flushDelayMs = options.flushDelayMs ?? MessageManager.DEFAULT_FLUSH_DELAY_MS;
     this.turnMarker = options.turnMarker ?? { mode: 'off' };
     this.turnWaiting = new TurnWaitingTracker({
@@ -1445,6 +1449,10 @@ export class MessageManager {
 
     // Mark as processing
     this.session.isProcessing = true;
+    this.session.openTurnAt ??= new Date();
+    // Before the first response there is no conversation to resume, so there
+    // is nothing worth persisting yet (see startSession).
+    if (this.session.lifecycle.hasClaudeResponded) this.persistSessionCallback?.();
     this.emitSessionUpdateCallback?.({ status: 'active', isTyping: true });
 
     // Start typing indicator

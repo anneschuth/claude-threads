@@ -1609,6 +1609,40 @@ describe('authorization gate at sinks (#388)', () => {
       // ...and it no longer credits a person who did not ask for it.
       expect(notice).not.toContain('by @');
     });
+
+    describe('a turn that was open when the bot went away', () => {
+      const openTurnAt = new Date(Date.now() - 60_000).toISOString();
+      const cutOffPosts = (platform: PlatformClient) =>
+        (platform.createPost as any).mock.calls.map((c: unknown[]) => String(c[0])).filter((t: string) => t.includes('Turn cut off'));
+
+      it('is reported in a new post, also when there is a shutdown post to edit', async () => {
+        const { ctx, platform } = bootContext();
+        await lifecycle.resumeSession(bootState({ threadId: 'thread-cut', openTurnAt, lifecyclePostId: 'post-9' }) as never, ctx);
+        expect(cutOffPosts(platform)).toHaveLength(1);
+        expect(cutOffPosts(platform)[0]).toContain('the bot stopped');
+      });
+
+      it('is reported on a platform that hides lifecycle notices', async () => {
+        const { ctx, platform } = bootContext();
+        const overhead = ctx.ops.getPlatformOverhead('test-platform');
+        ctx.ops.getPlatformOverhead = mock(() => ({ ...overhead, lifecycle: 'hidden' as const }));
+        await lifecycle.resumeSession(bootState({ threadId: 'thread-cut-quiet', openTurnAt }) as never, ctx);
+        expect(notices(platform)).toHaveLength(0);
+        expect(cutOffPosts(platform)).toHaveLength(1);
+      });
+
+      it('names the platform toggle, not a bot stop', async () => {
+        const { ctx, platform } = bootContext();
+        await lifecycle.resumeSession(bootState({ threadId: 'thread-cut-toggle', openTurnAt }) as never, ctx, undefined, 'platform-enabled');
+        expect(cutOffPosts(platform)[0]).toContain('platform was disabled');
+      });
+
+      it('is not mentioned when no turn was open', async () => {
+        const { ctx, platform } = bootContext();
+        await lifecycle.resumeSession(bootState({ threadId: 'thread-idle' }) as never, ctx);
+        expect(cutOffPosts(platform)).toHaveLength(0);
+      });
+    });
   });
 
   describe('resumePausedSession', () => {

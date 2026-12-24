@@ -51,6 +51,7 @@ import type { Session, InitialSessionOptions } from './types.js';
 import { maybeInjectMetadataReminder } from './metadata-suggestions.js';
 import { compositeSessionId, SessionRegistry } from './registry.js';
 import * as reactionRouter from './reaction-router.js';
+import { drainOpenTurns } from './drain.js';
 import { post } from '../operations/post-helpers/index.js';
 import { createLogger } from '../utils/logger.js';
 
@@ -823,6 +824,7 @@ export class SessionManager extends EventEmitter {
       }
     }
 
+    const isPaused = session.lifecycle.state === 'paused' || session.lifecycle.state === 'interrupted';
     const state: PersistedSession = {
       platformId: session.platformId,
       threadId: session.threadId,
@@ -831,6 +833,8 @@ export class SessionManager extends EventEmitter {
       startedByDisplayName: session.startedByDisplayName,
       startedAt: session.startedAt.toISOString(),
       lastActivityAt: session.lastActivityAt.toISOString(),
+      // A paused session was stopped on purpose or already told its thread why.
+      openTurnAt: isPaused ? undefined : session.openTurnAt?.toISOString(),
       sessionNumber: session.sessionNumber,
       workingDir: session.workingDir,
       planApproved: session.planApproved,
@@ -857,7 +861,7 @@ export class SessionManager extends EventEmitter {
       needsContextPromptOnNextMessage: session.needsContextPromptOnNextMessage,
       lifecyclePostId: session.lifecyclePostId,
       lifecycleNotice: session.lifecycleNotice,
-      isPaused: session.lifecycle.state === 'paused' || session.lifecycle.state === 'interrupted',
+      isPaused,
       sessionTitle: session.sessionTitle,
       sessionDescription: session.sessionDescription,
       sessionTags: session.sessionTags,
@@ -1295,6 +1299,9 @@ export class SessionManager extends EventEmitter {
           activeToResume.push(state);
         }
       }
+      // Cut-off turns first: past the session limit a resume is skipped, and
+      // these are the ones whose thread still has to hear about it.
+      activeToResume.sort((a, b) => Number(!!b.openTurnAt) - Number(!!a.openTurnAt));
 
       if (pausedToSkip.length > 0) {
         log.info(`⏸️ ${pausedToSkip.length} session(s) remain paused (waiting for user message)`);
@@ -2070,6 +2077,24 @@ export class SessionManager extends EventEmitter {
         await this.createAndSwitchToWorktree(session.threadId, branch, username);
       }
     }
+  }
+
+  /**
+   * Wait for open turns to finish, within `limits.shutdownDrainSeconds`.
+   * Returns how many were still open.
+   */
+  async drainOpenTurns(signal?: AbortSignal): Promise<number> {
+    const drained: Session[] = [...this.registry.getAll()].filter((s) => s.openTurnAt);
+    const seconds = this.limits.shutdownDrainSeconds;
+    const left = await drainOpenTurns(() => this.registry.getAll(), {
+      timeoutMs: seconds * 1000,
+      signal,
+      onWait: (turns) => log.info(`⏳ Waiting up to ${seconds}s for ${turns} open turn(s) to finish`),
+    });
+    // A finished turn's last text may still be in the streaming buffer.
+    await Promise.allSettled(drained.map((s) => s.messageManager?.flush()));
+    if (seconds > 0 && left > 0) log.warn(`${left} turn(s) still open, stopping anyway`);
+    return left;
   }
 
   setShuttingDown(): void {
