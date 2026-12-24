@@ -45,8 +45,12 @@ import type { Session } from './types.js';
 
 const sessionLog = createSessionLog(createLogger('lifecycle'));
 
-/** Every lifecycle notice except the abnormal exit, which always posts. */
-export type LifecycleNoticeKind = Exclude<LifecyclePost, 'abnormal-exit'>;
+/**
+ * Every lifecycle notice except the abnormal exit and the stalled turn, which
+ * always post: an edit or a reaction notifies nobody, and being noticed is all
+ * those two are for.
+ */
+export type LifecycleNoticeKind = Exclude<LifecyclePost, 'abnormal-exit' | 'stalled'>;
 
 /**
  * The bot's latest lifecycle notice in a thread. Only tracked for `dedup` and

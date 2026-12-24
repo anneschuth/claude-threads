@@ -818,6 +818,7 @@ export async function createAndSwitchToWorktree(
         session.messageCount++;
         const { content, skipped } = await options.buildMessageContent(messageToSend, session, undefined);
         session.claude.sendMessage(content);
+        session.openTurnAt ??= new Date();
         options.startTyping(session);
         await postSkippedFilesFeedback(session.platform, session.threadId, skipped, (post) => updateLastMessage(session, post));
 

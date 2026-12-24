@@ -422,6 +422,12 @@ export interface Session {
    */
   openTurnAt?: Date;
 
+  /** Tool calls in the open turn that have no result yet. In-memory only. */
+  openToolUses?: Set<string>;
+
+  /** Set once an open turn was found quiet, until output resumes. In-memory only (see stall.ts). */
+  stallNotice?: { quietSince: number; postId?: string };
+
   // Usage stats from Claude CLI (updated on each result event)
   usageStats?: SessionUsageStats;
   /**

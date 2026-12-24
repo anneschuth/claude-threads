@@ -227,6 +227,7 @@ export class SessionManager extends EventEmitter {
     this.sessionMonitor = new SessionMonitor({
       sessionTimeoutMs: this.limits.sessionTimeoutMinutes * 60 * 1000,
       sessionWarningMs: this.limits.sessionWarningMinutes * 60 * 1000,
+      stallNoticeMs: this.limits.stallNoticeMinutes * 60 * 1000,
       getContext: () => this.getContext(),
       getSessionCount: () => this.registry.size,
       updateStickyMessage: () => this.updateStickyMessage(),

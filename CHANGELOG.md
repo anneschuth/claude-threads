@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A notice when a turn goes quiet** (item 3 of #533). When a turn is open, no tool is running, nobody is being asked anything and nothing has arrived for 10 minutes, the bot says so in the thread, and corrects the post when output resumes. It interrupts nothing. Set the time with `limits.stallNoticeMinutes`, `0` turns it off.
 - **A marker for turns that wait for an answer** (#660). With `turnMarker: metadata` on Slack, the post of a permission prompt, a plan approval or a question now carries `claude_threads_turn_waiting` metadata with the kind of prompt and which reaction gives which answer. Once the prompt is answered, times out or can no longer be answered, `claude_threads_turn_resumed` with the outcome replaces it. Integrations can tell "still working" from "waiting for you" without parsing prompt text. See [End-of-turn marker](docs/CONFIGURATION.md#end-of-turn-marker).
 
 ### Fixed
