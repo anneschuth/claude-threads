@@ -261,11 +261,42 @@ describe('handleAgentAction — propose_routine / propose_watch', () => {
     expect(mm.setPendingWatchPrompt).not.toHaveBeenCalled();
   });
 
-  test('refused in direct channel mode', async () => {
+  const parkedRoutine = (s: Session) =>
+    (s.messageManager as unknown as { setPendingRoutinePrompt: ReturnType<typeof mock> })
+      .setPendingRoutinePrompt.mock.calls[0]?.[0] as { parsed: { target?: string } } | undefined;
+
+  test('in direct channel mode a routine is always bound to the channel session (#550)', async () => {
+    for (const target of [undefined, 'new', 'thread']) {
+      session = makeSession({ threadId: 'dcm:mm', sessionId: 'mm:dcm:mm' });
+      const res = await handleAgentAction(session, ctx, act('propose_routine', { ...VALID_ROUTINE, target }), NO_SIGNAL);
+      expect(res.ok).toBe(true);
+      expect(parkedRoutine(session)!.parsed.target).toBe('thread');
+      expect(postsOf(session).join('\n')).toContain('this channel. Each run resumes this session');
+    }
+  });
+
+  test('direct channel mode still refuses watches, and routines from an unattended run', async () => {
     session = makeSession({ threadId: 'dcm:mm', sessionId: 'mm:dcm:mm' });
-    const res = await handleAgentAction(session, ctx, act('propose_routine', VALID_ROUTINE), NO_SIGNAL);
+    const watch = await handleAgentAction(session, ctx, act('propose_watch', VALID_WATCH), NO_SIGNAL);
+    expect(watch.reason).toContain('direct channel mode');
+
+    session = makeSession({ threadId: 'dcm:mm', sessionId: 'mm:dcm:mm', unattended: true });
+    const routine = await handleAgentAction(session, ctx, act('propose_routine', VALID_ROUTINE), NO_SIGNAL);
+    expect(routine.reason).toContain('unattended');
+  });
+
+  test('in a thread the target is opt-in, and an unknown value is refused', async () => {
+    await handleAgentAction(session, ctx, act('propose_routine', VALID_ROUTINE), NO_SIGNAL);
+    expect(parkedRoutine(session)!.parsed.target).toBeUndefined();
+
+    session = makeSession();
+    await handleAgentAction(session, ctx, act('propose_routine', { ...VALID_ROUTINE, target: 'thread' }), NO_SIGNAL);
+    expect(parkedRoutine(session)!.parsed.target).toBe('thread');
+
+    session = makeSession();
+    const res = await handleAgentAction(session, ctx, act('propose_routine', { ...VALID_ROUTINE, target: 'other-thread' }), NO_SIGNAL);
     expect(res.ok).toBe(false);
-    expect(res.reason).toContain('direct channel mode');
+    expect(parkedRoutine(session)).toBeUndefined();
   });
 
   test('refused when the feature is disabled for the platform', async () => {

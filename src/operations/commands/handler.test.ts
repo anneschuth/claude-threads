@@ -1285,16 +1285,21 @@ describe('routine commands', () => {
     expect((session.messageManager as any).setPendingRoutinePrompt).not.toHaveBeenCalled();
   });
 
-  it('createRoutine refuses in direct channel mode (a fired session would be unreachable by text)', async () => {
-    const session = createMockSession();
+  it('createRoutine in direct channel mode binds the routine to the channel session (#550)', async () => {
+    const session = createMockSession({ threadId: 'dcm:test-platform' });
     (session.platform as any).directChannelMode = { enabled: true, respondTo: 'all_messages' };
     const ctx = createRoutinesCtx(new Map([[session.sessionId, session]]));
+    const parse = async () => ({
+      ok: true as const,
+      parsed: { name: 'Watchdog', prompt: 'check', schedule: { preset: 'hourly' as const, timezone: 'UTC' } },
+      timezoneDefaulted: false,
+    });
 
-    await commands.createRoutine(session, 'every day at 9, do things', 'testuser', ctx);
+    await commands.createRoutine(session, 'every hour, check', 'testuser', ctx, parse);
 
-    const calls = (session.platform.createPost as any).mock.calls.map((c: any[]) => c[0]);
-    expect(calls.some((m: string) => m.includes('direct channel mode'))).toBe(true);
-    expect((session.messageManager as any).setPendingRoutinePrompt).not.toHaveBeenCalled();
+    const pending = (session.messageManager as any).setPendingRoutinePrompt.mock.calls[0][0];
+    expect(pending.parsed.target).toBe('thread');
+    expect((session.platform.createInteractivePost as any).mock.calls[0][0]).toContain('this channel');
   });
 
   it('manageRoutines still works in direct channel mode (legacy routines stay manageable)', async () => {

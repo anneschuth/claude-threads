@@ -1717,6 +1717,10 @@ const proposeRoutineInputSchema = {
     weekday: z.number().optional().describe('ISO weekday 1 (Mon) - 7 (Sun); required for weekly'),
     timezone: z.string().optional().describe('IANA timezone; defaults to the bot host timezone'),
   }).describe('When the routine runs'),
+  target: z.enum(['new', 'thread']).optional().describe(
+    '"new" (default): each run starts a new session in its own thread. "thread": each run resumes THIS session ' +
+    'with its history if it is paused by then, and is skipped while it is active. Use "thread" as a watchdog for ' +
+    'long-running work in this session. In direct channel mode it is always "thread".'),
 };
 
 const proposeWatchInputSchema = {
@@ -1739,9 +1743,9 @@ function registerAgentFeatureTools(server: McpServer): void {
   const routinesEnabled = process.env[AGENT_FEATURES_ENV.ROUTINES_ENABLED] === '1';
   const watchesEnabled = process.env[AGENT_FEATURES_ENV.WATCHES_ENABLED] === '1';
   const unattended = process.env[AGENT_FEATURES_ENV.UNATTENDED] === '1';
-  // DCM sessions can list but never create routines/watches — don't offer
-  // propose_* tools the bot can only refuse.
-  const noProposals = unattended || process.env[AGENT_FEATURES_ENV.DCM] === '1';
+  // A watch can never fire in direct channel mode, so don't offer a tool the
+  // bot can only refuse. Routines work there: they resume the channel session.
+  const noWatchProposals = unattended || process.env[AGENT_FEATURES_ENV.DCM] === '1';
 
   if (memoryEnabled && !unattended) {
     registerJsonTool(server, 'remember_fact',
@@ -1765,15 +1769,15 @@ function registerAgentFeatureTools(server: McpServer): void {
   }
 
   if (routinesEnabled) {
-    if (!noProposals) {
+    if (!unattended) {
       registerJsonTool(server, 'propose_routine',
         'Propose a scheduled recurring task (a routine) for this channel. This does NOT create anything: ' +
           'it posts a confirmation card in the thread, and only a human 👍 on that card saves the routine. ' +
           'After calling, say you have PROPOSED the routine and that it awaits approval — never claim it was ' +
-          'created. Each approved run starts a full Claude session, so propose sparingly and only when the ' +
+          'created. Each approved run uses a full Claude session, so propose sparingly and only when the ' +
           'user\'s request is genuinely recurring. Returns { ok: true, result } or { ok: false, reason }.',
         proposeRoutineInputSchema,
-        async ({ name, prompt, schedule }) => handleAgentTool('propose_routine', { name, prompt, schedule }));
+        async ({ name, prompt, schedule, target }) => handleAgentTool('propose_routine', { name, prompt, schedule, target }));
     }
     registerJsonTool(server, 'list_routines',
       'List this channel\'s scheduled routines (name, schedule, enabled, creator). ' +
@@ -1783,7 +1787,7 @@ function registerAgentFeatureTools(server: McpServer): void {
   }
 
   if (watchesEnabled) {
-    if (!noProposals) {
+    if (!noWatchProposals) {
       registerJsonTool(server, 'propose_watch',
         'Propose an event trigger (a watch) for this channel: when a matching message appears, a Claude ' +
           'session starts in its thread. This does NOT create anything: it posts a confirmation card, and ' +

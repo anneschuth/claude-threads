@@ -28,7 +28,7 @@ import type { Session } from '../../session/types.js';
 import type { SessionContext } from '../session-context/index.js';
 import type { AgentActionRequest, AgentActionResponse } from '../../mcp/decision-bridge.js';
 import { post } from '../post-helpers/index.js';
-import { postRoutineConfirmation, postWatchConfirmation } from '../commands/automation.js';
+import { postRoutineConfirmation, postWatchConfirmation, withRoutineTarget } from '../commands/automation.js';
 import { sanitizeEntryText, entryTextExceedsCap, entrySourceLabel, MAX_ENTRY_LENGTH } from '../../memory/store.js';
 import {
   validateSchedule,
@@ -241,7 +241,9 @@ function refuseProposal(
     ? ctx.ops.isRoutinesEnabled(session.platformId)
     : ctx.ops.isWatchesEnabled(session.platformId);
   if (!enabled) return `${flavor} are disabled for this platform`;
-  if (isDcmThreadId(session.threadId)) {
+  // Watches only: every message in the channel already goes to its session, so
+  // a watch could never fire. A routine resumes that session (#550).
+  if (flavor === 'watches' && isDcmThreadId(session.threadId)) {
     return `${flavor} cannot be created in direct channel mode`;
   }
   // The self-replication gate: unattended sessions (routine/watch fires)
@@ -290,6 +292,12 @@ async function proposeRoutine(
   if (scheduleError) {
     return { ok: false, reason: `invalid schedule: ${scheduleError} (presets: ${SCHEDULE_PRESETS.join('/')})` };
   }
+  if (input.target !== undefined && input.target !== 'new' && input.target !== 'thread') {
+    return { ok: false, reason: 'target must be "new" or "thread"' };
+  }
+  const parsed = withRoutineTarget(session, {
+    name, prompt, schedule, ...(input.target === 'thread' ? { target: 'thread' as const } : {}),
+  });
   // One pending confirmation per flavor per session: replacing it would
   // leave an earlier card (possibly a human's !routine) dead with its
   // reactions silently ignored.
@@ -307,7 +315,7 @@ async function proposeRoutine(
   await postRoutineConfirmation(
     session,
     ctx,
-    { name, prompt, schedule },
+    parsed,
     // The routine runs as the session owner; per-fire re-authorization
     // (runUnattendedSession) depends on createdBy being a real user.
     session.startedBy,
@@ -326,6 +334,7 @@ async function proposeRoutine(
     result: {
       status: PROPOSED,
       name,
+      runsIn: parsed.target === 'thread' ? 'this session, when it is paused' : 'a new thread per run',
       note: 'Nothing is saved yet: a human must react 👍 on the confirmation card. Say you have PROPOSED the routine — do not claim it was created.',
     },
   };

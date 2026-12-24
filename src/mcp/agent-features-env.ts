@@ -25,10 +25,9 @@ export const AGENT_FEATURES_ENV = {
    */
   UNATTENDED: 'CT_UNATTENDED',
   /**
-   * '1' for direct-channel-mode sessions. Suppresses the propose_* tools —
-   * routines/watches cannot be CREATED in DCM (the bot refuses), so
-   * offering the tools would only waste model turns; the list_* tools
-   * stay (listing works in DCM).
+   * '1' for direct-channel-mode sessions. Suppresses propose_watch only: a
+   * watch can never fire there, and the bot refuses it. Routines can be
+   * proposed, because a run resumes the channel's own session (#550).
    */
   DCM: 'CT_DCM',
 } as const;
