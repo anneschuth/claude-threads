@@ -111,6 +111,7 @@ function createMockMessageManager(initialApproval?: { postId: string; type: stri
     resolveBridgePlan: () => false,
     getPendingApproval: () => pendingApproval,
     clearPendingApproval: () => { pendingApproval = null; },
+    markPlanApproved: mock(() => {}),
     getPendingQuestionSet: () => pendingQuestionSet,
     clearPendingQuestionSet: () => { pendingQuestionSet = null; },
     setPendingRoutinePrompt: mock(() => {}),
@@ -1038,6 +1039,10 @@ describe('approvePendingPlan with a pending decision-bridge request', () => {
     expect(resolveSpy).toHaveBeenCalledWith(true);
     expect(session.claude.sendMessage).not.toHaveBeenCalled();
     expect(session.planApproved).toBe(true);
+    // The marker write re-sends the post's text, so it must be the text the
+    // command just put there.
+    const [postId, text] = (mockPlatform.updatePost as ReturnType<typeof mock>).mock.calls[0];
+    expect(session.messageManager?.markPlanApproved).toHaveBeenCalledWith(postId, text);
   });
 
   it('falls back to the stdin message when nothing is pending on the bridge', async () => {

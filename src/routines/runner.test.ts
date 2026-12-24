@@ -35,7 +35,9 @@ beforeEach(() => {
   argsFile = join(dir, 'args');
   stdinFile = join(dir, 'stdin');
   const stub = join(dir, 'claude');
-  writeFileSync(stub, `#!/bin/sh\nprintf '%s\\n' "$@" > '${argsFile}'\nexec cat >> '${stdinFile}'\n`);
+  // Title suggestions spawn `claude -p` in the background. Recording those too
+  // would overwrite the session's arguments at a random moment.
+  writeFileSync(stub, `#!/bin/sh\n[ "$1" = "-p" ] && exit 1\nprintf '%s\\n' "$@" > '${argsFile}'\nexec cat >> '${stdinFile}'\n`);
   chmodSync(stub, 0o755);
   prevClaudePath = process.env.CLAUDE_PATH;
   process.env.CLAUDE_PATH = stub;

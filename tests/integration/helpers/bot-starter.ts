@@ -126,6 +126,8 @@ export interface StartBotOptions {
    * options object, same as config.yaml). Default: off.
    */
   directChannelMode?: import('../../../src/platform/utils.js').DirectChannelModeConfig;
+  /** End-of-turn / waiting marker on the bot's platform entry. Default: off. */
+  turnMarker?: import('../../../src/config/types.js').TurnMarkerSettings;
   /** Platform-level approvals mode (owner | all_users). Default: unset. */
   approvals?: import('../../../src/platform/utils.js').ApprovalsMode;
   /** Enable Mattermost DM auto-discovery on the bot's platform entry. */
@@ -173,6 +175,7 @@ export async function startTestBot(options: StartBotOptions = {}): Promise<TestB
     mattermostChannelId,
     platformIdOverride,
     directChannelMode,
+    turnMarker,
     approvals,
     directMessages,
     dmGraceMs,
@@ -319,7 +322,7 @@ export async function startTestBot(options: StartBotOptions = {}): Promise<TestB
   );
 
   // Register platform (this wires up reaction handlers)
-  sessionManager.addPlatform(platformId, platformClient);
+  sessionManager.addPlatform(platformId, platformClient, turnMarker && { overhead: { turnMarker } });
 
   // DM auto-discovery: the PRODUCTION runtime (src/platform/dm-discovery-runtime.ts)
   // wired with test dependencies — same code path as index.ts.

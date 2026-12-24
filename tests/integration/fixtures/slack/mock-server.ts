@@ -60,6 +60,7 @@ export interface SlackMessage {
   edited?: { ts: string; user: string };
   files?: SlackFile[];
   blocks?: unknown[];
+  metadata?: { event_type: string; event_payload: Record<string, unknown> };
 }
 
 export interface SlackReaction {
@@ -807,6 +808,7 @@ export class SlackMockServer extends EventEmitter {
       text,
       thread_ts: threadTs,
       blocks,
+      metadata: body.metadata as SlackMessage['metadata'],
     };
 
     this.state.messages.set(`${channel}:${ts}`, message);
@@ -851,6 +853,10 @@ export class SlackMockServer extends EventEmitter {
     }
 
     message.text = text;
+    // Slack keeps the previous metadata when the field is omitted; an empty
+    // object removes it (docs.slack.dev/reference/methods/chat.update).
+    const metadata = body.metadata as SlackMessage['metadata'];
+    if (metadata) message.metadata = metadata.event_type ? metadata : undefined;
     message.edited = {
       ts: generateTs(),
       user: this.state.botUser.id,

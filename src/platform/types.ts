@@ -48,7 +48,7 @@ export interface PlatformReaction {
  */
 export interface PostMetadata {
   event_type: string;
-  event_payload: Record<string, string | number | boolean>;
+  event_payload: Record<string, string | number | boolean | object[]>;
 }
 
 export interface PostWriteOptions {

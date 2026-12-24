@@ -13,6 +13,7 @@ import type { ThreadLogger } from '../../persistence/thread-logger.js';
 import type { ParsedRoutineRequest } from '../../routines/parser.js';
 import type { ParsedWatchRequest } from '../../watches/parser.js';
 import type { PlatformFile } from '../../platform/types.js';
+import type { TurnWaitingTracker } from '../turn-waiting.js';
 
 // ---------------------------------------------------------------------------
 // Executor Context
@@ -50,6 +51,8 @@ export interface ExecutorContext {
   threadLogger?: ThreadLogger;
   /** Debug mode */
   debug?: boolean;
+  /** Marks prompt posts as waiting / resumed (docs/turn-marker-spec.md). */
+  turnWaiting?: TurnWaitingTracker;
 
   /**
    * Create a post and automatically register + track it.
