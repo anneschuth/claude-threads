@@ -5,7 +5,7 @@
  * This ensures tests exercise the actual bot logic, not a duplicate.
  */
 
-import { sessionAllowedUserSet } from './session/authorization.js';
+import { mayResumeSession, sessionAllowedUserSet } from './session/authorization.js';
 import type { PlatformClient, PlatformPost, PlatformUser } from './platform/index.js';
 import type { SessionManager } from './session/index.js';
 import {
@@ -19,7 +19,7 @@ import {
 } from './commands/index.js';
 import type { InitialSessionOptions } from './session/types.js';
 import { logSilentError } from './utils/error-handler/index.js';
-import { dcmThreadId, isDcmThreadId, resolveAckReaction, resolveApprovals, resolveDirectChannelMode, type DirectChannelModeConfig } from './platform/utils.js';
+import { dcmThreadId, resolveAckReaction, resolveDirectChannelMode, type DirectChannelModeConfig } from './platform/utils.js';
 import { auditLog } from './persistence/audit-log.js';
 import { createLogger } from './utils/logger.js';
 import { shouldPostResumeRefusal } from './session/refusal-limiter.js';
@@ -452,16 +452,11 @@ export async function handleMessage(
         return;
       }
 
-      // Check if user is allowed in the paused session. Under effective
-      // approvals mode `owner`, message-based resume is scoped to session
-      // participants, matching the reaction-based resume gate in
-      // reaction-router.ts — the platform allowlist alone is not enough.
+      // Check if user may wake the paused session. The 🔄 reaction goes through
+      // the same gate in reaction-router.ts.
       const persistedSession = session.getPersistedSession(threadRoot, platformId);
       if (persistedSession) {
-        const allowedUsers = sessionAllowedUserSet(persistedSession);
-        const ownerScoped =
-          resolveApprovals(client.approvals, isDcmThreadId(threadRoot)) === 'owner';
-        if (!allowedUsers.has(username) && (ownerScoped || !client.isUserAllowed(username))) {
+        if (!mayResumeSession({ username, platform: client, state: { ...persistedSession, threadId: threadRoot } })) {
           // Not allowed - could request approval but that would require the
           // session to be active. The refusal deliberately does NOT @-mention
           // the refused user (inline code reads the same to a human and

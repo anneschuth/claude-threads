@@ -15,6 +15,7 @@
  */
 
 import type { PlatformClient } from '../platform/index.js';
+import { isDcmThreadId, resolveApprovals } from '../platform/utils.js';
 
 export interface AuthorizationCheck {
   /** Username of the person trying to reach Claude. */
@@ -50,6 +51,30 @@ export function isAuthorizedForSession(check: AuthorizationCheck): boolean {
   }
 
   return sessionAllowedUsers?.has(username) ?? false;
+}
+
+/**
+ * Decide whether `username` may wake a paused session.
+ *
+ * The one gate for both ways in: a message in the paused thread
+ * (message-handler.ts) and a 🔄 reaction (reaction-router.ts). Under effective
+ * approvals mode `owner` only participants may, unless the platform sets
+ * `resumeBy: allowed_users`. That option opens waking alone: the caller is not
+ * added to the session's allowlist, and the approval gates don't consult it.
+ */
+export function mayResumeSession(check: {
+  username: string | undefined;
+  platform: PlatformClient;
+  state: { threadId: string; sessionAllowedUsers?: string[]; startedBy?: string };
+}): boolean {
+  const { username, platform, state } = check;
+  const sessionAllowedUsers = sessionAllowedUserSet(state);
+  if (!isAuthorizedForSession({ username, platform, sessionAllowedUsers })) return false;
+
+  const participantsOnly =
+    resolveApprovals(platform.approvals, isDcmThreadId(state.threadId)) === 'owner' &&
+    platform.resumeBy !== 'allowed_users';
+  return !participantsOnly || sessionAllowedUsers.has(username as string);
 }
 
 /**

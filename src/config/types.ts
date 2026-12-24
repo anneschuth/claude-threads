@@ -4,7 +4,7 @@
 
 import type { AutoUpdateConfig, AutoRestartMode, ScheduledWindow } from '../auto-update/types.js';
 import type { TranscriptionConfig } from '../transcription/types.js';
-import type { DirectChannelModeConfig, ApprovalsMode } from '../platform/utils.js';
+import type { DirectChannelModeConfig, ApprovalsMode, ResumeByMode } from '../platform/utils.js';
 
 // Re-export auto-update types for convenience
 export type { AutoUpdateConfig, AutoRestartMode, ScheduledWindow };
@@ -980,6 +980,14 @@ export interface PlatformInstanceConfig {
    * Setting it applies to both modes.
    */
   approvals?: ApprovalsMode;
+  /**
+   * Who may wake a paused session, by message or 🔄, when the effective
+   * `approvals` mode is `owner`: `participants` (default) or `allowed_users`
+   * (everyone on `allowedUsers`). Waking does not make someone a participant,
+   * so approvals and owner-gated commands stay closed to them. Changes nothing
+   * under `approvals: all_users`.
+   */
+  resumeBy?: ResumeByMode;
   /**
    * Acknowledge accepted messages with an instant reaction (a read receipt).
    * The bot reacts on every message it actually accepts for processing —

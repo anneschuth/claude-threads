@@ -423,6 +423,7 @@ export function resolveDirectChannelMode(cfg: DirectChannelModeConfig | undefine
 /**
  * Who may answer tool-permission prompts and other reaction gates (plan
  * approvals, question answers, session resume) for a platform's sessions.
+ * `resumeBy` can open session resume, and nothing else, to the allowlist.
  *
  * - `owner`: the session participants — the starter plus explicitly
  *   `!invite`d users.
@@ -437,6 +438,34 @@ export type ApprovalsMode = 'owner' | 'all_users';
 /** Resolve the effective approvals mode: explicit setting wins, else per-mode default. */
 export function resolveApprovals(configured: ApprovalsMode | undefined, isDcmSession: boolean): ApprovalsMode {
   return configured ?? (isDcmSession ? 'owner' : 'all_users');
+}
+
+/**
+ * Who may wake a paused session (a message in its thread, or a 🔄 reaction)
+ * when the effective approvals mode is `owner`.
+ *
+ * - `participants` (default): the session participants only.
+ * - `allowed_users`: everyone who passes the platform allowlist, the same rule
+ *   that already lets them talk to the session while it runs. Waking a session
+ *   does not make someone a participant, so approvals and owner-gated commands
+ *   stay closed to them.
+ *
+ * Under `all_users` approvals the allowlist can already resume, so the option
+ * changes nothing there.
+ */
+export type ResumeByMode = 'participants' | 'allowed_users';
+
+/**
+ * Normalize the per-platform `resumeBy` field. Anything but the two known
+ * values warns and falls back to `participants`: a typo must not widen access.
+ */
+export function resolveResumeBy(value: unknown, fieldPath?: string): ResumeByMode {
+  if (value === undefined || value === null || value === 'participants') return 'participants';
+  if (value === 'allowed_users') return 'allowed_users';
+  console.warn(
+    `Invalid ${fieldPath ?? 'resumeBy'} config: expected 'participants' or 'allowed_users', got ${JSON.stringify(value)} — only participants can resume`,
+  );
+  return 'participants';
 }
 
 /**

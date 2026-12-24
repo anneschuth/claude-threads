@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`resumeBy: allowed_users` lets everyone on `allowedUsers` wake a paused session under `approvals: owner`** (#646, thanks @theprsi for the report and analysis). Until now only participants could, so a colleague's reply in a routine's thread, or a worker bot's result, was refused once the session had timed out. It covers messages and the 🔄 reaction. Whoever wakes a session does not become a participant: approvals, plans, questions and owner-gated commands stay closed to them. The default (`participants`) keeps today's behaviour.
+
 ## [1.42.1] - 2026-12-23
 
 ### Security

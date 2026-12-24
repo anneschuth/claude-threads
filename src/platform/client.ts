@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
 import type { McpServerConfig } from '../config/types.js';
-import type { ResolvedDirectChannelMode, ApprovalsMode } from './utils.js';
+import type { ResolvedDirectChannelMode, ApprovalsMode, ResumeByMode } from './utils.js';
 import type {
   PlatformUser,
   PlatformPost,
@@ -91,6 +91,12 @@ export interface PlatformClient extends EventEmitter {
    * see `resolveApprovals`).
    */
   readonly approvals?: ApprovalsMode;
+
+  /**
+   * Who may wake a paused session under `approvals: owner` (unset →
+   * `participants`). Read it through `mayResumeSession`, not directly.
+   */
+  readonly resumeBy?: ResumeByMode;
 
   /**
    * Read-receipt reaction for accepted messages (`true` → `eyes`, string →

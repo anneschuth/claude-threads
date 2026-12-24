@@ -5,7 +5,7 @@ import { resolveReconnectPolicy } from '../../config/index.js';
 import { resolveAllowAllReaction } from '../../config/types.js';
 import { wsLogger, createLogger } from '../../utils/logger.js';
 import { formatShortId } from '../../utils/format.js';
-import { escapeRegExp, formatWebSocketError, resolvePostThreadId, isDcmThreadId, normalizeAckReaction, resolveDirectChannelMode, type ResolvedDirectChannelMode, type ApprovalsMode } from '../utils.js';
+import { escapeRegExp, formatWebSocketError, resolvePostThreadId, isDcmThreadId, normalizeAckReaction, resolveDirectChannelMode, resolveResumeBy, type ResolvedDirectChannelMode, type ApprovalsMode, type ResumeByMode } from '../utils.js';
 import { BasePlatformClient } from '../base-client.js';
 import { sanitizeFilename } from '../../utils/safe-filename.js';
 import { uploadFileMattermost } from './upload.js';
@@ -40,6 +40,7 @@ export class MattermostClient extends BasePlatformClient {
   readonly displayName: string;
   readonly directChannelMode: ResolvedDirectChannelMode;
   readonly approvals?: ApprovalsMode;
+  readonly resumeBy: ResumeByMode;
   readonly ackReaction?: boolean | string;
 
   private ws: WebSocket | null = null;
@@ -80,6 +81,7 @@ export class MattermostClient extends BasePlatformClient {
     this.claudeAiConnectors = platformConfig.claudeAiConnectors;
     this.directChannelMode = resolveDirectChannelMode(platformConfig.directChannelMode);
     this.approvals = platformConfig.approvals;
+    this.resumeBy = resolveResumeBy(platformConfig.resumeBy, `platforms[${platformConfig.id}].resumeBy`);
     this.ackReaction = normalizeAckReaction(platformConfig.ackReaction, `platforms[${platformConfig.id}].ackReaction`);
     this.setReconnectPolicy(resolveReconnectPolicy(platformConfig.reconnectPolicy, `platforms[${platformConfig.id}]`));
   }
