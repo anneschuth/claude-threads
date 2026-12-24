@@ -34,7 +34,7 @@ describe('drainOpenTurns', () => {
   });
 
   it('does not wait for a turn that is blocked on a person', async () => {
-    const messageManager = { hasPendingApproval: () => false, hasPendingQuestions: () => true } as Session['messageManager'];
+    const messageManager = { hasPendingApproval: () => false, hasPendingQuestions: () => false, hasOpenPermissionPrompt: () => true } as Session['messageManager'];
     const session = fakeSession({ messageManager });
     const started = Date.now();
     await drainOpenTurns(() => [session], { timeoutMs: 5000 });

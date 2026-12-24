@@ -5,6 +5,7 @@
  */
 
 import type { Session, InitialSessionOptions } from './types.js';
+import { isWaitingOnHuman } from './stall.js';
 import { shouldPostLifecycle } from './lifecycle-visibility.js';
 import { deliverLifecycleNotice, updateLifecycleNotice } from './lifecycle-delivery.js';
 import {
@@ -1359,6 +1360,7 @@ async function startSessionImpl(
   // omitting replyToPostId.
   session.messageCount++;
   claude.sendMessage(formatUserTurn(content, username, shouldAttributeSession(session, username)));
+  session.openTurnAt ??= new Date();
 
   // Surface any skipped attachments to the user, then echo voice-note transcripts
   await postSkippedFilesFeedback(session.platform, actualThreadId, skipped, (post) => updateLastMessage(session, post));
@@ -2471,11 +2473,7 @@ export async function cleanupIdleSessions(
 
     // Check for timeout
     if (idleMs > timeoutMs) {
-      const waitingOnHuman =
-        session.isProcessing &&
-        (session.messageManager?.hasPendingApproval() === true ||
-          session.messageManager?.hasPendingQuestions() === true ||
-          session.messageManager?.hasOpenPermissionPrompt() === true);
+      const waitingOnHuman = session.isProcessing && isWaitingOnHuman(session);
       sessionLog(session).info(
         waitingOnHuman
           ? `⏰ Session stopped after ${Math.round(idleMs / 60000)}min waiting on a human decision`
@@ -2572,11 +2570,7 @@ export async function cleanupIdleSessions(
       // is not idleness, it is silence from a turn that should be producing
       // events. Naming it that way is the difference between "you forgot
       // about me" and "something may be wrong".
-      const warnWaiting =
-        session.isProcessing &&
-        (session.messageManager?.hasPendingApproval() === true ||
-          session.messageManager?.hasPendingQuestions() === true ||
-          session.messageManager?.hasOpenPermissionPrompt() === true);
+      const warnWaiting = session.isProcessing && isWaitingOnHuman(session);
       const warningMessage = warnWaiting
         ? `${warningFormatter.formatBold('Session still waiting')} for a reply - will stop in ~${remainingMins} minutes without one`
         : session.isProcessing

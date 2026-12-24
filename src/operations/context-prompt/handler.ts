@@ -429,6 +429,7 @@ async function sendWithContext(
   const { content, skipped, transcripts } = await ctx.buildMessageContent(messageToSend, session, queuedFiles);
   if (session.claude.isRunning()) {
     session.claude.sendMessage(content);
+    session.openTurnAt ??= new Date();
     ctx.startTyping(session);
   }
   await postSkippedFilesFeedback(session.platform, session.threadId, skipped, (post) => updateLastMessage(session, post));

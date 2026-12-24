@@ -145,6 +145,8 @@ export async function restartClaudeSession(
   // not. Its tool counter and details sink must not carry into the next turn.
   session.messageManager?.clearTurnState();
   session.openTurnAt = undefined;
+  session.openToolUses = undefined;
+  session.stallNotice = undefined;
 
   // A fresh CLI session (no resume) restarts task numbering at #1 — drop
   // the old session's accumulated task/tool state so ids can't collide.
