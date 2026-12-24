@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.43.0] - 2026-12-24
 
 ### Added
 - **A routine can resume a paused session instead of starting a new one** (#570, thanks @kaza for the design). `!routine every hour, in this thread, check the migration and continue or report` wakes the session it was created in, so long-running work that stalled overnight gets a nudge with its own history in front of it. The confirmation card names the target, and only the session owner can create or approve such a routine. A run is skipped while the session is active, after `!stop`, or when the thread has since got another session. The resumed run is unattended and follows the routine's approval posture until someone sends a message in the thread.
@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`!usage` and account balancing read the usage report of current Claude CLIs again.** The CLI added a "day 3 of 7" segment to the weekly line of `/usage`, and the parser rejected the whole line. The account showed as "usage unknown", so the account pool could no longer send a new session to the account with the most headroom.
 - **A turn that waits on a permission prompt is no longer reported as "stopped responding"** (#533). The MCP server now tells the bot when it opens and closes a permission prompt, so the idle warning and the timeout message say the session is waiting for a reply. Until now that was only true for plans and questions.
 - **A turn that was cut off by a restart is now reported in its thread** (item 2 of #533, thanks @kaza for the analysis). When the bot stopped while Claude was working, the thread only got an edited status post, which notifies nobody, and on `lifecycle: hidden` nothing at all. The bot now records an open turn the moment it starts, so this also works after a crash or an out-of-memory kill, and posts "Turn cut off" when the session comes back. Nothing is continued automatically: the last step may have taken effect without being recorded. A session with a cut-off turn is also no longer aged out before it can be reported, for up to three days of downtime.
+- Routines and watches no longer start a run while the bot is shutting down (#702). With `limits.shutdownDrainSeconds` that window can last a while.
 
 ### Security
 - `ws` 8.23.2 → 8.23.4: two remote denial-of-service advisories.

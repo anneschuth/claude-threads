@@ -122,6 +122,11 @@ describe.skipIf(SKIP)('Direct Channel Mode', () => {
 
   it('a routine resumes the paused channel session and reports at channel root (#550)', async () => {
     const live = await waitForDcmSession();
+    // A session is only persisted once Claude has responded. Paused before
+    // that, there is no record for the routine to resume.
+    await waitFor(async () => (live.lifecycle.hasClaudeResponded ? true : null), {
+      timeout: 30000, interval: 50, description: "Claude's first response",
+    });
     const added = await new RoutinesStore(process.env.CLAUDE_THREADS_ROUTINES_PATH).add(bot.platformId, {
       name: 'Watchdog',
       prompt: 'check the work and continue or report',
