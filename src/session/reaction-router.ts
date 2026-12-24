@@ -37,7 +37,7 @@ import {
   isBugReportEmoji,
 } from '../utils/emoji.js';
 import { normalizeEmojiName } from '../platform/utils.js';
-import { isAuthorizedForSession, sessionAllowedUserSet } from './authorization.js';
+import { mayResumeSession } from './authorization.js';
 import { shouldPostResumeRefusal } from './refusal-limiter.js';
 import * as lifecycle from './lifecycle.js';
 import * as commands from '../operations/commands/index.js';
@@ -198,23 +198,10 @@ async function tryResumeFromReaction(
   if (deps.registry.hasById(sessionId)) return false;
 
   // Authorization against the *persisted* allowlist — the session object
-  // doesn't exist yet, so we can't use `session.sessionAllowedUsers`. Routed
-  // through the same isAuthorizedForSession helper as the lifecycle sinks
-  // (#388) so there is one authorization decision, not two copies.
+  // doesn't exist yet, so we can't use `session.sessionAllowedUsers`. The same
+  // gate decides for a message in the paused thread (message-handler.ts).
   const platform = deps.platforms.get(platformId);
-  const sessionAllowedUsers = sessionAllowedUserSet(persistedSession);
-  // Effective approvals mode `owner`: resume is participant-only, the
-  // platform-wide allowlist must not bypass the scoping (consistent with the
-  // active-session reaction gate above).
-  const resumeOwnerScoped =
-    !!platform &&
-    resolveApprovals(platform.approvals, isDcmThreadId(persistedSession.threadId)) === 'owner';
-  const resumeAuthorized =
-    !!platform &&
-    (resumeOwnerScoped
-      ? sessionAllowedUsers.has(username)
-      : isAuthorizedForSession({ username, platform, sessionAllowedUsers }));
-  if (!platform || !resumeAuthorized) {
+  if (!platform || !mayResumeSession({ username, platform, state: persistedSession })) {
     // No @-mention (inline code reads the same and notifies nobody) and
     // rate-limited per (thread, user) — a refusal that mentioned another
     // claude-threads bot once produced an unbounded reply loop (#491).
