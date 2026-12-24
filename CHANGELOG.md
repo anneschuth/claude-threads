@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **`resumeBy: allowed_users` lets everyone on `allowedUsers` wake a paused session under `approvals: owner`** (#646, thanks @theprsi for the report and analysis). Until now only participants could, so a colleague's reply in a routine's thread, or a worker bot's result, was refused once the session had timed out. It covers messages and the 🔄 reaction. Whoever wakes a session does not become a participant: approvals, plans, questions and owner-gated commands stay closed to them. The default (`participants`) keeps today's behaviour.
 
+### Security
+- `ws` 8.23.2 → 8.23.4: two remote denial-of-service advisories.
+- `hono` 4.13.18 → 4.13.28 and `@hono/node-server` 2.1.8 → 2.1.13: several advisories. Both are bundled into what users run.
+- `minimatch` is forced to 11.0.12 or newer (low). It only reaches the linter, so nothing users run changes.
+
+### Changed
+- `@modelcontextprotocol/sdk` 1.32.3, `express-rate-limit` 8.7.6, `js-yaml` 4.3.3, plus dev tooling.
+
 ## [1.42.1] - 2026-12-23
 
 ### Security
