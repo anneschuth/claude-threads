@@ -927,6 +927,33 @@ describe('MessageManager', () => {
     });
   });
 
+  describe('handleUserMessage records the open turn', () => {
+    const build = (persistSession: () => void) => new MessageManager({
+      session,
+      platform,
+      postTracker,
+      threadId: 'thread-123',
+      sessionId: 'test:session-1',
+      registerPost: () => {},
+      updateLastMessage: () => {},
+      persistSession,
+    });
+
+    it('persists it when the message is sent, not when the bot stops', async () => {
+      session.lifecycle.hasClaudeResponded = true;
+      let persistedWith: Date | undefined;
+      await build(() => { persistedWith = session.openTurnAt; }).handleUserMessage('go', undefined, 'testuser');
+      expect(persistedWith).toBeInstanceOf(Date);
+    });
+
+    it('does not persist a session Claude never answered', async () => {
+      const persistSession = mock(() => {});
+      await build(persistSession).handleUserMessage('go', undefined, 'testuser');
+      expect(session.openTurnAt).toBeInstanceOf(Date);
+      expect(persistSession).not.toHaveBeenCalled();
+    });
+  });
+
   describe('handleUserMessage attribution', () => {
     it('keeps solo turns unprefixed and attributes an uninvited platform user and later owner turns', async () => {
       session.userAttribution = true;

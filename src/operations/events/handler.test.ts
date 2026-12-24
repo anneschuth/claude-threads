@@ -311,6 +311,7 @@ describe('handleEventPreProcessing', () => {
 
   test('does not set hasClaudeResponded again if already set', () => {
     session.lifecycle.hasClaudeResponded = true;
+    session.openTurnAt = new Date();
     const callCount = (ctx.ops.persistSession as ReturnType<typeof mock>).mock.calls.length;
 
     handleEventPreProcessing(session, { type: 'assistant' }, ctx);
@@ -714,5 +715,53 @@ describe('handleEventPostProcessing', () => {
         expect(fresh.usageStats?.modelDisplayName).toBe(expected);
       }
     });
+  });
+});
+
+describe('openTurnAt', () => {
+  const reply = { type: 'assistant', message: { content: [{ type: 'text', text: 'hi' }] } };
+
+  test('Claude output with no turn on record opens one and persists it; a second event does not', () => {
+    const session = createTestSession(createMockPlatform());
+    session.lifecycle.hasClaudeResponded = true;
+    const ctx = createSessionContext();
+
+    handleEventPreProcessing(session, reply, ctx);
+    const openedAt = session.openTurnAt;
+    expect(openedAt).toBeInstanceOf(Date);
+    handleEventPreProcessing(session, reply, ctx);
+
+    expect(session.openTurnAt).toBe(openedAt);
+    expect(ctx.ops.persistSession).toHaveBeenCalledTimes(1);
+  });
+
+  test('subagent output does not open a turn', () => {
+    const session = createTestSession(createMockPlatform());
+    handleEventPreProcessing(session, { ...reply, parent_tool_use_id: 'toolu_1' }, createSessionContext());
+    expect(session.openTurnAt).toBeUndefined();
+  });
+
+  test('a result closes the turn, failed or not', () => {
+    for (const is_error of [false, true]) {
+      const session = createTestSession(createMockPlatform());
+      session.openTurnAt = new Date();
+      handleEventPostProcessing(session, { type: 'result', is_error }, createSessionContext());
+      expect(session.openTurnAt).toBeUndefined();
+    }
+  });
+
+  test('during shutdown only a successful result closes it: a failed one is the kill itself', () => {
+    const base = createSessionContext();
+    const ctx = { ...base, state: { ...base.state, isShuttingDown: true } } as SessionContext;
+
+    const cutOff = createTestSession(createMockPlatform());
+    cutOff.openTurnAt = new Date();
+    handleEventPostProcessing(cutOff, { type: 'result', subtype: 'error_during_execution', is_error: true }, ctx);
+    expect(cutOff.openTurnAt).toBeInstanceOf(Date);
+
+    const finished = createTestSession(createMockPlatform());
+    finished.openTurnAt = new Date();
+    handleEventPostProcessing(finished, { type: 'result', subtype: 'success', is_error: false }, ctx);
+    expect(finished.openTurnAt).toBeUndefined();
   });
 });
