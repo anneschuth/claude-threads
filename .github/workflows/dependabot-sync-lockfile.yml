@@ -76,6 +76,10 @@ jobs:
         id: commit
         env:
           HEAD_REF: ${{ github.head_ref }}
+          # `bun install` installs the husky hooks. Their knip run would block
+          # this commit whenever a bump trips knip, and the PR would keep the
+          # old bun.lock. CI runs the same checks on the synced commit.
+          HUSKY: 0
         run: |
           if git diff --quiet -- bun.lock; then
             echo "bun.lock already matches the update — nothing to sync."
