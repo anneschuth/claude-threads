@@ -299,6 +299,18 @@ describe('SessionStore', () => {
       expect(history[0].threadId).toBe('old-thread');
     });
 
+    it('spares a cut-off turn so boot can report it, but not forever (#533)', () => {
+      const HOUR = 60 * 60 * 1000;
+      const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
+      store.save('p:cut-off', createTestSession({ threadId: 'cut-off', lastActivityAt: ago(10), openTurnAt: ago(10) }));
+      store.save('p:between-turns', createTestSession({ threadId: 'between-turns', lastActivityAt: ago(10) }));
+      store.save('p:paused', createTestSession({ threadId: 'paused', lastActivityAt: ago(10), openTurnAt: ago(10), isPaused: true }));
+      store.save('p:ancient', createTestSession({ threadId: 'ancient', lastActivityAt: ago(24 * 4), openTurnAt: ago(24 * 4) }));
+
+      expect(store.cleanStale(HOUR).sort()).toEqual(['p:ancient', 'p:between-turns', 'p:paused']);
+      expect([...store.load().values()].map((s) => s.threadId)).toEqual(['cut-off']);
+    });
+
     it('never tombstones a DCM session, however idle (fixes #499)', () => {
       // A thread session and a channel session, both well past the age limit.
       // The thread one is aged out as always; the DCM one must survive.
