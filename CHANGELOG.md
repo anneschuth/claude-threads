@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - `@modelcontextprotocol/sdk` 1.32.3, `express-rate-limit` 8.7.6, `js-yaml` 4.3.3, plus dev tooling.
 
+### Fixed
+- **A turn that was cut off by a restart is now reported in its thread** (item 2 of #533, thanks @kaza for the analysis). When the bot stopped while Claude was working, the thread only got an edited status post, which notifies nobody, and on `lifecycle: hidden` nothing at all. The bot now records an open turn the moment it starts, so this also works after a crash or an out-of-memory kill, and posts "Turn cut off" when the session comes back. Nothing is continued automatically: the last step may have taken effect without being recorded. A session with a cut-off turn is also no longer aged out before it can be reported, for up to three days of downtime.
+
 ## [1.42.1] - 2026-12-23
 
 ### Security
