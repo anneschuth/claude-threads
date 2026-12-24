@@ -7,6 +7,7 @@
 
 import { createLogger } from '../../utils/logger.js';
 import * as lifecycle from '../../session/lifecycle.js';
+import { noticeStalledTurns } from '../../session/stall.js';
 import type { SessionContext } from '../session-context/index.js';
 
 const log = createLogger('monitor');
@@ -21,6 +22,8 @@ export interface SessionMonitorOptions {
   sessionTimeoutMs: number;
   /** Warning before timeout in ms */
   sessionWarningMs: number;
+  /** Silence in an open turn before a notice, in ms (default: 0, no notice) */
+  stallNoticeMs?: number;
   /** Get the session context */
   getContext: () => SessionContext;
   /** Get active session count */
@@ -34,6 +37,7 @@ export interface SessionMonitorOptions {
  *
  * Responsibilities:
  * - Check for idle sessions that should be timed out
+ * - Report open turns that went quiet
  * - Refresh sticky messages to keep relative times current
  *
  * Start with `start()`, stop with `stop()`.
@@ -42,6 +46,7 @@ export class SessionMonitor {
   private readonly intervalMs: number;
   private readonly sessionTimeoutMs: number;
   private readonly sessionWarningMs: number;
+  private readonly stallNoticeMs: number;
   private readonly getContext: () => SessionContext;
   private readonly getSessionCount: () => number;
   private readonly updateStickyMessage: () => Promise<void>;
@@ -53,6 +58,7 @@ export class SessionMonitor {
     this.intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
     this.sessionTimeoutMs = options.sessionTimeoutMs;
     this.sessionWarningMs = options.sessionWarningMs;
+    this.stallNoticeMs = options.stallNoticeMs ?? 0;
     this.getContext = options.getContext;
     this.getSessionCount = options.getSessionCount;
     this.updateStickyMessage = options.updateStickyMessage;
@@ -99,6 +105,9 @@ export class SessionMonitor {
       this.sessionWarningMs,
       this.getContext()
     );
+
+    // After the timeout check, so a session that was just stopped gets one post, not two
+    await noticeStalledTurns(this.stallNoticeMs, this.getContext());
 
     // Refresh sticky message to keep relative times current (only if there are active sessions)
     if (this.getSessionCount() > 0) {

@@ -756,6 +756,11 @@ export interface LimitsConfig {
   /** Maximum fires per watch per day (default: 20). */
   watchDailyCap?: number;
   /**
+   * Post a notice when an open turn has produced nothing for this many minutes
+   * while no tool is running (default: 10, 0 disables).
+   */
+  stallNoticeMinutes?: number;
+  /**
    * On shutdown or an update restart, wait up to this many seconds for open
    * turns to finish (default: 0, stop right away).
    */
@@ -779,6 +784,7 @@ export interface ResolvedLimits {
   maxWatches: number;
   watchCooldownMinutes: number;
   watchDailyCap: number;
+  stallNoticeMinutes: number;
   shutdownDrainSeconds: number;
 }
 
@@ -798,6 +804,7 @@ export const LIMITS_DEFAULTS: ResolvedLimits = {
   maxWatches: 10,
   watchCooldownMinutes: 5,
   watchDailyCap: 20,
+  stallNoticeMinutes: 10,
   shutdownDrainSeconds: 0,
 };
 
@@ -824,6 +831,7 @@ export function resolveLimits(limits?: LimitsConfig): ResolvedLimits {
     maxWatches: limits?.maxWatches ?? LIMITS_DEFAULTS.maxWatches,
     watchCooldownMinutes: limits?.watchCooldownMinutes ?? LIMITS_DEFAULTS.watchCooldownMinutes,
     watchDailyCap: limits?.watchDailyCap ?? LIMITS_DEFAULTS.watchDailyCap,
+    stallNoticeMinutes: limits?.stallNoticeMinutes ?? LIMITS_DEFAULTS.stallNoticeMinutes,
     shutdownDrainSeconds: limits?.shutdownDrainSeconds ?? LIMITS_DEFAULTS.shutdownDrainSeconds,
   };
 }

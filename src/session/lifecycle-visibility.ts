@@ -34,6 +34,8 @@ export type LifecyclePost =
    * this kind: it neither adds a post nor notifies.
    */
   | 'resumed'
+  /** "No output for N minutes", while a turn is open and no tool is running. */
+  | 'stalled'
   /** "[Exited: <code>]", posted only for a non-zero exit. */
   | 'abnormal-exit';
 

@@ -6,6 +6,7 @@
  * reporting it afterwards.
  */
 
+import { isWaitingOnHuman } from './stall.js';
 import type { Session } from './types.js';
 
 const POLL_MS = 200;
@@ -18,15 +19,10 @@ export interface DrainOptions {
   onWait?: (turns: number) => void;
 }
 
-/** Waiting for a person's answer can take hours, and the turn cannot finish without it. */
-function waitsOnHuman(session: Session): boolean {
-  return session.messageManager?.hasPendingApproval() === true ||
-    session.messageManager?.hasPendingQuestions() === true;
-}
-
 /**
  * Wait until the turns that are open now have ended, or the timeout passes.
- * Turns opened during the wait are not waited for, so a busy channel cannot
+ * A turn that waits on a person is skipped, since that can take hours. Turns
+ * opened during the wait are not waited for, so a busy channel cannot
  * hold up the restart. Returns how many turns were still open.
  */
 export async function drainOpenTurns(
@@ -46,7 +42,7 @@ export async function drainOpenTurns(
   const drop = (): number => {
     const alive = new Set(getSessions());
     for (const [session, turn] of open) {
-      if (ended(session, turn) || !alive.has(session) || waitsOnHuman(session)) open.delete(session);
+      if (ended(session, turn) || !alive.has(session) || isWaitingOnHuman(session)) open.delete(session);
     }
     return open.size;
   };
