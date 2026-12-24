@@ -4,7 +4,7 @@ import type { SlackPlatformConfig } from '../../config/index.js';
 import { resolveReconnectPolicy } from '../../config/index.js';
 import { resolveAllowAllReaction } from '../../config/types.js';
 import { wsLogger, createLogger } from '../../utils/logger.js';
-import { truncateMessageSafely, escapeRegExp, getEmojiName, formatWebSocketError, resolvePostThreadId, isDcmThreadId, normalizeAckReaction, resolveDirectChannelMode, type ResolvedDirectChannelMode, type ApprovalsMode } from '../utils.js';
+import { truncateMessageSafely, escapeRegExp, getEmojiName, formatWebSocketError, resolvePostThreadId, isDcmThreadId, normalizeAckReaction, resolveDirectChannelMode, resolveResumeBy, type ResolvedDirectChannelMode, type ApprovalsMode, type ResumeByMode } from '../utils.js';
 import { BasePlatformClient } from '../base-client.js';
 import { sanitizeFilename } from '../../utils/safe-filename.js';
 import { uploadFileSlack } from './upload.js';
@@ -62,6 +62,7 @@ export class SlackClient extends BasePlatformClient {
   readonly displayName: string;
   readonly directChannelMode: ResolvedDirectChannelMode;
   readonly approvals?: ApprovalsMode;
+  readonly resumeBy: ResumeByMode;
   readonly ackReaction?: boolean | string;
 
   private ws: WebSocket | null = null;
@@ -137,6 +138,7 @@ export class SlackClient extends BasePlatformClient {
     this.claudeAiConnectors = platformConfig.claudeAiConnectors;
     this.directChannelMode = resolveDirectChannelMode(platformConfig.directChannelMode);
     this.approvals = platformConfig.approvals;
+    this.resumeBy = resolveResumeBy(platformConfig.resumeBy, `platforms[${platformConfig.id}].resumeBy`);
     this.ackReaction = normalizeAckReaction(platformConfig.ackReaction, `platforms[${platformConfig.id}].ackReaction`);
     // Validated for every instance so a typo is still a startup error, but
     // only a client that OWNS a socket can exhaust reconnection. A secondary
