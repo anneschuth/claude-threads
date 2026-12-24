@@ -1744,3 +1744,180 @@ describe('MessageManager turn marker', () => {
     await expect(r.handleEvent(result)).resolves.toBeUndefined();
   });
 });
+
+describe('MessageManager turn_waiting marker (#660)', () => {
+  const SESSION = 'test:session-1';
+  let platform: PlatformClient;
+  beforeEach(() => { platform = createMockPlatform(); });
+
+  function withMarker(mode: 'reaction' | 'metadata' | 'off' = 'metadata') {
+    return new MessageManager({
+      session: createMockSession(platform), platform, postTracker: new PostTracker(), sessionId: SESSION,
+      threadId: 'thread-123', registerPost: () => undefined, updateLastMessage: () => undefined, turnMarker: { mode },
+    });
+  }
+  type Marker = { event_type: string; event_payload: Record<string, unknown> };
+  const updates = () => (platform.updatePost as ReturnType<typeof mock>).mock.calls as Array<[string, string, { metadata?: Marker }?]>;
+  const markers = () => updates().filter((c) => c[2]?.metadata).map(([postId, text, o]) => {
+    const m = o?.metadata as Marker;
+    return { postId, text, type: m.event_type.replace('claude_threads_', ''), ...m.event_payload } as Record<string, unknown>;
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  const plan = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'ExitPlanMode', id: 'p1', input: { plan: 'x' } }] } } as never;
+  const question = (...headers: string[]) => ({
+    type: 'assistant',
+    message: { content: [{ type: 'tool_use', name: 'AskUserQuestion', id: 'q1', input: {
+      questions: headers.map((header) => ({ header, question: `${header}?`, multiSelect: false, options: [
+        { label: 'Red', description: '' }, { label: 'L'.repeat(400), description: '' },
+      ] })),
+    } }] },
+  }) as never;
+  const opened = (postId = 'perm-1', expiresAt = Date.now() + 60_000) => ({
+    kind: 'prompt_opened' as const,
+    input: { postId, text: 'Permission requested', expiresAt, options: [{ reaction: '+1', answer: 'allow' as const, label: 'Allow' }] },
+  });
+
+  it('marks a plan as waiting and lifts it with the outcome', async () => {
+    const m = withMarker();
+    await m.handleEvent(plan);
+    await settle();
+    const [waiting] = markers();
+    expect(waiting).toEqual({
+      postId: waiting.postId, text: waiting.text, type: 'turn_waiting', v: 1, session: SESSION, turn: 1, kind: 'plan',
+      options: [
+        { reaction: '+1', answer: 'allow', label: 'Approve' },
+        { reaction: '-1', answer: 'deny', label: 'Request changes' },
+      ],
+    });
+    expect(waiting.text).toContain('Plan ready for approval');
+
+    await m.handleReaction(waiting.postId as string, '-1', 'alice', 'added');
+    await settle();
+    const lifted = markers()[1];
+    expect(lifted).toEqual({
+      postId: waiting.postId, text: lifted.text, type: 'turn_resumed', v: 1, session: SESSION, turn: 1, kind: 'plan', outcome: 'denied',
+    });
+    expect(lifted.text).toContain('Changes requested');
+  });
+
+  it('marks each question in a set, with clipped labels', async () => {
+    const m = withMarker();
+    await m.handleEvent(question('First', 'Second'));
+    await settle();
+    const first = markers()[0];
+    expect(first.kind).toBe('question');
+    expect(first.options).toEqual([
+      { reaction: 'one', answer: 'option', label: 'Red' },
+      { reaction: 'two', answer: 'option', label: 'L'.repeat(150) },
+    ]);
+
+    await m.handleReaction(first.postId as string, 'one', 'alice', 'added');
+    await settle();
+    expect(markers().filter((x) => x.postId === first.postId).at(-1)).toMatchObject({ type: 'turn_resumed', outcome: 'answered' });
+    const last = markers().at(-1);
+    expect(last).toMatchObject({ type: 'turn_waiting' });
+    expect(last?.postId).not.toBe(first.postId);
+  });
+
+  it('an answer that beats the waiting write still ends resumed, with the answer text', async () => {
+    const m = withMarker();
+    let release: () => void = () => {};
+    (platform.updatePost as ReturnType<typeof mock>).mockImplementationOnce(() => new Promise((r) => { release = () => r({}); }) as never);
+    await m.handleEvent(question('Only'));
+    const postId = m.getPendingQuestionSet()?.currentPostId as string;
+    await m.handleReaction(postId, 'one', 'alice', 'added');
+    await settle();
+    expect(markers().map((x) => x.type)).toEqual(['turn_waiting']); // the lift is queued behind it
+
+    release();
+    await settle();
+    expect(markers().at(-1)).toMatchObject({ type: 'turn_resumed', outcome: 'answered' });
+    expect(markers().at(-1)?.text).toContain('Red');
+  });
+
+  it('marks a permission prompt reported by the MCP child, and knows it is open', async () => {
+    const m = withMarker();
+    const notice = opened();
+    m.handlePromptNotice(notice);
+    await settle();
+    expect(m.hasOpenPermissionPrompt()).toBe(true);
+    expect(markers()[0]).toMatchObject({ type: 'turn_waiting', kind: 'permission', postId: 'perm-1', expires_at: notice.input.expiresAt });
+
+    m.handlePromptNotice({ kind: 'prompt_closed', input: { postId: 'perm-1', text: 'Allowed by @alice', outcome: 'allowed' } });
+    await settle();
+    expect(m.hasOpenPermissionPrompt()).toBe(false);
+    expect(markers()[1]).toMatchObject({ type: 'turn_resumed', kind: 'permission', outcome: 'allowed', text: 'Allowed by @alice' });
+  });
+
+  it('a permission prompt whose close got lost does not count as open past its deadline', () => {
+    const m = withMarker();
+    m.handlePromptNotice(opened('perm-1', Date.now() - 60_000));
+    expect(m.hasOpenPermissionPrompt()).toBe(false);
+  });
+
+  it('a Claude restart cancels permission prompts but leaves a question answerable', async () => {
+    const m = withMarker();
+    await m.handleEvent(question('Only'));
+    m.handlePromptNotice(opened());
+    m.denyPendingBridgeRequests('restarted');
+    await settle();
+    expect(markers().filter((x) => x.type === 'turn_resumed')).toEqual([
+      expect.objectContaining({ kind: 'permission', outcome: 'cancelled', postId: 'perm-1' }),
+    ]);
+  });
+
+  it('a session that ends for good lifts everything, also a question from before a bot restart', async () => {
+    const m = withMarker();
+    m.hydrateInteractiveState({
+      pendingQuestionSet: {
+        toolUseId: 'q', currentIndex: 0, currentPostId: 'old-post',
+        questions: [{ header: 'H', question: 'Which?', options: [{ label: 'A', description: '' }], answer: null }],
+      },
+      pendingApproval: { postId: 'old-plan', type: 'plan', toolUseId: 'p' },
+    });
+    m.handlePromptNotice(opened());
+    m.cancelWaitingMarkers();
+    m.dispose();
+    await settle();
+    const lifted = markers().filter((x) => x.type === 'turn_resumed');
+    expect(lifted.map((x) => [x.postId, x.outcome]).sort()).toEqual([
+      ['old-plan', 'cancelled'], ['old-post', 'cancelled'], ['perm-1', 'cancelled'],
+    ]);
+    expect(lifted.find((x) => x.postId === 'old-post')?.text).toContain('Which?');
+  });
+
+  it('turn matches the turn_complete that follows', async () => {
+    const m = withMarker();
+    const text = { type: 'assistant', message: { content: [{ type: 'text', text: 'Hi.' }] } } as never;
+    const result = { type: 'result', subtype: 'success', result: {} } as never;
+    await m.handleEvent(text);
+    await m.handleEvent(result);
+    m.handlePromptNotice(opened());
+    await settle();
+    await m.handleEvent(text);
+    await m.handleEvent(result);
+    expect(markers().map((x) => [x.type, x.turn])).toEqual([['turn_complete', 1], ['turn_waiting', 2], ['turn_complete', 2]]);
+  });
+
+  it('writes no marker in reaction or off mode, but still tracks the prompt', async () => {
+    for (const mode of ['reaction', 'off'] as const) {
+      const m = withMarker(mode);
+      await m.handleEvent(plan);
+      m.handlePromptNotice(opened());
+      await settle();
+      expect(m.hasOpenPermissionPrompt()).toBe(true);
+    }
+    expect(updates()).toHaveLength(0);
+    expect((platform.addReaction as ReturnType<typeof mock>).mock.calls).toHaveLength(0);
+  });
+
+  it('a failing marker write leaves the question answerable', async () => {
+    const m = withMarker();
+    (platform.updatePost as ReturnType<typeof mock>).mockImplementationOnce(() => Promise.reject(new Error('metadata_too_large')) as never);
+    await m.handleEvent(question('Only'));
+    await settle();
+    const postId = m.getPendingQuestionSet()?.currentPostId as string;
+    expect(await m.handleReaction(postId, 'one', 'alice', 'added')).toBe(true);
+  });
+});

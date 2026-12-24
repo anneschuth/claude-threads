@@ -34,7 +34,16 @@ import { mcpLogger } from '../utils/logger.js';
 import type { McpPlatformApi, MattermostMcpApiConfig, SlackMcpApiConfig, McpPost } from '../platform/mcp-platform-api.js';
 import { createMcpPlatformApi } from '../platform/mcp-platform-api-factory.js';
 import { validateOutboundPath } from './path-validator.js';
-import { requestBridgeDecision, requestAgentAction, type AgentAction, type AgentActionResponse } from './decision-bridge.js';
+import {
+  requestBridgeDecision,
+  requestAgentAction,
+  sendPromptNotice,
+  type AgentAction,
+  type AgentActionResponse,
+  type PromptNotice,
+  type PromptOption,
+  type PromptOutcome,
+} from './decision-bridge.js';
 import { AGENT_FEATURES_ENV } from './agent-features-env.js';
 import { OUTBOUND_ENV } from './outbound-env.js';
 import {
@@ -69,6 +78,9 @@ const PERMISSION_ALLOW_ALL = process.env.PERMISSION_ALLOW_ALL !== '0';
 // chat users answer plans and questions on their own schedule.
 const DECISION_BRIDGE_PATH = process.env.DECISION_BRIDGE_PATH || '';
 const DECISION_BRIDGE_TIMEOUT_MS = parseInt(process.env.DECISION_BRIDGE_TIMEOUT_MS || '3600000', 10);
+const NOTIFY_PROMPT = DECISION_BRIDGE_PATH
+  ? (notice: PromptNotice) => sendPromptNotice(DECISION_BRIDGE_PATH, notice)
+  : undefined;
 
 // Session owner — surfaced in the send_dm attribution prefix so
 // recipients can trace a bot DM back to "the person who started this
@@ -235,6 +247,42 @@ export interface PermissionHandlerConfig {
     timeoutMs: number;
     request?: typeof requestBridgeDecision;
   };
+  /** Tells the bot that a permission prompt opened or closed. Unset: no bridge. */
+  notifyPrompt?: NotifyPrompt;
+}
+
+type NotifyPrompt = (notice: PromptNotice) => Promise<void>;
+
+/** The reactions a permission prompt offers, in display order. */
+function permissionOptions(allowAllReaction: boolean, allowAllLabel = 'Allow all'): PromptOption[] {
+  const options: PromptOption[] = [
+    { reaction: APPROVAL_EMOJIS[0], answer: 'allow', label: 'Allow' },
+    { reaction: ALLOW_ALL_EMOJIS[0], answer: 'allow_all', label: allowAllLabel },
+    { reaction: DENIAL_EMOJIS[0], answer: 'deny', label: 'Deny' },
+  ];
+  return allowAllReaction ? options : options.filter((o) => o.answer !== 'allow_all');
+}
+
+/**
+ * Report an open permission prompt to the bot and return the matching close.
+ * Neither delays the decision. The close waits for the open to be acknowledged
+ * first, because each notice is its own connection and the two could otherwise
+ * arrive in reverse and leave an answered prompt marked as waiting.
+ */
+function reportPrompt(
+  notify: NotifyPrompt | undefined,
+  prompt: { postId: string; text: string; options: PromptOption[]; expiresAt: number },
+): (text: string, outcome: PromptOutcome) => void {
+  if (!notify) return () => {};
+  const opened = notify({ kind: 'prompt_opened', input: prompt });
+  return (text, outcome) => {
+    void opened.then(() => notify({ kind: 'prompt_closed', input: { postId: prompt.postId, text, outcome } }));
+  };
+}
+
+function promptOutcome(decision: ReactionDecision): PromptOutcome {
+  if (decision.kind === 'timeout') return 'timed_out';
+  return decision.kind === 'deny' ? 'denied' : 'allowed';
 }
 
 /**
@@ -356,20 +404,25 @@ export async function handlePermissionWith(
     const message = `⚠️ ${formatter.formatBold('Permission requested')}\n\n${toolInfo}\n\n` +
       (allowAllReaction ? `👍 Allow | ✅ Allow all | 👎 Deny` : `👍 Allow | 👎 Deny`);
 
+    const options = permissionOptions(allowAllReaction);
     const botUserId = await api.getBotUserId();
-    const post = await api.createInteractivePost(
-      message,
-      allowAllReaction
-        ? [APPROVAL_EMOJIS[0], ALLOW_ALL_EMOJIS[0], DENIAL_EMOJIS[0]]
-        : [APPROVAL_EMOJIS[0], DENIAL_EMOJIS[0]],
-      cfg.threadId
-    );
+    const post = await api.createInteractivePost(message, options.map((o) => o.reaction), cfg.threadId);
+    const closePrompt = reportPrompt(cfg.notifyPrompt, {
+      postId: post.id, text: message, options, expiresAt: now() + cfg.timeoutMs,
+    });
 
     // Wait for authorized user's reaction (keep waiting if unauthorized users react)
-    const decision = await awaitReactionDecision(api, post.id, botUserId, cfg.timeoutMs, now);
+    const decision = await awaitReactionDecision(api, post.id, botUserId, cfg.timeoutMs, now).catch((err) => {
+      closePrompt(message, 'cancelled');
+      throw err;
+    });
+    const showOutcome = async (text: string): Promise<void> => {
+      closePrompt(text, promptOutcome(decision));
+      await api.updatePost(post.id, text);
+    };
 
     if (decision.kind === 'timeout') {
-      await api.updatePost(post.id, `⏱️ ${formatter.formatBold('Timed out')} - permission denied\n\n${toolInfo}`);
+      await showOutcome(`⏱️ ${formatter.formatBold('Timed out')} - permission denied\n\n${toolInfo}`);
       mcpLogger.info(`Timeout: ${toolName}`);
       return { behavior: 'deny', message: 'Permission request timed out' };
     }
@@ -377,16 +430,16 @@ export async function handlePermissionWith(
     const { username } = decision;
     // With allowAllReaction off, a ✅ that arrives anyway approves this call only.
     if (decision.kind === 'approve' || (decision.kind === 'allow-all' && !allowAllReaction)) {
-      await api.updatePost(post.id, `✅ ${formatter.formatBold('Allowed')} by ${formatter.formatUserMention(username)}\n\n${toolInfo}`);
+      await showOutcome(`✅ ${formatter.formatBold('Allowed')} by ${formatter.formatUserMention(username)}\n\n${toolInfo}`);
       mcpLogger.info(`Allowed: ${toolName}`);
       return { behavior: 'allow', updatedInput: toolInput };
     } else if (decision.kind === 'allow-all' && allowAllReaction) {
       cfg.setAllowAll(true);
-      await api.updatePost(post.id, `✅ ${formatter.formatBold('Allowed all')} by ${formatter.formatUserMention(username)}\n\n${toolInfo}`);
+      await showOutcome(`✅ ${formatter.formatBold('Allowed all')} by ${formatter.formatUserMention(username)}\n\n${toolInfo}`);
       mcpLogger.info(`Allowed all: ${toolName}`);
       return { behavior: 'allow', updatedInput: toolInput };
     } else {
-      await api.updatePost(post.id, `❌ ${formatter.formatBold('Denied')} by ${formatter.formatUserMention(username)}\n\n${toolInfo}`);
+      await showOutcome(`❌ ${formatter.formatBold('Denied')} by ${formatter.formatUserMention(username)}\n\n${toolInfo}`);
       mcpLogger.info(`Denied: ${toolName}`);
       return { behavior: 'deny', message: 'User denied permission' };
     }
@@ -453,6 +506,7 @@ async function handlePermission(
     decisionBridge: DECISION_BRIDGE_PATH
       ? { path: DECISION_BRIDGE_PATH, timeoutMs: DECISION_BRIDGE_TIMEOUT_MS }
       : undefined,
+    notifyPrompt: NOTIFY_PROMPT,
   });
 }
 
@@ -1218,6 +1272,8 @@ export interface SendDmHandlerConfig {
   threadId?: string;
   /** Timeout for the per-recipient permission prompt. */
   promptTimeoutMs: number;
+  /** See PermissionHandlerConfig.notifyPrompt. */
+  notifyPrompt?: NotifyPrompt;
   /**
    * State plumbing: a per-MCP-child Map<recipient, count> for the rate
    * limit, a Set<recipient> for the allow-all promotion, and a
@@ -1433,40 +1489,45 @@ async function promptForDmPermission(
     `claude-threads wants to send a DM to ${formatter.formatBold(recipientLabel)}.\n\n` +
     (allowAllReaction ? `👍 Allow once | ✅ Allow all DMs to this recipient | 👎 Deny` : `👍 Allow once | 👎 Deny`);
 
+  const options = permissionOptions(allowAllReaction, 'Allow all DMs to this recipient');
   let post: { id: string };
   let botUserId: string;
   try {
     botUserId = await cfg.api.getBotUserId();
-    post = await cfg.api.createInteractivePost(
-      message,
-      allowAllReaction
-        ? [APPROVAL_EMOJIS[0], ALLOW_ALL_EMOJIS[0], DENIAL_EMOJIS[0]]
-        : [APPROVAL_EMOJIS[0], DENIAL_EMOJIS[0]],
-      cfg.threadId,
-    );
+    post = await cfg.api.createInteractivePost(message, options.map((o) => o.reaction), cfg.threadId);
   } catch (err) {
     mcpLogger.error(`send_dm prompt failed: ${err}`);
     return 'error';
   }
 
-  const decision = await awaitReactionDecision(cfg.api, post.id, botUserId, cfg.promptTimeoutMs, now);
+  const closePrompt = reportPrompt(cfg.notifyPrompt, {
+    postId: post.id, text: message, options, expiresAt: now() + cfg.promptTimeoutMs,
+  });
+  const decision = await awaitReactionDecision(cfg.api, post.id, botUserId, cfg.promptTimeoutMs, now).catch((err) => {
+    closePrompt(message, 'cancelled');
+    throw err;
+  });
+  const showOutcome = async (text: string): Promise<void> => {
+    closePrompt(text, promptOutcome(decision));
+    await safeUpdatePost(cfg.api, post.id, text);
+  };
   switch (decision.kind) {
     case 'timeout':
-      await safeUpdatePost(cfg.api, post.id, `⏱️ ${formatter.formatBold('Timed out')} — DM to ${recipientLabel} not sent`);
+      await showOutcome(`⏱️ ${formatter.formatBold('Timed out')} — DM to ${recipientLabel} not sent`);
       return 'timeout';
     case 'approve':
-      await safeUpdatePost(cfg.api, post.id, `✅ ${formatter.formatBold('Allowed')} by ${formatter.formatUserMention(decision.username)} — sending DM to ${recipientLabel}`);
+      await showOutcome(`✅ ${formatter.formatBold('Allowed')} by ${formatter.formatUserMention(decision.username)} — sending DM to ${recipientLabel}`);
       return 'allow-once';
     case 'allow-all':
       if (!allowAllReaction) {
         // With allowAllReaction off, a ✅ that arrives anyway allows this DM only.
-        await safeUpdatePost(cfg.api, post.id, `✅ ${formatter.formatBold('Allowed')} by ${formatter.formatUserMention(decision.username)} — sending DM to ${recipientLabel}`);
+        await showOutcome(`✅ ${formatter.formatBold('Allowed')} by ${formatter.formatUserMention(decision.username)} — sending DM to ${recipientLabel}`);
         return 'allow-once';
       }
-      await safeUpdatePost(cfg.api, post.id, `✅ ${formatter.formatBold('Allow all')} by ${formatter.formatUserMention(decision.username)} — DMs to ${recipientLabel} won't prompt again this session`);
+      await showOutcome(`✅ ${formatter.formatBold('Allow all')} by ${formatter.formatUserMention(decision.username)} — DMs to ${recipientLabel} won't prompt again this session`);
       return 'allow-all';
     case 'deny':
-      await safeUpdatePost(cfg.api, post.id, `❌ ${formatter.formatBold('Denied')} by ${formatter.formatUserMention(decision.username)}`);
+      await showOutcome(`❌ ${formatter.formatBold('Denied')} by ${formatter.formatUserMention(decision.username)}`);
       return 'deny';
   }
 }
@@ -1537,6 +1598,7 @@ async function handleSendDm(
     sessionOwnerUsername: SESSION_OWNER_USERNAME,
     threadId: PLATFORM_THREAD_ID || undefined,
     promptTimeoutMs: PERMISSION_TIMEOUT_MS,
+    notifyPrompt: NOTIFY_PROMPT,
     counts: sendDmCounts,
     allowedRecipients: sendDmAllowedRecipients,
     allowAllReaction: PERMISSION_ALLOW_ALL,

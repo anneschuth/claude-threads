@@ -7,6 +7,7 @@ import {
   DecisionBridgeServer,
   requestBridgeDecision,
   requestAgentAction,
+  sendPromptNotice,
   bridgeSocketPath,
   type BridgeRequest,
   type BridgeResponse,
@@ -263,5 +264,27 @@ describe('DecisionBridge - oversize request cap', () => {
     } finally {
       await server.close();
     }
+  });
+});
+
+describe('sendPromptNotice', () => {
+  const notice = { kind: 'prompt_closed' as const, input: { postId: 'p1', text: 'done', outcome: 'allowed' as const } };
+
+  it('delivers the notice and resolves on acknowledgement', async () => {
+    const seen: unknown[] = [];
+    const server = await DecisionBridgeServer.create(async (req) => {
+      seen.push(req);
+      return { ok: true };
+    });
+    try {
+      await sendPromptNotice(server.path, notice);
+      expect(seen).toEqual([notice]);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('never throws when the bot is not listening', async () => {
+    await expect(sendPromptNotice('/tmp/no-such-bridge.sock', notice)).resolves.toBeUndefined();
   });
 });

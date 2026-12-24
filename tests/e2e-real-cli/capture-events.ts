@@ -96,6 +96,7 @@ async function runFlow(flow: Flow): Promise<void> {
   let mcpArgs: string[] = [];
   if (flow.withBridge) {
     bridge = await DecisionBridgeServer.create(async (req) => {
+      if (req.kind === 'prompt_opened' || req.kind === 'prompt_closed') return { ok: true };
       console.log(`[capture]   bridge request: ${req.kind} (${'toolName' in req ? req.toolName : req.action})`);
       if (flow.bridgeDecide === 'deny') {
         return { behavior: 'deny', message: 'User denied via capture harness' };

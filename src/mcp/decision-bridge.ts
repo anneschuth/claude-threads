@@ -68,6 +68,39 @@ export interface AgentActionResponse {
   reason?: string;
 }
 
+/** What a prompt post is asking for. */
+export type PromptKind = 'permission' | 'plan' | 'question';
+
+/** One way to answer a prompt: the reaction to add and what it means. */
+export interface PromptOption {
+  /** Emoji name, without colons. */
+  reaction: string;
+  answer: 'allow' | 'allow_all' | 'deny' | 'option';
+  label: string;
+}
+
+/** How a prompt stopped waiting. */
+export type PromptOutcome = 'allowed' | 'denied' | 'answered' | 'timed_out' | 'cancelled';
+
+/**
+ * Permission prompts are posted and awaited by the MCP child, so the bot
+ * cannot see them. These two lines tell it that one opened or closed. They
+ * inform, they do not ask: the child never waits on the bot before acting on
+ * the user's reaction, and a lost line costs the marker, not the decision.
+ */
+export interface PromptOpenedNotice {
+  kind: 'prompt_opened';
+  input: { postId: string; text: string; options: PromptOption[]; expiresAt: number };
+}
+
+export interface PromptClosedNotice {
+  kind: 'prompt_closed';
+  /** `text` is the outcome text the child also writes to the post itself. */
+  input: { postId: string; text: string; outcome: PromptOutcome };
+}
+
+export type PromptNotice = PromptOpenedNotice | PromptClosedNotice;
+
 /** The decision, in the permission-result shape the CLI understands. */
 export interface BridgeResponse {
   behavior: 'allow' | 'deny';
@@ -91,7 +124,7 @@ export class BridgeUnavailableError extends Error {}
  * the next real decision instead of letting it fall back to stdin.
  */
 export type BridgeDecisionHandler = (
-  req: BridgeRequest | AgentActionRequest,
+  req: BridgeRequest | AgentActionRequest | PromptNotice,
   signal: AbortSignal
 ) => Promise<BridgeResponse | AgentActionResponse>;
 
@@ -154,9 +187,9 @@ export class DecisionBridgeServer {
         }
         const line = buffer.slice(0, newline);
         buffer = '';
-        let request: BridgeRequest | AgentActionRequest;
+        let request: BridgeRequest | AgentActionRequest | PromptNotice;
         try {
-          request = JSON.parse(line) as BridgeRequest | AgentActionRequest;
+          request = JSON.parse(line) as BridgeRequest | AgentActionRequest | PromptNotice;
         } catch {
           responded = true;
           socket.end(JSON.stringify({ behavior: 'deny', message: 'Malformed bridge request' }) + '\n');
@@ -302,4 +335,16 @@ export async function requestAgentAction(
     return { ok: false, reason: response.message ?? `bridge answered '${response.behavior}'` };
   }
   return response;
+}
+
+/** The bot acknowledges a notice on receipt, so this only bounds a dead socket. */
+const PROMPT_NOTICE_TIMEOUT_MS = 5000;
+
+/** MCP-side client for prompt notices. Never throws: a notice is best-effort. */
+export async function sendPromptNotice(path: string, notice: PromptNotice): Promise<void> {
+  try {
+    await requestBridgeDecision(path, notice as unknown as BridgeRequest, PROMPT_NOTICE_TIMEOUT_MS);
+  } catch {
+    // The prompt itself works without the bot knowing about it.
+  }
 }

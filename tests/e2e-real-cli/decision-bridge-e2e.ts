@@ -28,6 +28,7 @@ const decisionDelayMs = Number.isFinite(parsedDelay) ? parsedDelay : 0;
 
 const seen: BridgeRequest[] = [];
 const bridge = await DecisionBridgeServer.create(async (req) => {
+  if (req.kind === 'prompt_opened' || req.kind === 'prompt_closed') return { ok: true };
   seen.push(req as BridgeRequest);
   console.log(`[bridge] request: ${req.kind} (${'toolName' in req ? req.toolName : req.action})${decisionDelayMs ? `, deciding in ${decisionDelayMs}ms` : ''}`);
   if (decisionDelayMs) await new Promise(r => setTimeout(r, decisionDelayMs));

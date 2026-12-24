@@ -27,6 +27,7 @@ import {
   type SearchMessagesHandlerConfig,
   type SendDmHandlerConfig,
 } from './mcp-server.js';
+import type { PromptNotice } from './decision-bridge.js';
 import { z } from 'zod';
 import type { McpPlatformApi, McpPost, ReactionEvent } from '../platform/mcp-platform-api.js';
 import type { PlatformFormatter } from '../platform/formatter.js';
@@ -2261,5 +2262,88 @@ describe('handlePermissionWith - bridge edge cases', () => {
     expect(called).toBe(0);
     // Legacy fallback: auto-allow with unchanged input
     expect(result).toEqual({ behavior: 'allow', updatedInput: input });
+  });
+});
+
+describe('permission prompt notices to the bot (#533, #660)', () => {
+  const flushNotices = () => new Promise((resolve) => setTimeout(resolve, 0));
+  function recorder() {
+    const notices: PromptNotice[] = [];
+    return { notices, notifyPrompt: async (n: PromptNotice) => { notices.push(n); } };
+  }
+
+  it.each([
+    ['+1', 'allowed'],
+    ['white_check_mark', 'allowed'],
+    ['-1', 'denied'],
+    [null, 'timed_out'],
+  ] as const)('reports open, then closed after %s with outcome %s and the text on the post', async (emoji, outcome) => {
+    const api = new FakeApi({ reactions: [emoji && { postId: 'post-1', userId: 'u-alice', emojiName: emoji }] });
+    const { notices, notifyPrompt } = recorder();
+    await handlePermissionWith('Bash', { command: 'ls' }, { ...makeCfg(api, { fakeNow: () => 1000 }), notifyPrompt });
+    await flushNotices();
+
+    expect(notices).toEqual([
+      {
+        kind: 'prompt_opened',
+        input: {
+          postId: 'post-1',
+          text: api.createdPosts[0].message,
+          options: [
+            { reaction: '+1', answer: 'allow', label: 'Allow' },
+            { reaction: 'white_check_mark', answer: 'allow_all', label: 'Allow all' },
+            { reaction: '-1', answer: 'deny', label: 'Deny' },
+          ],
+          expiresAt: 121_000,
+        },
+      },
+      { kind: 'prompt_closed', input: { postId: 'post-1', text: api.updatedPosts[0].message, outcome } },
+    ]);
+  });
+
+  it('does not offer allow_all when the prompt does not', async () => {
+    const api = new FakeApi({ reactions: [null] });
+    const { notices, notifyPrompt } = recorder();
+    await handlePermissionWith('Bash', { command: 'ls' }, { ...makeCfg(api), allowAllReaction: false, notifyPrompt });
+
+    const opened = notices[0] as Extract<PromptNotice, { kind: 'prompt_opened' }>;
+    expect(opened.input.options.map((o) => o.reaction)).toEqual(api.createdPosts[0].reactions);
+    expect(opened.input.options.map((o) => o.answer)).toEqual(['allow', 'deny']);
+  });
+
+  it('decides without waiting for the bot, and closes only after the open was acknowledged', async () => {
+    const api = new FakeApi({ reactions: [{ postId: 'post-1', userId: 'u-alice', emojiName: '+1' }] });
+    const kinds: string[] = [];
+    let acknowledge: () => void = () => {};
+    const notifyPrompt = (n: PromptNotice) => {
+      kinds.push(n.kind);
+      return new Promise<void>((resolve) => { acknowledge = resolve; });
+    };
+
+    const result = await handlePermissionWith('Bash', { command: 'ls' }, { ...makeCfg(api), notifyPrompt });
+    await flushNotices();
+    expect(result.behavior).toBe('allow');
+    expect(kinds).toEqual(['prompt_opened']);
+
+    acknowledge();
+    await flushNotices();
+    expect(kinds).toEqual(['prompt_opened', 'prompt_closed']);
+  });
+
+  it('closes the prompt as cancelled when waiting for the reaction fails', async () => {
+    const api = new FakeApi();
+    api.waitForReaction = async () => { throw new Error('socket gone'); };
+    const { notices, notifyPrompt } = recorder();
+    const result = await handlePermissionWith('Bash', { command: 'ls' }, { ...makeCfg(api), notifyPrompt });
+    await flushNotices();
+
+    expect(result.behavior).toBe('deny');
+    expect(notices[1]).toMatchObject({ kind: 'prompt_closed', input: { outcome: 'cancelled' } });
+  });
+
+  it('stays silent when no prompt is posted', async () => {
+    const { notices, notifyPrompt } = recorder();
+    await handlePermissionWith('Bash', { command: 'ls' }, { ...makeCfg(new FakeApi(), { initialAllowAll: true }), notifyPrompt });
+    expect(notices).toHaveLength(0);
   });
 });
