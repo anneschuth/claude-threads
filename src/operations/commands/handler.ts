@@ -331,6 +331,7 @@ export async function approvePendingPlan(
   const formatter = session.platform.getFormatter();
   const statusMessage = `${formatter.formatBold('Plan approved')} by ${formatter.formatUserMention(username)} - starting implementation...`;
   await updatePostSuccess(session, postId, statusMessage);
+  session.messageManager?.markPlanApproved(postId, `✅ ${statusMessage}`);
 
   // Clear pending approval and mark as approved
   session.messageManager?.clearPendingApproval();

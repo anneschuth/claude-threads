@@ -761,6 +761,7 @@ describe('SessionManager', () => {
         getPendingContextPrompt: mock(() => null),
         getTaskListState: mock(() => ({ postId: null, content: null, isCompleted: false, isMinimized: false })),
         dispose: mock(() => {}),
+        cancelWaitingMarkers: mock(() => {}),
       },
       ...overrides,
     };

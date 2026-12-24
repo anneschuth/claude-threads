@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A marker for turns that wait for an answer** (#660). With `turnMarker: metadata` on Slack, the post of a permission prompt, a plan approval or a question now carries `claude_threads_turn_waiting` metadata with the kind of prompt and which reaction gives which answer. Once the prompt is answered, times out or can no longer be answered, `claude_threads_turn_resumed` with the outcome replaces it. Integrations can tell "still working" from "waiting for you" without parsing prompt text. See [End-of-turn marker](docs/CONFIGURATION.md#end-of-turn-marker).
+
+### Fixed
+- **A turn that waits on a permission prompt is no longer reported as "stopped responding"** (#533). The MCP server now tells the bot when it opens and closes a permission prompt, so the idle warning and the timeout message say the session is waiting for a reply. Until now that was only true for plans and questions.
+
 ### Security
 - `ws` 8.23.2 → 8.23.4: two remote denial-of-service advisories.
 - `hono` 4.13.18 → 4.13.28 and `@hono/node-server` 2.1.8 → 2.1.13: several advisories. Both are bundled into what users run.

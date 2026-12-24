@@ -70,6 +70,7 @@ function createMockMessageManager() {
     getCurrentPostContent: mock(() => ''),
     hasPendingQuestions: mock(() => false),
     hasPendingApproval: mock(() => false),
+    hasOpenPermissionPrompt: mock(() => false),
     getPendingApproval: mock(() => null),
     getPendingQuestionSet: mock(() => null),
     clearPendingApproval: mock(() => {}),
@@ -90,6 +91,8 @@ function createMockMessageManager() {
     postSuccess: mock(() => Promise.resolve(undefined)),
     reset: mock(() => {}),
     dispose: mock(() => {}),
+    cancelWaitingMarkers: mock(() => {}),
+    markPlanApproved: mock(() => {}),
   };
 }
 
@@ -368,8 +371,7 @@ describe('Lifecycle Module', () => {
           isProcessing: true,
         });
         // Plan approvals and questions are held in-process, so the reaper can
-        // tell "waiting on you" apart from "went silent". (An MCP permission
-        // prompt lives in the MCP child and is still invisible here — #533.)
+        // tell "waiting on you" apart from "went silent".
         (session.messageManager as unknown as { hasPendingApproval: () => boolean }).hasPendingApproval =
           () => true;
         const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
@@ -379,6 +381,25 @@ describe('Lifecycle Module', () => {
         const text = postedText(session);
         expect(text).toContain('still waiting');
         expect(text).not.toContain('stopped responding');
+      });
+
+      it('names an open permission prompt too, in the timeout and in the warning', async () => {
+        for (const [idleMin, unexpected] of [[40, 'stopped responding'], [26, 'No output']] as const) {
+          const session = createMockSession({
+            lastActivityAt: new Date(Date.now() - idleMin * 60 * 1000),
+            timeoutWarningPosted: false,
+            isProcessing: true,
+          });
+          (session.messageManager as unknown as { hasOpenPermissionPrompt: () => boolean }).hasOpenPermissionPrompt =
+            () => true;
+          const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
+
+          await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+
+          const text = postedText(session);
+          expect(text).toContain('still waiting');
+          expect(text).not.toContain(unexpected);
+        }
       });
 
       it('the pre-timeout warning still says idle between turns', async () => {

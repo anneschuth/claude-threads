@@ -75,6 +75,7 @@ function createMockMessageManager(overrides: Partial<{
     getCurrentPostContent: mock(() => ''),
     hasPendingQuestions: mock(() => false),
     hasPendingApproval: mock(() => false),
+    hasOpenPermissionPrompt: mock(() => false),
     getPendingApproval: overrides.getPendingApproval ?? mock(() => null),
     getPendingQuestionSet: overrides.getPendingQuestionSet ?? mock(() => null),
     getPendingMessageApproval: overrides.getPendingMessageApproval ?? mock(() => null),
@@ -113,6 +114,8 @@ function createMockMessageManager(overrides: Partial<{
     postSuccess: mock(() => Promise.resolve(undefined)),
     reset: mock(() => {}),
     dispose: mock(() => {}),
+    cancelWaitingMarkers: mock(() => {}),
+    markPlanApproved: mock(() => {}),
   };
 }
 

@@ -22,7 +22,8 @@ import { isDcmThreadId } from '../platform/utils.js';
 import type { ToolActivitySettings } from '../config/types.js';
 import { TURN_COMPLETE_EVENT_TYPE, TURN_COMPLETE_PAYLOAD_VERSION, type TurnMarkerSettings } from '../config/types.js';
 import { TaskTracker, type PersistedTrackedTask } from './task-tracker.js';
-import type { BridgeRequest, BridgeResponse } from '../mcp/decision-bridge.js';
+import type { BridgeRequest, BridgeResponse, PromptNotice } from '../mcp/decision-bridge.js';
+import { TurnWaitingTracker } from './turn-waiting.js';
 import {
   ContentExecutor,
   TaskListExecutor,
@@ -173,6 +174,7 @@ export class MessageManager {
   private readonly toolActivity: ToolActivitySettings;
   private toolActivityExecutor: ToolActivityExecutor | null = null;
   private readonly turnMarker: TurnMarkerSettings;
+  private readonly turnWaiting: TurnWaitingTracker;
   /** A scheduled (timer) flush that is still writing; the result flush waits for it. */
   private flushInFlight: Promise<void> | null = null;
   /**
@@ -282,6 +284,14 @@ export class MessageManager {
     this.emitSessionUpdateCallback = options.emitSessionUpdate;
     this.flushDelayMs = options.flushDelayMs ?? MessageManager.DEFAULT_FLUSH_DELAY_MS;
     this.turnMarker = options.turnMarker ?? { mode: 'off' };
+    this.turnWaiting = new TurnWaitingTracker({
+      platform: this.platform,
+      sessionId: this.sessionId,
+      enabled: this.turnMarker.mode === 'metadata',
+      // `turn` counts finished turns, so the one in progress is the next.
+      currentTurn: () => this.turn + 1,
+      logger: log.forSession(this.sessionId),
+    });
 
     // Create event emitter
     this.events = createMessageManagerEvents();
@@ -676,6 +686,7 @@ export class MessageManager {
       postTracker: this.postTracker,
       contentBreaker: this.contentBreaker,
       threadLogger: this.session.threadLogger,
+      turnWaiting: this.turnWaiting,
 
       // Helper methods that combine create + register + track
       createPost: async (content, options) => {
@@ -817,6 +828,34 @@ export class MessageManager {
   }
 
   /**
+   * Whether a tool permission prompt is waiting for a reaction. The MCP child
+   * owns those prompts and reports them over the decision bridge.
+   */
+  hasOpenPermissionPrompt(): boolean {
+    return this.turnWaiting.hasOpenPermissionPrompt();
+  }
+
+  /**
+   * Lift the waiting marker from a plan that was approved outside the reaction
+   * path (`!approve`), where the caller writes the outcome to the post itself.
+   */
+  markPlanApproved(postId: string, text: string): void {
+    void this.turnWaiting.resolved(postId, 'plan', text, 'allowed');
+  }
+
+  /**
+   * Lift every waiting marker: the conversation ended for good, so nothing
+   * will answer these prompts. Not for a pause, a timeout or a shutdown, where
+   * a pending plan or question can still be answered after resume.
+   */
+  cancelWaitingMarkers(): void {
+    const ctx = this.getExecutorContext();
+    this.questionApprovalExecutor.cancelPlanMarker(ctx);
+    this.questionApprovalExecutor.cancelQuestionMarker(ctx);
+    this.turnWaiting.cancelPermissionPrompts();
+  }
+
+  /**
    * Clear pending approval state
    */
   clearPendingApproval(): void {
@@ -827,6 +866,7 @@ export class MessageManager {
    * Clear pending question set state
    */
   clearPendingQuestionSet(): void {
+    this.questionApprovalExecutor.cancelQuestionMarker(this.getExecutorContext());
     this.questionApprovalExecutor.clearPendingQuestionSet();
   }
 
@@ -1524,6 +1564,17 @@ export class MessageManager {
     return Promise.resolve({ behavior: 'deny', message: `Unknown bridge request kind` });
   }
 
+  /** Record a permission prompt the MCP child opened or closed. */
+  handlePromptNotice(notice: PromptNotice): void {
+    if (notice.kind === 'prompt_opened') {
+      const { postId, ...prompt } = notice.input;
+      void this.turnWaiting.opened(postId, { kind: 'permission', ...prompt });
+    } else {
+      const { postId, text, outcome } = notice.input;
+      void this.turnWaiting.resolved(postId, 'permission', text, outcome);
+    }
+  }
+
   /**
    * Feed a plan approval decision to a waiting bridge request. Returns true
    * when a bridge request consumed it — the caller must then NOT also send
@@ -1573,9 +1624,11 @@ export class MessageManager {
   /**
    * Deny any in-flight bridge requests. Called when the session ends or all
    * state is reset so the MCP child never waits on a decision that can no
-   * longer arrive.
+   * longer arrive. Every caller does this because the MCP child is gone, which
+   * also strands the permission prompts that child was waiting on.
    */
   denyPendingBridgeRequests(reason: string): void {
+    this.turnWaiting.cancelPermissionPrompts();
     this.pendingBridgePlan?.resolve({ behavior: 'deny', message: reason });
     this.pendingBridgePlan = null;
     this.pendingBridgeQuestion?.resolve({ behavior: 'deny', message: reason });
