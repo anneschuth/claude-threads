@@ -17,10 +17,10 @@
  */
 import { spawn, execSync, type ChildProcess } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DecisionBridgeServer } from '../../src/mcp/decision-bridge.js';
+import { scrubLine } from './scrub-capture.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const CAPTURE_DIR = join(__dirname, '../integration/fixtures/real-cli-captures');
@@ -96,6 +96,7 @@ async function runFlow(flow: Flow): Promise<void> {
   let mcpArgs: string[] = [];
   if (flow.withBridge) {
     bridge = await DecisionBridgeServer.create(async (req) => {
+      if (req.kind === 'prompt_opened' || req.kind === 'prompt_closed') return { ok: true };
       console.log(`[capture]   bridge request: ${req.kind} (${'toolName' in req ? req.toolName : req.action})`);
       if (flow.bridgeDecide === 'deny') {
         return { behavior: 'deny', message: 'User denied via capture harness' };
@@ -231,10 +232,7 @@ async function runFlow(flow: Flow): Promise<void> {
     eventCount: events.length,
   };
   const outPath = join(CAPTURE_DIR, `${flow.name}.jsonl`);
-  // Captures are committed to a public repo: the CLI reports absolute paths
-  // (memory dir, plan files) under the recorder's home.
-  const scrubHome = (line: string) => line.replaceAll(homedir(), '/home/user');
-  writeFileSync(outPath, [JSON.stringify(meta), ...events].map(scrubHome).join('\n') + '\n');
+  writeFileSync(outPath, [JSON.stringify(meta), ...events].map(scrubLine).join('\n') + '\n');
   console.log(`[capture] ✔ ${flow.name}: ${events.length} events → ${outPath}`);
   if (events.length === 0) {
     console.log(`[capture]   stderr tail: ${stderrLines.join('').slice(-500)}`);

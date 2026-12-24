@@ -479,6 +479,10 @@ async function createSessionDecisionBridge(
         // after the MessageManager exists — but degrade safely regardless.)
         throw new BridgeUnavailableError('Session is not ready for decisions yet');
       }
+      if (request.kind === 'prompt_opened' || request.kind === 'prompt_closed') {
+        messageManager.handlePromptNotice(request);
+        return { ok: true };
+      }
       return messageManager.handleBridgeRequest(request, signal);
     });
   } catch (err) {
@@ -2169,6 +2173,9 @@ export async function handleExit(
     // plain fact — exit with this code — not a guessed resume history. A
     // signal death (code null) matches the normal-exit path's plain 'exit'.
     auditSessionEnd(session, code === null ? 'exit' : `exit:${code}`);
+    if (isPermanent || session.lifecycle.resumeFailCount >= MAX_RESUME_FAILURES) {
+      session.messageManager?.cancelWaitingMarkers();
+    }
     await cleanupSession(session, ctx, {
       closeLogger: false,
       cleanupPostIndex: false,
@@ -2254,6 +2261,9 @@ export async function handleExit(
     ctx.ops.unregisterWorktreeUser(session.worktreeInfo.worktreePath, session.sessionId);
   }
 
+  // Same condition as the unpersist below: nothing can answer a prompt then.
+  if (code === 0 || code === null) session.messageManager?.cancelWaitingMarkers();
+
   // Clean up session from maps and notify keep-alive. A signal death
   // (code null) is a clean end like code 0 — matching closeThreadLogger and
   // the unpersist branch below, so no path can label it 'exit:null'.
@@ -2307,6 +2317,8 @@ export async function killSession(
   if (unpersist && session.worktreeInfo) {
     ctx.ops.unregisterWorktreeUser(session.worktreeInfo.worktreePath, session.sessionId);
   }
+
+  if (unpersist) session.messageManager?.cancelWaitingMarkers();
 
   // Clean up session from maps and notify keep-alive
   removeFromRegistry(session, ctx, auditCause);
@@ -2375,7 +2387,8 @@ export async function cleanupIdleSessions(
       const waitingOnHuman =
         session.isProcessing &&
         (session.messageManager?.hasPendingApproval() === true ||
-          session.messageManager?.hasPendingQuestions() === true);
+          session.messageManager?.hasPendingQuestions() === true ||
+          session.messageManager?.hasOpenPermissionPrompt() === true);
       sessionLog(session).info(
         waitingOnHuman
           ? `⏰ Session stopped after ${Math.round(idleMs / 60000)}min waiting on a human decision`
@@ -2392,10 +2405,9 @@ export async function cleanupIdleSessions(
       // the turn went silent on its own (wedged CLI, dropped API connection, one
       // long-running tool), or the session was genuinely idle between turns.
       //
-      // The pending check covers plan approvals and questions, which the bot
-      // holds in-process. An ordinary MCP permission prompt is owned by the MCP
-      // child and is not visible here, so that case still reads as silence —
-      // see #533 for the bridge line that would close the gap.
+      // Plan approvals and questions are held in-process. An ordinary
+      // permission prompt is owned by the MCP child, which reports it over the
+      // decision bridge (#533).
       const timeoutMessage = waitingOnHuman
         ? `${timeoutFormatter.formatBold('Session still waiting')} for a reply - no answer for ${Math.round(idleMs / 60000)} minutes, so the turn was stopped\n\n💡 React with 🔄 to resume, or send a new message to continue.`
         : session.isProcessing
@@ -2476,7 +2488,8 @@ export async function cleanupIdleSessions(
       const warnWaiting =
         session.isProcessing &&
         (session.messageManager?.hasPendingApproval() === true ||
-          session.messageManager?.hasPendingQuestions() === true);
+          session.messageManager?.hasPendingQuestions() === true ||
+          session.messageManager?.hasOpenPermissionPrompt() === true);
       const warningMessage = warnWaiting
         ? `${warningFormatter.formatBold('Session still waiting')} for a reply - will stop in ~${remainingMins} minutes without one`
         : session.isProcessing

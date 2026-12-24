@@ -59,14 +59,17 @@ export interface AccountUsage {
  *
  * Expected lines (order-independent, extra lines ignored):
  *   Current session: 4% used · resets Jul 4 at 2:20am (Asia/Bangkok)
- *   Current week (all models): 6% used · resets Jul 5 at 4pm (Asia/Bangkok)
+ *   Current week (all models): 6% used · day 3 of 7 · resets Jul 5 at 4pm (Asia/Bangkok)
  *   Current week (Fable): 0% used
+ *
+ * Other `·` segments on a line are ignored: 2.1.358 added "day 3 of 7", and a
+ * parser that rejects the line loses the percentage along with it.
  */
 export function parseUsageOutput(text: string): AccountUsage | null {
   if (!text) return null;
 
   const sessionMatch = text.match(
-    /Current session:\s*(\d+)%\s*used(?:\s*·\s*resets\s*([^\n]+?))?\s*(?:\n|$)/i
+    /Current session:\s*(\d+)%\s*used(?:[^\n]*?·\s*resets\s*([^\n·]+))?/i
   );
   // Accept both the "(all models)" phrasing and a bare "Current week:" in case
   // a CLI version drops the qualifier — otherwise a loaded account's weekly %
@@ -74,7 +77,7 @@ export function parseUsageOutput(text: string): AccountUsage | null {
   // ':' to follow immediately, so a per-model line ("Current week (Fable):")
   // can't match here.
   const weekAllMatch = text.match(
-    /Current week(?: \(all models\))?:\s*(\d+)%\s*used(?:\s*·\s*resets\s*([^\n]+?))?\s*(?:\n|$)/i
+    /Current week(?: \(all models\))?:\s*(\d+)%\s*used(?:[^\n]*?·\s*resets\s*([^\n·]+))?/i
   );
 
   // A subscription report always has at least these two lines. If neither is

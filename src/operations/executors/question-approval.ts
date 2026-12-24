@@ -14,6 +14,9 @@ import { formatShortId } from '../../utils/format.js';
 import { completePendingPrompt } from './pending-prompt.js';
 import type { QuestionOp, ApprovalOp } from '../types.js';
 import type { ExecutorContext, QuestionApprovalState } from './types.js';
+import type { PromptOption } from '../../mcp/decision-bridge.js';
+import type { OpenedPrompt } from '../turn-waiting.js';
+import type { PlatformFormatter } from '../../platform/index.js';
 import { BaseExecutor, type ExecutorOptions } from './base.js';
 
 // ---------------------------------------------------------------------------
@@ -28,6 +31,33 @@ interface PendingQuestion {
   question: string;
   options: Array<{ label: string; description: string }>;
   answer: string | null;
+}
+
+const PLAN_OPTIONS: PromptOption[] = [
+  { reaction: APPROVAL_EMOJIS[0], answer: 'allow', label: 'Approve' },
+  { reaction: DENIAL_EMOJIS[0], answer: 'deny', label: 'Request changes' },
+];
+
+function renderPlanApproval(formatter: PlatformFormatter): string {
+  return `✅ ${formatter.formatBold('Plan ready for approval')}\n\n` +
+    `👍 Approve and start building\n` +
+    `👎 Request changes\n\n` +
+    formatter.formatItalic('React to respond');
+}
+
+function renderQuestion(q: PendingQuestion, index: number, total: number, formatter: PlatformFormatter): string {
+  let message = `❓ ${formatter.formatBold('Question')} ${formatter.formatItalic(`(${index + 1}/${total})`)}\n`;
+  message += `${formatter.formatBold(`${q.header}:`)} ${q.question}\n\n`;
+
+  for (let i = 0; i < q.options.length && i < 4; i++) {
+    const emoji = ['1️⃣', '2️⃣', '3️⃣', '4️⃣'][i];
+    message += `${emoji} ${formatter.formatBold(q.options[i].label)}`;
+    if (q.options[i].description) {
+      message += ` - ${q.options[i].description}`;
+    }
+    message += '\n';
+  }
+  return message;
 }
 
 // ---------------------------------------------------------------------------
@@ -168,11 +198,7 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
     // Build approval message based on type
     let message: string;
     if (op.approvalType === 'plan') {
-      message =
-        `✅ ${ctx.formatter.formatBold('Plan ready for approval')}\n\n` +
-        `👍 Approve and start building\n` +
-        `👎 Request changes\n\n` +
-        ctx.formatter.formatItalic('React to respond');
+      message = renderPlanApproval(ctx.formatter);
     } else {
       message =
         `⚠️ ${ctx.formatter.formatBold('Action requires approval')}\n\n`;
@@ -185,6 +211,7 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
         ctx.formatter.formatItalic('React to respond');
     }
 
+    const waiting: OpenedPrompt = { kind: 'plan', options: PLAN_OPTIONS, text: message };
     let claimed = false;
     // Create interactive post with approval reactions.
     //
@@ -208,6 +235,7 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
           type: op.approvalType,
           toolUseId: op.toolUseId,
         };
+        void ctx.turnWaiting?.opened(created.id, waiting);
       }
     );
 
@@ -221,6 +249,7 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
         type: op.approvalType,
         toolUseId: op.toolUseId,
       };
+      void ctx.turnWaiting?.opened(post.id, waiting);
     }
 
     ctx.logger.debug(`Created ${op.approvalType} approval post ${formatShortId(post.id)}`);
@@ -243,17 +272,7 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
     );
 
     // Format the question message
-    let message = `❓ ${ctx.formatter.formatBold('Question')} ${ctx.formatter.formatItalic(`(${currentIndex + 1}/${total})`)}\n`;
-    message += `${ctx.formatter.formatBold(`${q.header}:`)} ${q.question}\n\n`;
-
-    for (let i = 0; i < q.options.length && i < 4; i++) {
-      const emoji = ['1️⃣', '2️⃣', '3️⃣', '4️⃣'][i];
-      message += `${emoji} ${ctx.formatter.formatBold(q.options[i].label)}`;
-      if (q.options[i].description) {
-        message += ` - ${q.options[i].description}`;
-      }
-      message += '\n';
-    }
+    const message = renderQuestion(q, currentIndex, total, ctx.formatter);
 
     // Post the question with reaction options.
     //
@@ -266,6 +285,11 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
     // bridged AskUserQuestion call blocked until MCP_TOOL_TIMEOUT.
     let claimed = false;
     const reactionOptions = NUMBER_EMOJIS.slice(0, q.options.length);
+    const waiting: OpenedPrompt = {
+      kind: 'question',
+      options: reactionOptions.map((reaction, i) => ({ reaction, answer: 'option', label: q.options[i].label })),
+      text: message,
+    };
     const post = await ctx.createInteractivePost(
       message,
       reactionOptions,
@@ -279,6 +303,7 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
         if (this.state.pendingQuestionSet) {
           this.state.pendingQuestionSet.currentPostId = created.id;
         }
+        void ctx.turnWaiting?.opened(created.id, waiting);
       }
     );
 
@@ -288,6 +313,7 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
     // post would re-open a question the user has answered.
     if (!claimed && this.state.pendingQuestionSet) {
       this.state.pendingQuestionSet.currentPostId = post.id;
+      void ctx.turnWaiting?.opened(post.id, waiting);
     }
   }
 
@@ -315,17 +341,19 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
     ctx.logger.debug(`Question "${question.header}" answered: ${selectedOption.label}`);
 
     // Update the post to show answer
+    const answeredText = `✅ ${ctx.formatter.formatBold(question.header)}: ${selectedOption.label}`;
     try {
-      await ctx.platform.updatePost(
-        postId,
-        `✅ ${ctx.formatter.formatBold(question.header)}: ${selectedOption.label}`
-      );
+      await ctx.platform.updatePost(postId, answeredText);
     } catch (err) {
       ctx.logger.debug(`Failed to update question post: ${err}`);
     }
+    void ctx.turnWaiting?.resolved(postId, 'question', answeredText, 'answered');
 
     // Move to next question or finish
     this.state.pendingQuestionSet.currentIndex++;
+    // The answered post is not the next question's post. Until that one exists
+    // nothing is answerable, and nothing may be written to the old post for it.
+    this.state.pendingQuestionSet.currentPostId = null;
 
     if (this.state.pendingQuestionSet.currentIndex < questions.length) {
       // Post next question
@@ -360,6 +388,7 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
     approved: boolean,
     ctx: ExecutorContext
   ): Promise<boolean> {
+    let outcomeText = '';
     return completePendingPrompt({
       pending: this.state.pendingApproval,
       postId,
@@ -367,13 +396,37 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
       label: 'approval',
       statusMessage: ({ type }) => {
         ctx.logger.info(`${type} ${approved ? 'approved' : 'rejected'}`);
-        return approved
+        outcomeText = approved
           ? `✅ ${ctx.formatter.formatBold(type === 'plan' ? 'Plan approved' : 'Action approved')} - proceeding...`
           : `❌ ${ctx.formatter.formatBold(type === 'plan' ? 'Changes requested' : 'Action denied')}`;
+        return outcomeText;
       },
-      clear: () => { this.state.pendingApproval = null; },
+      clear: () => {
+        this.state.pendingApproval = null;
+        void ctx.turnWaiting?.resolved(postId, 'plan', outcomeText, approved ? 'allowed' : 'denied');
+      },
       emit: ({ toolUseId }) => this.events?.emit('approval:complete', { toolUseId, approved }),
     });
+  }
+
+  /**
+   * Lift the waiting marker from a question that will not be answered. The
+   * text is rendered again from state, so this also covers a question that was
+   * posted before a bot restart.
+   */
+  cancelQuestionMarker(ctx: ExecutorContext): void {
+    const set = this.state.pendingQuestionSet;
+    const question = set?.questions[set.currentIndex];
+    if (!set?.currentPostId || !question) return;
+    const text = renderQuestion(question, set.currentIndex, set.questions.length, ctx.formatter);
+    void ctx.turnWaiting?.resolved(set.currentPostId, 'question', text, 'cancelled');
+  }
+
+  /** Same as `cancelQuestionMarker`, for a plan that will not be decided. */
+  cancelPlanMarker(ctx: ExecutorContext): void {
+    const pending = this.state.pendingApproval;
+    if (pending?.type !== 'plan') return;
+    void ctx.turnWaiting?.resolved(pending.postId, 'plan', renderPlanApproval(ctx.formatter), 'cancelled');
   }
 
   /**

@@ -76,6 +76,7 @@ limits:
   cleanupWorktrees: true
   permissionTimeoutSeconds: 120
   flushDelayMs: 500
+  shutdownDrainSeconds: 0
 ```
 
 | Setting | Description | Default |
@@ -88,8 +89,13 @@ limits:
 | `cleanupWorktrees` | Enable automatic cleanup of orphaned worktrees | `true` |
 | `permissionTimeoutSeconds` | How long a permission prompt waits for a reaction | `120` |
 | `flushDelayMs` | Delay before flushing batched output to the platform. Lower is snappier with more API calls; higher posts less often with coarser streaming. | `500` |
+| `shutdownDrainSeconds` | On shutdown or an update restart, wait up to this many seconds for open turns to finish before stopping Claude (see below) | `0` (stop right away) |
 
 The legacy env vars `MAX_SESSIONS` and `SESSION_TIMEOUT_MS` still work as fallbacks when `limits.maxSessions` / `limits.sessionTimeoutMinutes` are unset. See [Environment Variables](#environment-variables).
+
+**Waiting for open turns (`shutdownDrainSeconds`).** A turn that is stopped halfway may have pushed a commit or called an API without that being recorded. With a value above `0`, the bot first gives the turns that are open at that moment time to finish. It does not wait for a turn that is itself waiting for a plan approval or an answer, nor for turns that start during the wait. A second Ctrl+C or signal skips the rest of the wait. Whatever is still open after that is reported in its thread after the restart.
+
+Your supervisor has to allow it. Under systemd set `KillMode=mixed`, because the default signals the Claude processes at the same moment as the bot, and set `TimeoutStopSec` to at least the drain time plus 30 seconds. Under PM2 raise `kill_timeout` in the same way.
 
 ### Thread Logs (`threadLogs`)
 
@@ -531,6 +537,29 @@ platforms:
 `ok` is false when the turn ended with an error. A turn with no reply post marks nothing. A marker failure never touches the reply.
 
 Each marked turn costs one extra API call (a `chat.update` or `reactions.add`) beyond the streaming writes.
+
+##### A turn that waits for an answer
+
+With `turnMarker: metadata`, the post that asks for a decision is marked too, so an integration can tell "still working" from "waiting for you" without parsing the prompt text. This covers tool permission prompts (including the `send_dm` one), plan approvals and Claude's questions.
+
+| `event_type` | When | `event_payload` |
+|---|---|---|
+| `claude_threads_turn_waiting` | the prompt went up | `{ v, session, turn, kind, options, expires_at? }` |
+| `claude_threads_turn_resumed` | the prompt stopped waiting; replaces `turn_waiting` on the same post | `{ v, session, turn, kind, outcome }` |
+
+- `kind` is `permission`, `plan` or `question`.
+- `options` lists the reactions that answer the prompt: `{ reaction, answer, label }`. `reaction` is the emoji name without colons. `answer` is `allow`, `allow_all`, `deny`, or `option` for a question, where `label` is the option's text (cut off at 150 characters).
+- `expires_at` (epoch milliseconds) is present on permission prompts, which are denied when nobody answers in time. Plans and questions have none.
+- `outcome` is `allowed`, `denied`, `answered`, `timed_out` or `cancelled`. `cancelled` means that nothing can answer the prompt any more, for example because the session was stopped or Claude was restarted.
+- `turn` is the number the turn's `turn_complete` will carry.
+
+A set of several questions is posted one at a time, and each post gets its own pair of markers.
+
+When to stop waiting: on `turn_resumed` on that post, on a `turn_complete` with the same `session` and `turn`, or when `expires_at` has passed. The last two matter when the bot is killed before it can lift the marker, or when a turn is interrupted. A plan or question stays marked as waiting while its session is paused, timed out or waiting for a bot restart, because it can still be answered after the session resumes.
+
+The format promise above applies to these two events as well. `turnMarker: reaction` marks finished turns only: a reaction cannot carry the options, and on a permission prompt any emoji other than 👍 or ✅ denies the tool, so an extra one to click on would be a hazard.
+
+Each prompt costs two extra `chat.update` calls. A marker failure never affects the prompt or its answer.
 
 ### Memory (`memory`, default: fully enabled)
 
