@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - `@modelcontextprotocol/sdk` 1.32.3, `express-rate-limit` 8.7.6, `js-yaml` 4.3.3, plus dev tooling.
 
+### Added
+- **`limits.shutdownDrainSeconds`: let open turns finish before the bot stops** (item 4 of #533). On shutdown or an update restart the bot waits up to this long for turns that are in progress, so a push or an API call is not cut off halfway. Off by default. Under systemd it needs `KillMode=mixed`; see `docs/CONFIGURATION.md`.
+
 ### Fixed
 - **A turn that was cut off by a restart is now reported in its thread** (item 2 of #533, thanks @kaza for the analysis). When the bot stopped while Claude was working, the thread only got an edited status post, which notifies nobody, and on `lifecycle: hidden` nothing at all. The bot now records an open turn the moment it starts, so this also works after a crash or an out-of-memory kill, and posts "Turn cut off" when the session comes back. Nothing is continued automatically: the last step may have taken effect without being recorded. A session with a cut-off turn is also no longer aged out before it can be reported, for up to three days of downtime.
 

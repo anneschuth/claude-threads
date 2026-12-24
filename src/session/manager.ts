@@ -51,6 +51,7 @@ import type { Session, InitialSessionOptions } from './types.js';
 import { maybeInjectMetadataReminder } from './metadata-suggestions.js';
 import { compositeSessionId, SessionRegistry } from './registry.js';
 import * as reactionRouter from './reaction-router.js';
+import { drainOpenTurns } from './drain.js';
 import { post } from '../operations/post-helpers/index.js';
 import { createLogger } from '../utils/logger.js';
 
@@ -2077,6 +2078,24 @@ export class SessionManager extends EventEmitter {
         await this.createAndSwitchToWorktree(session.threadId, branch, username);
       }
     }
+  }
+
+  /**
+   * Wait for open turns to finish, within `limits.shutdownDrainSeconds`.
+   * Returns how many were still open.
+   */
+  async drainOpenTurns(signal?: AbortSignal): Promise<number> {
+    const drained: Session[] = [...this.registry.getAll()].filter((s) => s.openTurnAt);
+    const seconds = this.limits.shutdownDrainSeconds;
+    const left = await drainOpenTurns(() => this.registry.getAll(), {
+      timeoutMs: seconds * 1000,
+      signal,
+      onWait: (turns) => log.info(`⏳ Waiting up to ${seconds}s for ${turns} open turn(s) to finish`),
+    });
+    // A finished turn's last text may still be in the streaming buffer.
+    await Promise.allSettled(drained.map((s) => s.messageManager?.flush()));
+    if (seconds > 0 && left > 0) log.warn(`${left} turn(s) still open, stopping anyway`);
+    return left;
   }
 
   setShuttingDown(): void {
