@@ -41,6 +41,11 @@ RestartSec=10
 # restarting would only collide again.
 RestartPreventExitStatus=3
 
+# Only needed with limits.shutdownDrainSeconds in config.yaml: signal the bot
+# alone, so open Claude turns can finish, and allow drain time plus 30 seconds.
+# KillMode=mixed
+# TimeoutStopSec=150
+
 # Resource limits (adjust as needed)
 # LimitNOFILE=65536
 

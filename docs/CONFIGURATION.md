@@ -76,6 +76,7 @@ limits:
   cleanupWorktrees: true
   permissionTimeoutSeconds: 120
   flushDelayMs: 500
+  shutdownDrainSeconds: 0
 ```
 
 | Setting | Description | Default |
@@ -88,8 +89,13 @@ limits:
 | `cleanupWorktrees` | Enable automatic cleanup of orphaned worktrees | `true` |
 | `permissionTimeoutSeconds` | How long a permission prompt waits for a reaction | `120` |
 | `flushDelayMs` | Delay before flushing batched output to the platform. Lower is snappier with more API calls; higher posts less often with coarser streaming. | `500` |
+| `shutdownDrainSeconds` | On shutdown or an update restart, wait up to this many seconds for open turns to finish before stopping Claude (see below) | `0` (stop right away) |
 
 The legacy env vars `MAX_SESSIONS` and `SESSION_TIMEOUT_MS` still work as fallbacks when `limits.maxSessions` / `limits.sessionTimeoutMinutes` are unset. See [Environment Variables](#environment-variables).
+
+**Waiting for open turns (`shutdownDrainSeconds`).** A turn that is stopped halfway may have pushed a commit or called an API without that being recorded. With a value above `0`, the bot first gives the turns that are open at that moment time to finish. It does not wait for a turn that is itself waiting for a plan approval or an answer, nor for turns that start during the wait. A second Ctrl+C or signal skips the rest of the wait. Whatever is still open after that is reported in its thread after the restart.
+
+Your supervisor has to allow it. Under systemd set `KillMode=mixed`, because the default signals the Claude processes at the same moment as the bot, and set `TimeoutStopSec` to at least the drain time plus 30 seconds. Under PM2 raise `kill_timeout` in the same way.
 
 ### Thread Logs (`threadLogs`)
 
