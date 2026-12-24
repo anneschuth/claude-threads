@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A marker for turns that wait for an answer** (#660). With `turnMarker: metadata` on Slack, the post of a permission prompt, a plan approval or a question now carries `claude_threads_turn_waiting` metadata with the kind of prompt and which reaction gives which answer. Once the prompt is answered, times out or can no longer be answered, `claude_threads_turn_resumed` with the outcome replaces it. Integrations can tell "still working" from "waiting for you" without parsing prompt text. See [End-of-turn marker](docs/CONFIGURATION.md#end-of-turn-marker).
+- **`limits.shutdownDrainSeconds`: let open turns finish before the bot stops** (item 4 of #533). On shutdown or an update restart the bot waits up to this long for turns that are in progress, so a push or an API call is not cut off halfway. Off by default. Under systemd it needs `KillMode=mixed`; see `docs/CONFIGURATION.md`.
+
+### Fixed
+- **`!usage` and account balancing read the usage report of current Claude CLIs again.** The CLI added a "day 3 of 7" segment to the weekly line of `/usage`, and the parser rejected the whole line. The account showed as "usage unknown", so the account pool could no longer send a new session to the account with the most headroom.
+- **A turn that waits on a permission prompt is no longer reported as "stopped responding"** (#533). The MCP server now tells the bot when it opens and closes a permission prompt, so the idle warning and the timeout message say the session is waiting for a reply. Until now that was only true for plans and questions.
+- **A turn that was cut off by a restart is now reported in its thread** (item 2 of #533, thanks @kaza for the analysis). When the bot stopped while Claude was working, the thread only got an edited status post, which notifies nobody, and on `lifecycle: hidden` nothing at all. The bot now records an open turn the moment it starts, so this also works after a crash or an out-of-memory kill, and posts "Turn cut off" when the session comes back. Nothing is continued automatically: the last step may have taken effect without being recorded. A session with a cut-off turn is also no longer aged out before it can be reported, for up to three days of downtime.
+
 ### Security
 - `ws` 8.23.2 → 8.23.4: two remote denial-of-service advisories.
 - `hono` 4.13.18 → 4.13.28 and `@hono/node-server` 2.1.8 → 2.1.13: several advisories. Both are bundled into what users run.
@@ -15,13 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Verified against Claude CLI 2.1.358** (previously 2.1.314). The event streams were re-recorded, the decision-bridge e2e passes, and the built bot ran live sessions on it. The compatible range is unchanged (`>=2.0.74 <2.2.0`).
 - `@modelcontextprotocol/sdk` 1.32.3, `express-rate-limit` 8.7.6, `js-yaml` 4.3.3, plus dev tooling.
-
-### Added
-- **`limits.shutdownDrainSeconds`: let open turns finish before the bot stops** (item 4 of #533). On shutdown or an update restart the bot waits up to this long for turns that are in progress, so a push or an API call is not cut off halfway. Off by default. Under systemd it needs `KillMode=mixed`; see `docs/CONFIGURATION.md`.
-
-### Fixed
-- **`!usage` and account balancing read the usage report of current Claude CLIs again.** The CLI added a "day 3 of 7" segment to the weekly line of `/usage`, and the parser rejected the whole line. The account showed as "usage unknown", so the account pool could no longer send a new session to the account with the most headroom.
-- **A turn that was cut off by a restart is now reported in its thread** (item 2 of #533, thanks @kaza for the analysis). When the bot stopped while Claude was working, the thread only got an edited status post, which notifies nobody, and on `lifecycle: hidden` nothing at all. The bot now records an open turn the moment it starts, so this also works after a crash or an out-of-memory kill, and posts "Turn cut off" when the session comes back. Nothing is continued automatically: the last step may have taken effect without being recorded. A session with a cut-off turn is also no longer aged out before it can be reported, for up to three days of downtime.
 
 ## [1.42.1] - 2026-12-23
 

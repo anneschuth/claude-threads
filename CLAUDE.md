@@ -410,6 +410,7 @@ Most business logic lives in `src/operations/`:
 | `src/operations/message-manager.ts` | **The Brain** - orchestrates all operations via executors |
 | `src/operations/transformer.ts` | Transforms Claude events → MessageOperations |
 | `src/operations/task-tracker.ts` | Accumulates incremental TaskCreate/TaskUpdate state for the task-list pipeline |
+| `src/operations/turn-waiting.ts` | `turn_waiting` / `turn_resumed` markers on prompt posts, and which permission prompts are open (reported by the MCP child over the decision bridge) |
 | `src/operations/types.ts` | Operation types (MessageOperation, TaskItem, etc.) |
 | `src/operations/post-helpers/` | DRY utilities for posting messages (postInfo, postError, etc.) |
 | `src/operations/events/handler.ts` | Claude CLI event handling |

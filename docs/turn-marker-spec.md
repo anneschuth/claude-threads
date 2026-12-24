@@ -28,9 +28,10 @@ turn's last reply post**:
 session's turns from 1. A turn that produced no reply post (only a task
 list, a question, an approval) has nothing to mark and marks nothing.
 
-Untouched: prompts, questions and approvals (a blocked turn has no `result`
-and is not marked; a `turn_waiting` marker for those is a possible follow-up,
-asked in #528), the streaming itself, every other post.
+A blocked turn has no `result`, so `turn_complete` says nothing about it. In
+`metadata` mode its prompt post is marked instead, see **Waiting turns**.
+
+Untouched: the streaming itself, every other post.
 
 ## Why
 
@@ -107,6 +108,41 @@ Treat `turn` as ordering *within one run*, useful for spotting that gap, and
 never as a unique key. `session` is the durable identity; readers that need
 exactly-once should dedupe by post id, which is what voice-desk does. A
 reader that wants durable turn numbers should count marked posts itself.
+
+## Waiting turns (#660)
+
+`TurnWaitingTracker` (`src/operations/turn-waiting.ts`) stamps a prompt post
+with `claude_threads_turn_waiting` and later replaces that with
+`claude_threads_turn_resumed`. The payloads are documented in
+`docs/CONFIGURATION.md`.
+
+- **Why the lift is an explicit event.** Slack keeps a message's metadata when
+  `chat.update` omits the field, so the edit that shows the outcome leaves the
+  waiting marker in place. Clearing it would be possible (an empty object), but
+  a cleared post looks the same as one that was never marked, and the reader
+  would not learn the outcome.
+- **Permission prompts** are posted and awaited by the MCP child. It reports
+  them with two lines over the decision bridge, `prompt_opened` and
+  `prompt_closed` (proposed in #533). They are notices: the bot acknowledges on
+  receipt, and the child acts on the reaction without waiting for that. The
+  child holds back `prompt_closed` until the open is acknowledged, because each
+  line is its own connection and they could arrive in reverse.
+- **The same lines tell the bot that a permission prompt is open**, in every
+  marker mode and on Mattermost too. The idle reaper uses this
+  (`hasOpenPermissionPrompt`), so a turn blocked on a permission is reported as
+  waiting for a reply and not as a CLI that stopped responding.
+- **Writes are ordered per post**, and the lift carries the final text. A fast
+  answer can arrive while the waiting write is in flight; whichever edit lands
+  in between, the last one shows the answer.
+- **A separate write after the post, not metadata on the create.** An oversized
+  or rejected payload would otherwise fail the prompt itself.
+
+| What ends the wait | Marker |
+|---|---|
+| a reaction, `!approve`, a permission timeout | `turn_resumed` with the outcome |
+| Claude is respawned (`!cd`, `!permissions`) or the session pauses | permission prompts are `cancelled`: the child waiting on them is gone. A plan or question stays waiting, since it can still be answered |
+| the session ends for good (`!stop`, clean exit, resume given up) | everything still open is `cancelled` |
+| the bot is killed outright | nothing can be written. `expires_at` bounds a permission prompt; a plan or question is restored with the session |
 
 ## Tests (first)
 
