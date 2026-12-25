@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `limits.unattendedMaxUsagePercent` skips routine runs and watch fires while the Claude account has used that share of a subscription limit, so scheduled work leaves the rest to people. `!routines` shows the reason of a skipped run.
   - `!budget` shows what a session has used, `!budget <amount>` and `!budget off` change its limit.
 
+### Changed
+- **claude-threads.run has a light design and plainer copy.** The page opens with an example thread in which visitors can answer the permission prompt themselves. Commands, emoji, permission modes and chat tools moved to a collapsible reference at the bottom. The Node requirement on the page now says 22, matching `package.json`. The features are shown as one day in a channel, and the comparison is now a side-by-side with Claude Tag, including what Claude Tag does that claude-threads doesn't. The README has the same comparison; it still listed Claude Code in Slack, which has been retired.
+- **New logo: the letters ct in one red thread.** It replaces the old mark on the website, in the README, in the browser tab, on the share card and in the terminal header. `website/assets/avatar.png` is a square version to use as your bot's profile picture.
+
 ## [1.43.0] - 2026-12-24
 
 ### Added

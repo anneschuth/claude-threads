@@ -1,20 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 100" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 0 176 108" fill="none">
   <!--
-    claude-threads mark: a chat thread (root node, reply branch, closing arc)
-    threading into the CT letters. Thread in light strokes, letters in heavy.
-    Pure vector, no font dependencies.
+    claude-threads mark: the letters ct laid out in one red thread, with a loose
+    end as the crossbar of the t. Pure vector, no font dependencies.
   -->
-
-  <!-- Thread spine (light) -->
-  <circle cx="12" cy="16" r="6" fill="#8b90a0"/>
-  <path d="M22 16 H32" stroke="#8b90a0" stroke-width="4" stroke-linecap="round"/>
-  <path d="M12 24 V72 Q12 84 24 84 H32" stroke="#8b90a0" stroke-width="4" stroke-linecap="round"/>
-  <path d="M12 50 H32" stroke="#8b90a0" stroke-width="4" stroke-linecap="round"/>
-
-  <!-- C in heavy strokes -->
-  <path d="M92 21 H52 V79 H92" stroke="#4a8fe7" stroke-width="10" stroke-linecap="butt" stroke-linejoin="miter"/>
-
-  <!-- T in heavy strokes -->
-  <path d="M112 21 H182" stroke="#4a8fe7" stroke-width="10" stroke-linecap="butt"/>
-  <path d="M147 21 V84" stroke="#4a8fe7" stroke-width="10" stroke-linecap="butt"/>
+  <defs>
+    <!-- Gaps where one strand passes over another -->
+    <mask id="under-t-and-bar" maskUnits="userSpaceOnUse" x="0" y="-8" width="200" height="124"><path d="M0 -8H200V116H0Z" fill="#fff"/><path d="M116.5 54C115 62 115 70 116 78C117 84 119 88 123 90" stroke="#000" stroke-width="19"/><path d="M92 47C110 54 140 38 172 45" stroke="#000" stroke-width="19"/></mask>
+    <mask id="under-bar" maskUnits="userSpaceOnUse" x="0" y="-8" width="200" height="124"><path d="M0 -8H200V116H0Z" fill="#fff"/><path d="M92 47C110 54 140 38 172 45" stroke="#000" stroke-width="19"/></mask>
+  </defs>
+  <g mask="url(#under-t-and-bar)"><path d="M78 34C64 12 18 12 18 58C18 100 64 100 92 84C122 67 151 42 147 20" stroke="#e2382d" stroke-width="12" stroke-linecap="round"/></g>
+  <g mask="url(#under-bar)"><path d="M147 20C143 1 119 5 118 30C117 50 114 62 116 76C119 97 142 99 160 84" stroke="#e2382d" stroke-width="12" stroke-linecap="round"/></g>
+  <g mask="url(#under-t-and-bar)"><path d="M78 34C64 12 18 12 18 58C18 100 64 100 92 84C122 67 151 42 147 20" stroke="#a91f1a" stroke-width="12" stroke-dasharray="2 8" stroke-dashoffset="-4"/></g>
+  <g mask="url(#under-bar)"><path d="M147 20C143 1 119 5 118 30C117 50 114 62 116 76C119 97 142 99 160 84" stroke="#a91f1a" stroke-width="12" stroke-dasharray="2 8" stroke-dashoffset="-6"/></g>
+  <path d="M92 47C110 54 140 38 172 45" stroke="#e2382d" stroke-width="12" stroke-linecap="round"/>
+  <path d="M92 47C110 54 140 38 172 45" stroke="#a91f1a" stroke-width="12" stroke-dasharray="2 8" stroke-dashoffset="-4"/>
 </svg>

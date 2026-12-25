@@ -6,15 +6,16 @@
     <title>claude-threads: Claude Code in Slack and Mattermost threads</title>
     <meta
       name="description"
-      content="Run Claude Code on your machine. Your team follows along in Slack or Mattermost threads and types right back."
+      content="Work on code with Claude together, in the Slack or Mattermost channel your team already uses. Open source, and it runs on your own machine."
     />
     <link rel="canonical" href="https://claude-threads.run/" />
+    <meta name="theme-color" content="#a9cdfb" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://claude-threads.run/" />
     <meta property="og:title" content="claude-threads" />
     <meta
       property="og:description"
-      content="Run Claude Code on your machine. Your team follows along in Slack or Mattermost threads and types right back."
+      content="Work on code with Claude together, in the Slack or Mattermost channel your team already uses. Open source, and it runs on your own machine."
     />
     <meta
       property="og:image"
@@ -24,7 +25,7 @@
     <meta name="twitter:title" content="claude-threads" />
     <meta
       name="twitter:description"
-      content="Run Claude Code on your machine. Your team follows along in Slack or Mattermost threads and types right back."
+      content="Work on code with Claude together, in the Slack or Mattermost channel your team already uses. Open source, and it runs on your own machine."
     />
     <meta
       name="twitter:image"
@@ -34,839 +35,1178 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,600;0,800;1,400&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:ital,wght@0,400;0,500;0,700;1,400&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main>
-      <!-- Hero -->
-      <header class="hero">
-        <div class="container">
-          <div class="hero-mark">
-            <img
-              class="logo-mark"
-              src="assets/logo.svg"
-              alt=""
-              width="182"
-              height="96"
-            />
-            <div class="hero-title">
-              <h1>claude-threads</h1>
-              <p class="tagline">Claude Code × Slack &amp; Mattermost</p>
+    <div class="sky">
+      <!-- The red thread. Decorative, runs behind the chat window. -->
+      <svg class="yarn yarn-hero" viewBox="0 0 1440 800" aria-hidden="true">
+        <path
+          id="yarn-hero"
+          d="M-700 640 C-450 560 -260 760 -40 700 C110 660 220 770 350 752 C450 738 462 640 398 638 C330 636 338 742 470 752 C640 764 720 660 820 560 C1000 390 1120 110 1250 104 C1360 100 1400 180 1500 150 C1700 90 1860 230 2140 130"
+        />
+        <use href="#yarn-hero" class="ply" />
+      </svg>
+
+      <nav class="wrap" aria-label="Main">
+        <a class="brand" href="/">
+          <img src="assets/logo-small.svg" alt="" width="59" height="36" />
+          claude-threads
+        </a>
+        <div class="nav-links">
+          <a href="#features">What it does</a>
+          <a href="#how">How it works</a>
+          <a href="#compare">Compare</a>
+          <a href="#reference">Reference</a>
+          <a href="https://github.com/anneschuth/claude-threads">GitHub</a>
+        </div>
+      </nav>
+
+      <header class="hero wrap">
+        <div class="hero-copy">
+          <h1>Work on code with Claude, together, in your team chat</h1>
+          <p>
+            Mention Claude in a Slack or Mattermost channel and it gets to work
+            in a thread. Your colleagues see what it does while it does it, and
+            anyone you let in can answer its questions or change its course.
+          </p>
+          <div class="actions">
+            <a class="button" href="#quickstart">Set it up</a>
+            <a href="#session">See a real session</a>
+          </div>
+          <p class="small">
+            Free and open source. Uses the Claude subscription you already have.
+          </p>
+        </div>
+
+        <div class="chat" aria-label="Example of a claude-threads conversation">
+          <div class="chat-bar">
+            <strong>Thread</strong> <span>#website</span>
+            <span class="example">example</span>
+          </div>
+          <div class="chat-log" id="chat-log" aria-live="polite" tabindex="0">
+            <div class="msg">
+              <span class="face sanne" aria-hidden="true">S</span>
+              <div>
+                <p class="who"><b>Sanne</b> <time>10:12</time></p>
+                <p>
+                  <span class="at">@claude</span> a customer named O'Brien can't
+                  sign up. The form says the name is invalid. Can you look?
+                </p>
+              </div>
+            </div>
+            <div class="msg">
+              <img
+                class="face claude"
+                src="assets/favicon.svg"
+                alt=""
+                width="38"
+                height="38"
+              />
+              <div>
+                <p class="who"><b>Claude</b> <i>app</i> <time>10:12</time></p>
+                <p>
+                  Found it. The name check only accepts letters and hyphens, so
+                  the apostrophe is refused.
+                </p>
+              </div>
+            </div>
+            <div class="msg">
+              <span class="face joost" aria-hidden="true">J</span>
+              <div>
+                <p class="who"><b>Joost</b> <time>10:13</time></p>
+                <p>The invite form uses the same check, take that one too</p>
+              </div>
+            </div>
+            <div class="msg">
+              <img
+                class="face claude"
+                src="assets/favicon.svg"
+                alt=""
+                width="38"
+                height="38"
+              />
+              <div>
+                <p class="who"><b>Claude</b> <i>app</i> <time>10:13</time></p>
+                <p>⚠️ <b>Permission requested</b></p>
+                <p>Edit <code>validate-name.ts</code></p>
+                <div class="reactions" id="reactions">
+                  <button type="button" data-answer="allow">
+                    👍 <span>Allow</span>
+                  </button>
+                  <button type="button" data-answer="all">
+                    ✅ <span>Allow all</span>
+                  </button>
+                  <button type="button" data-answer="deny">
+                    👎 <span>Deny</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-          <p class="hero-text">
-            Run Claude Code on your machine. Your team follows along in Slack or
-            Mattermost threads and types right back. Permission prompts land in
-            the thread as emoji reactions, and it all runs on the Claude
-            subscription you already have.
+          <p class="chat-foot" id="chat-foot">
+            Claude is waiting for an answer. Pick one.
           </p>
-          <div class="install-buttons">
-            <button
-              class="copyable"
-              type="button"
-              data-copy="bun install -g claude-threads"
-            >
-              <code class="install-cmd">bun install -g claude-threads</code>
-              <span class="copy-hint">click to copy</span>
-            </button>
-            <span class="separator">or</span>
-            <button
-              class="copyable"
-              type="button"
-              data-copy="npm install -g claude-threads"
-            >
-              <code class="install-cmd install-alt"
-                >npm install -g claude-threads</code
-              >
-              <span class="copy-hint">click to copy</span>
-            </button>
-          </div>
-          <div class="hero-links">
-            <a
-              href="https://github.com/anneschuth/claude-threads"
-              class="btn"
-              target="_blank"
-              rel="noopener"
-              >GitHub</a
-            >
-            <a
-              href="https://www.npmjs.com/package/claude-threads"
-              class="btn"
-              target="_blank"
-              rel="noopener"
-              >npm</a
-            >
-            <a
-              href="https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md"
-              class="btn"
-              target="_blank"
-              rel="noopener"
-              >setup guide</a
-            >
-            <a
-              href="https://github.com/sponsors/axolotl-systems"
-              class="btn"
-              target="_blank"
-              rel="noopener"
-              >&hearts; sponsor</a
-            >
-            <span class="license">Apache-2.0</span>
-          </div>
         </div>
       </header>
+    </div>
 
-      <!-- Thread: every section is a reply -->
-      <div class="thread-rail">
-        <!-- Screenshot -->
-        <section class="screenshot" id="session">
-          <div class="container">
-            <h2>A session, live in a thread</h2>
-            <div class="screenshot-scroll">
-              <img
-                src="assets/screenshots/slack-long.png"
-                alt="A long Claude Code session streaming into a Slack thread"
-                width="1290"
-                height="2200"
+    <main>
+      <section class="day" id="features">
+        <div class="wrap day-head">
+          <h2>One Friday in #website</h2>
+          <p class="intro">
+            Four moments from one day. The people are made up, the commands are
+            real.
+          </p>
+        </div>
+        <div class="scenes">
+          <div class="scene night">
+            <svg
+              class="run"
+              viewBox="0 0 120 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M60 -1C60 18 14 26 14 50C14 76 60 80 60 101" />
+              <path
+                class="ply"
+                d="M60 -1C60 18 14 26 14 50C14 76 60 80 60 101"
               />
+            </svg>
+            <div class="wrap">
+              <div class="say">
+                <p class="time">02:00</p>
+                <h3>The migration stalls. Everyone is asleep.</h3>
+                <p>
+                  A routine wakes the paused session. Claude still knows what
+                  you agreed yesterday, and carries on.
+                </p>
+                <p class="type">
+                  <code
+                    >!routine every hour, in this thread, check the migration
+                    and continue or report</code
+                  >
+                </p>
+              </div>
+              <div class="card">
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>02:00</time>
+                    </p>
+                    <p>
+                      🔄 <b>Session resumed</b> by routine
+                      <b>migration check</b>
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>02:04</time>
+                    </p>
+                    <p>
+                      The import stopped at row 412,000 on a duplicate email
+                      address. I merged the two accounts as we agreed yesterday
+                      and restarted from there.
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>03:02</time>
+                    </p>
+                    <p>
+                      All 1.2 million rows are in and the counts match. Nothing
+                      left to do here.
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
-            <p class="caption">
-              Scroll: the thread scrolls with you. Task lists, diffs, and
-              permission prompts all land as messages.
-            </p>
           </div>
-        </section>
-
-        <!-- How it works -->
-        <section id="how">
-          <div class="container">
-            <h2>How it works</h2>
-            <ol class="steps">
-              <li>
-                <code>@claude fix the flaky test in ci.yml</code> in your
-                channel
-              </li>
-              <li>
-                The bot spawns a real Claude Code session in a working directory
-                on your machine
-              </li>
-              <li>
-                Everything streams into the thread: output, diffs, task lists,
-                permission prompts
-              </li>
-              <li>
-                Steer by replying or reacting with emoji. Anyone you invite can
-                do the same
-              </li>
-            </ol>
+          <div class="scene noon">
+            <svg
+              class="run"
+              viewBox="0 0 120 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M60 -1C60 18 106 26 106 50C106 76 60 80 60 101" />
+              <path
+                class="ply"
+                d="M60 -1C60 18 106 26 106 50C106 76 60 80 60 101"
+              />
+            </svg>
+            <div class="wrap">
+              <div class="say">
+                <p class="time">11:20</p>
+                <h3>Someone new joins in</h3>
+                <p>
+                  Karim isn’t on the list, so the message waits until one of you
+                  lets it through. Anyone you invite types along in the same
+                  session.
+                </p>
+                <p class="type"><code>!invite @karim</code></p>
+              </div>
+              <div class="card">
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>11:20</time>
+                    </p>
+                    <p>🔒 <b>Message from @karim</b> needs approval:</p>
+                    <blockquote>
+                      Can the export include the VAT number? Finance keeps
+                      asking.
+                    </blockquote>
+                    <p class="picks">
+                      <span>👍 Allow once</span>
+                      <span>✅ Invite to session</span> <span>👎 Deny</span>
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <span class="face joost" aria-hidden="true">J</span>
+                  <div>
+                    <p class="who"><b>Joost</b> <time>11:21</time></p>
+                    <p>Good one. Let Karim in</p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-        </section>
+          <div class="scene sun">
+            <svg
+              class="run"
+              viewBox="0 0 120 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M60 -1C60 18 14 26 14 50C14 76 60 80 60 101" />
+              <path
+                class="ply"
+                d="M60 -1C60 18 14 26 14 50C14 76 60 80 60 101"
+              />
+            </svg>
+            <div class="wrap">
+              <div class="say">
+                <p class="time">13:05</p>
+                <h3>A customer can’t pay, and nobody has to call Claude</h3>
+                <p>
+                  Sanne set a watch last month. A message that fits it gets
+                  Claude in the thread right away.
+                </p>
+                <p class="type">
+                  <code
+                    >!watch when someone reports a checkout problem, find the
+                    cause</code
+                  >
+                </p>
+              </div>
+              <div class="card">
+                <div class="msg">
+                  <span class="face joost" aria-hidden="true">J</span>
+                  <div>
+                    <p class="who"><b>Joost</b> <time>13:05</time></p>
+                    <p>
+                      customer on the phone gets a blank page after paying with
+                      iDEAL, anyone seen this?
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>13:07</time>
+                    </p>
+                    <p>
+                      The payment itself goes through. The return page crashes
+                      when the bank leaves out the <code>issuer</code> field,
+                      which started with this morning’s release. I have a fix
+                      ready.
+                    </p>
+                    <p>⚠️ <b>Permission requested</b></p>
+                    <p>Edit <code>payment-return.ts</code></p>
+                    <p class="picks">
+                      <span>👍 Allow</span> <span>✅ Allow all</span>
+                      <span>👎 Deny</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="scene dusk">
+            <svg
+              class="run"
+              viewBox="0 0 120 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M60 -1C60 18 106 26 106 50C106 76 60 80 60 101" />
+              <path
+                class="ply"
+                d="M60 -1C60 18 106 26 106 50C106 76 60 80 60 101"
+              />
+            </svg>
+            <div class="wrap">
+              <div class="say">
+                <p class="time">16:50</p>
+                <h3>It remembers it’s Friday</h3>
+                <p>
+                  A note you save counts for the whole channel, in every session
+                  after it.
+                </p>
+                <p class="type">
+                  <code>!remember we never deploy on Fridays</code>
+                </p>
+              </div>
+              <div class="card">
+                <div class="msg">
+                  <span class="face joost" aria-hidden="true">J</span>
+                  <div>
+                    <p class="who"><b>Joost</b> <time>16:50</time></p>
+                    <p>
+                      <span class="at">@claude</span> can you ship the invoice
+                      change?
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>16:51</time>
+                    </p>
+                    <p>
+                      The pull request is open and the tests pass. You don’t
+                      deploy on Fridays, so I’ll leave the release for Monday.
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <span class="face joost" aria-hidden="true">J</span>
+                  <div>
+                    <p class="who"><b>Joost</b> <time>16:51</time></p>
+                    <p>oh right. have a good weekend</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="wrap more">
+          <h2>Also in there</h2>
+          <ul class="also">
+            <li>
+              Send a voice note and Claude works from the transcript (needs an
+              ElevenLabs key).
+            </li>
+            <li>
+              For bigger work, Claude can show its plan first. You approve it
+              with a 👍, or say what you’d change.
+            </li>
+            <li>
+              <code>!worktree</code> puts a thread in its own copy of the code,
+              so sessions don’t get in each other’s way.
+            </li>
+            <li>
+              Screenshots and PDFs go in, and files up to 100 MB come back.
+            </li>
+            <li>
+              With several Claude accounts, a new session goes to the one with
+              the most room left.
+            </li>
+            <li>
+              Your MCP servers, plugins and skills work without extra setup.
+            </li>
+          </ul>
+          <p class="aside"><a href="#commands">All commands</a></p>
+        </div>
+      </section>
 
-        <!-- MCP tools -->
-        <section id="chat-tools">
-          <div class="container">
-            <h2>What Claude can do in your chat</h2>
-            <p class="section-intro">
-              Each session runs its own MCP server, so Claude acts in the chat
-              itself. Every tool carries its own guardrail; nothing reaches
-              beyond the channels the bot can already see.
-            </p>
-            <table>
+      <section class="wrap how" id="how">
+        <div>
+          <h2>How it works</h2>
+          <ol>
+            <li>
+              Someone writes
+              <code>@claude fix the flaky test in ci.yml</code> in your channel.
+            </li>
+            <li>
+              Claude Code starts on your machine, in the project folder you
+              picked, and works in the thread where everyone can follow.
+            </li>
+            <li>
+              You steer by replying. Permissions and questions take an emoji.
+            </li>
+          </ol>
+        </div>
+        <figure id="session">
+          <div class="shot-scroll" tabindex="0">
+            <img
+              src="assets/screenshots/slack-long.png"
+              alt="A Claude Code session in a Slack thread: session details, replies, and a pinned task list with two of four tasks done"
+              width="1290"
+              height="2200"
+              loading="lazy"
+            />
+          </div>
+          <figcaption>
+            A real session in Slack. Scroll down in it for the task list.
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="wrap why" id="why">
+        <h2>Why I built this</h2>
+        <div class="prose">
+          <p>
+            I wanted my team to use Claude Code without everyone needing their
+            own setup. So I built claude-threads, and then kept building it in
+            claude-threads, with colleagues watching, asking questions and
+            catching bugs as they happened.
+          </p>
+          <p class="signed">
+            <a href="https://github.com/anneschuth">Anne Schuth</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="hosted" id="self-hosted">
+        <div class="wrap">
+          <h2>On your own servers, with Mattermost</h2>
+          <p>
+            Mattermost is supported as fully as Slack. The bot and your
+            repository stay on hardware you control; what Claude reads goes to
+            the model through your own Claude account.
+          </p>
+        </div>
+      </section>
+
+      <section class="wrap" id="compare">
+        <h2>claude-threads and Claude Tag</h2>
+        <p class="intro">
+          Claude Tag is Anthropic’s own Claude for Slack. Both have channel
+          memory, schedules and threads you share with colleagues. Your choice
+          mostly comes down to this:
+        </p>
+        <table class="compare">
+          <thead>
+            <tr>
+              <td></td>
+              <th scope="col">claude-threads</th>
+              <th scope="col">Claude Tag</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Where Claude works</th>
+              <td data-label="claude-threads">
+                On your own machine, in the folder you picked.
+              </td>
+              <td data-label="Claude Tag">
+                In a fresh cloud sandbox at Anthropic. Team and Enterprise
+                organizations can use their own runners (public beta); Anthropic
+                keeps the session transcript.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Chat</th>
+              <td data-label="claude-threads">
+                Slack and Mattermost, several workspaces at once.
+              </td>
+              <td data-label="Claude Tag">Slack.</td>
+            </tr>
+            <tr>
+              <th scope="row">What you need</th>
+              <td data-label="claude-threads">
+                Claude Code signed in with a subscription, or an API key. The
+                bot is free.
+              </td>
+              <td data-label="Claude Tag">
+                A Team or Enterprise plan. Usage is billed to the organization,
+                and people in the channel don’t need a seat.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Approving actions</th>
+              <td data-label="claude-threads">
+                By default Claude asks in the thread. You can switch to auto
+                mode or no prompts, per session.
+              </td>
+              <td data-label="Claude Tag">
+                Auto mode. A checker reviews each action and can stop it, and
+                admins set the rules beforehand.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Keeping it running</th>
+              <td data-label="claude-threads">
+                You install the bot yourself, and it’s off when your computer
+                is.
+              </td>
+              <td data-label="Claude Tag">
+                Nothing to host. Keeps working when your computer is off.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="aside">
+          Claude Tag also follows a pull request after opening it.
+        </p>
+        <details>
+          <summary>Code, tools, schedules and costs</summary>
+          <table class="compare">
+            <thead>
               <tr>
-                <th>Tool</th>
-                <th>What Claude does with it</th>
-                <th>Guardrail</th>
+                <td></td>
+                <th scope="col">claude-threads</th>
+                <th scope="col">Claude Tag</th>
               </tr>
+            </thead>
+            <tbody>
               <tr>
-                <td><code>send_file</code></td>
-                <td>Post a file into the thread</td>
-                <td>Path validated against the working directory</td>
-              </tr>
-              <tr>
-                <td><code>read_post</code></td>
-                <td>Resolve a permalink you paste</td>
-                <td>Bot's channel plus public channels</td>
-              </tr>
-              <tr>
-                <td><code>list_thread</code></td>
-                <td>Read the current or a linked thread</td>
-                <td>Same channel scoping</td>
-              </tr>
-              <tr>
-                <td><code>read_channel_history</code></td>
-                <td>Read recent channel messages</td>
-                <td>Capped at 100 messages</td>
-              </tr>
-              <tr>
-                <td><code>search_messages</code></td>
-                <td>Search messages</td>
-                <td>Mattermost only, capped at 25 results</td>
-              </tr>
-              <tr>
-                <td><code>react_to_post</code></td>
-                <td>Add an emoji reaction</td>
-                <td>Defaults to the message that triggered it</td>
-              </tr>
-              <tr>
-                <td><code>update_own_post</code></td>
-                <td>Edit one of its earlier posts</td>
-                <td>Bot-authored posts only</td>
-              </tr>
-              <tr>
-                <td><code>send_dm</code></td>
-                <td>DM a channel member</td>
-                <td>
-                  3 per recipient per session, each recipient approves first
+                <th scope="row">Code</th>
+                <td data-label="claude-threads">
+                  Any checkout on the machine, whichever host it came from.
+                </td>
+                <td data-label="Claude Tag">
+                  Clones GitHub repositories and opens draft pull requests.
+                  GitLab works through its API, without cloning private projects
+                  or pushing.
                 </td>
               </tr>
               <tr>
-                <td><code>permission_prompt</code></td>
-                <td>Ask the thread to approve a tool use</td>
-                <td>This one is the approval flow (👍 / ✅ / 👎)</td>
+                <th scope="row">Tools and settings</th>
+                <td data-label="claude-threads">
+                  Your own Claude Code setup: MCP servers, plugins, hooks and
+                  settings.
+                </td>
+                <td data-label="Claude Tag">
+                  Admins connect tools per channel, and credentials stay out of
+                  the sandbox. <code>CLAUDE.md</code> and skills in the
+                  repository are read; <code>.mcp.json</code>, hooks and
+                  personal settings aren’t.
+                </td>
               </tr>
-            </table>
+              <tr>
+                <th scope="row">Schedules</th>
+                <td data-label="claude-threads">
+                  Follow your time zone, daylight saving time included.
+                </td>
+                <td data-label="Claude Tag">
+                  Run at a fixed UTC time, so they shift an hour when the clocks
+                  change.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Costs and control</th>
+                <td data-label="claude-threads">
+                  A list of allowed users, an optional audit log, and budgets
+                  after which a session waits for a message.
+                </td>
+                <td data-label="Claude Tag">
+                  Spend limits and central administration by admins.
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">After the pull request</th>
+                <td data-label="claude-threads">
+                  Ask in the thread, or set a routine to check on it.
+                </td>
+                <td data-label="Claude Tag">
+                  Follows the pull request by itself. It can also publish
+                  results as a web page.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
+        <p class="checked">
+          Checked on December 25, 2026 against the
+          <a href="https://claude.com/docs/claude-tag/overview"
+            >Claude Tag documentation</a
+          >.
+          <a href="https://github.com/anneschuth/claude-threads/issues"
+            >Tell me</a
+          >
+          if something is out of date.
+        </p>
+      </section>
+      <section class="setup" id="quickstart">
+        <svg
+          class="yarn yarn-setup"
+          viewBox="0 0 1440 620"
+          preserveAspectRatio="xMaxYMid slice"
+          aria-hidden="true"
+        >
+          <path
+            id="yarn-setup"
+            d="M1480 60 C1330 20 1230 110 1290 190 C1340 256 1420 190 1370 130 C1300 50 1130 190 1120 330 C1112 450 1210 500 1250 430 C1284 366 1190 330 1150 420 C1110 510 1180 590 1300 570"
+          />
+          <use href="#yarn-setup" class="ply" />
+        </svg>
+        <div class="wrap">
+          <h2>Set it up</h2>
+          <p class="intro">
+            You need
+            <a href="https://nodejs.org/">Node 22</a> or
+            <a href="https://bun.sh/">Bun 1.2.21</a> (or newer), and
+            <a href="https://claude.ai/download">Claude Code</a>, signed in.
+            Then run this in a terminal:
+          </p>
+          <div class="install">
+            <pre id="install"><code>npm install -g claude-threads
+cd /your/project
+claude-threads</code></pre>
+            <button type="button" id="copy">Copy</button>
           </div>
-        </section>
+          <p>
+            A wizard asks for your chat details the first time. Creating the bot
+            account is the most work, and there's a guide for each platform.
+          </p>
+          <p class="guides">
+            <a
+              href="https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md#slack-setup"
+              ><img src="assets/slack.svg" alt="" width="24" height="24" />Slack
+              guide</a
+            >
+            <a
+              href="https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md#mattermost-setup"
+              ><img
+                src="assets/mattermost.svg"
+                alt=""
+                width="24"
+                height="24"
+              />Mattermost guide</a
+            >
+          </p>
+        </div>
+      </section>
 
-        <!-- Features -->
-        <section id="features">
-          <div class="container">
-            <h2>Features</h2>
-            <ul class="features-list">
-              <li>
-                Live output, diffs, and a sticky task list streaming into the
-                thread
-              </li>
-              <li>
-                Multiple workspaces at once, Slack and Mattermost side by side
-              </li>
-              <li>
-                One session per thread, resumed automatically after a bot
-                restart
-              </li>
-              <li>
-                Sessions run against your local checkout, with your own MCP
-                servers and plugins
-              </li>
-              <li>
-                Optional account pool that routes each new session to the
-                subscription with the most headroom
-              </li>
-              <li>Three permission modes, switchable mid-session</li>
-              <li>
-                <code>!invite</code> collaborators; commits carry
-                <code>Co-Authored-By:</code> for everyone involved
-              </li>
-              <li>
-                Attach files up to 100 MB; images and PDFs are read multimodally
-              </li>
-              <li>
-                Claude posts screenshots, plots, or generated files back into
-                the thread
-              </li>
-              <li>Git worktrees isolate each session's changes on a branch</li>
-              <li>
-                Channels learn over time: <code>!remember</code> shares team
-                notes with every session, ended sessions distill durable facts,
-                and Claude's native auto-memory keeps per-repo knowledge
-              </li>
-              <li>
-                Routines: <code>!routine every weekday at 9am, ...</code>
-                schedules recurring work that posts its runs as new threads
-              </li>
-              <li>
-                Watches: <code>!watch when someone reports an incident, ...</code>
-                fires a session in the triggering thread when a matching
-                message appears
-              </li>
-              <li>Quiet mode and per-channel verbosity dials</li>
-              <li>Runs on macOS, Linux, and Windows</li>
-            </ul>
-          </div>
-        </section>
-
-        <!-- Mattermost showcase -->
-        <section id="self-hosted">
-          <div class="container">
-            <h2>At home on self-hosted chat</h2>
-            <p class="section-intro">
-              Half of claude-threads lives on Mattermost, where teams run their
-              own chat because the work cannot leave the building. The bot, the
-              session, and the repository all stay on hardware you control.
-            </p>
-            <figure class="shot-single">
-              <img
-                src="assets/screenshots/mattermost-thread.png"
-                alt="A Claude Code session in a Mattermost thread, with the session header table"
-                loading="lazy"
-              />
-              <figcaption>A session thread in Mattermost</figcaption>
-            </figure>
-          </div>
-        </section>
-
-        <!-- Commands -->
-        <section class="commands" id="commands">
-          <div class="container">
-            <h2>Commands</h2>
-            <table>
+      <section class="wrap" id="reference">
+        <h2>Reference</h2>
+        <p class="intro">
+          For once you're running it. <code>!help</code> in a thread shows the
+          commands too.
+        </p>
+        <details id="commands">
+          <summary>All commands</summary>
+          <table>
+            <thead>
               <tr>
-                <th>Command</th>
-                <th>Description</th>
+                <th scope="col">Command</th>
+                <th scope="col">Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-label="Command"><code>!help</code></td>
+                <td data-label="Description">Show available commands</td>
               </tr>
               <tr>
-                <td><code>!help</code></td>
-                <td>Show available commands</td>
+                <td data-label="Command"><code>!context</code></td>
+                <td data-label="Description">Show context usage</td>
               </tr>
               <tr>
-                <td><code>!context</code></td>
-                <td>Show context usage</td>
+                <td data-label="Command"><code>!cost</code></td>
+                <td data-label="Description">Show token usage and cost</td>
               </tr>
               <tr>
-                <td><code>!cost</code></td>
-                <td>Show token usage and cost</td>
+                <td data-label="Command"><code>!compact</code></td>
+                <td data-label="Description">Compress context</td>
               </tr>
               <tr>
-                <td><code>!compact</code></td>
-                <td>Compress context</td>
+                <td data-label="Command"><code>!cd &lt;path&gt;</code></td>
+                <td data-label="Description">Change working directory</td>
               </tr>
               <tr>
-                <td><code>!cd &lt;path&gt;</code></td>
-                <td>Change working directory</td>
-              </tr>
-              <tr>
-                <td><code>!permissions &lt;mode&gt;</code></td>
-                <td>
+                <td data-label="Command">
+                  <code>!permissions &lt;mode&gt;</code>
+                </td>
+                <td data-label="Description">
                   Switch between <code>default</code>, <code>auto</code>,
                   <code>bypass</code>
                 </td>
               </tr>
               <tr>
-                <td><code>!mentions [on|off]</code></td>
-                <td>Quiet mode: respond only when @mentioned</td>
+                <td data-label="Command">
+                  <code>!budget [amount|off]</code>
+                </td>
+                <td data-label="Description">
+                  Show or set how much a session may use before Claude waits for
+                  a message
+                </td>
               </tr>
               <tr>
-                <td><code>!remember &lt;text&gt;</code></td>
-                <td>Save a note to the channel's shared memory</td>
+                <td data-label="Command"><code>!mentions [on|off]</code></td>
+                <td data-label="Description">
+                  Quiet mode: respond only when @mentioned
+                </td>
               </tr>
               <tr>
-                <td><code>!memory</code></td>
-                <td>
+                <td data-label="Command">
+                  <code>!remember &lt;text&gt;</code>
+                </td>
+                <td data-label="Description">
+                  Save a note to the channel's shared memory
+                </td>
+              </tr>
+              <tr>
+                <td data-label="Command"><code>!memory</code></td>
+                <td data-label="Description">
                   Show channel memory (<code>forget &lt;n|text&gt;</code>
                   removes an entry)
                 </td>
               </tr>
               <tr>
-                <td><code>!routine &lt;schedule, task&gt;</code></td>
-                <td>Schedule a recurring routine (confirmed with 👍)</td>
+                <td data-label="Command">
+                  <code>!routine &lt;schedule, task&gt;</code>
+                </td>
+                <td data-label="Description">
+                  Schedule a recurring routine (confirmed with 👍)
+                </td>
               </tr>
               <tr>
-                <td><code>!routines</code></td>
-                <td>
+                <td data-label="Command"><code>!routines</code></td>
+                <td data-label="Description">
                   List routines (<code>pause|resume|delete|run &lt;n&gt;</code>
                   manage them)
                 </td>
               </tr>
               <tr>
-                <td><code>!watch &lt;when ..., task&gt;</code></td>
-                <td>Create an event trigger (confirmed with 👍)</td>
+                <td data-label="Command">
+                  <code>!watch &lt;when ..., task&gt;</code>
+                </td>
+                <td data-label="Description">
+                  Create an event trigger (confirmed with 👍)
+                </td>
               </tr>
               <tr>
-                <td><code>!watches</code></td>
-                <td>
-                  List event triggers (<code>pause|resume|delete &lt;n&gt;</code>
+                <td data-label="Command"><code>!watches</code></td>
+                <td data-label="Description">
+                  List event triggers (<code
+                    >pause|resume|delete &lt;n&gt;</code
+                  >
                   manage them)
                 </td>
               </tr>
               <tr>
-                <td><code>!worktree &lt;branch&gt;</code></td>
-                <td>
+                <td data-label="Command">
+                  <code>!worktree &lt;branch&gt;</code>
+                </td>
+                <td data-label="Description">
                   Create a git worktree (also: <code>list</code>,
                   <code>switch</code>, <code>remove</code>,
                   <code>cleanup</code>, <code>off</code>)
                 </td>
               </tr>
               <tr>
-                <td><code>!plugin &lt;cmd&gt;</code></td>
-                <td>Manage Claude Code plugins</td>
+                <td data-label="Command"><code>!plugin &lt;cmd&gt;</code></td>
+                <td data-label="Description">Manage Claude Code plugins</td>
               </tr>
               <tr>
-                <td><code>!invite @user</code></td>
-                <td>
+                <td data-label="Command"><code>!invite @user</code></td>
+                <td data-label="Description">
                   Invite a user (added as <code>Co-Authored-By:</code> on
                   commits)
                 </td>
               </tr>
               <tr>
-                <td><code>!kick @user</code></td>
-                <td>Remove an invited user</td>
+                <td data-label="Command"><code>!kick @user</code></td>
+                <td data-label="Description">Remove an invited user</td>
               </tr>
               <tr>
-                <td><code>!github-email &lt;email&gt;</code></td>
-                <td>
+                <td data-label="Command">
+                  <code>!github-email &lt;email&gt;</code>
+                </td>
+                <td data-label="Description">
                   Register your GitHub noreply address for commit attribution
                 </td>
               </tr>
               <tr>
-                <td><code>!update</code></td>
-                <td>
+                <td data-label="Command"><code>!update</code></td>
+                <td data-label="Description">
                   Auto-update status (<code>!update now</code> /
                   <code>!update defer</code>)
                 </td>
               </tr>
               <tr>
-                <td><code>!release-notes</code></td>
-                <td>What changed in the running version</td>
+                <td data-label="Command"><code>!release-notes</code></td>
+                <td data-label="Description">
+                  What changed in the running version
+                </td>
               </tr>
               <tr>
-                <td><code>!bug &lt;desc&gt;</code></td>
-                <td>Report a bug (creates a GitHub issue)</td>
+                <td data-label="Command"><code>!bug &lt;desc&gt;</code></td>
+                <td data-label="Description">
+                  Report a bug (creates a GitHub issue)
+                </td>
               </tr>
               <tr>
-                <td><code>!approve</code></td>
-                <td>Approve a pending plan (or react 👍)</td>
+                <td data-label="Command"><code>!approve</code></td>
+                <td data-label="Description">
+                  Approve a pending plan (or react 👍)
+                </td>
               </tr>
               <tr>
-                <td><code>!escape</code></td>
-                <td>Interrupt the current task</td>
+                <td data-label="Command"><code>!escape</code></td>
+                <td data-label="Description">Interrupt the current task</td>
               </tr>
               <tr>
-                <td><code>!stop</code></td>
-                <td>Stop the session</td>
+                <td data-label="Command"><code>!stop</code></td>
+                <td data-label="Description">Stop the session</td>
               </tr>
               <tr>
-                <td><code>!kill</code></td>
-                <td>Emergency stop for all sessions</td>
+                <td data-label="Command"><code>!kill</code></td>
+                <td data-label="Description">
+                  Emergency stop for all sessions
+                </td>
               </tr>
-            </table>
-          </div>
-        </section>
-
-        <!-- Controls -->
-        <section class="controls" id="controls">
-          <div class="container">
-            <h2>Controls</h2>
-            <div class="controls-grid">
-              <div class="control-group">
-                <h3>Permissions</h3>
-                <p>When Claude wants to run a tool:</p>
-                <div class="emoji-row">
-                  <span><span class="emoji">👍</span> allow</span>
-                  <span><span class="emoji">✅</span> allow all</span>
-                  <span><span class="emoji">👎</span> deny</span>
-                </div>
-              </div>
-              <div class="control-group">
-                <h3>Plans</h3>
-                <p>When Claude presents a plan:</p>
-                <div class="emoji-row">
-                  <span><span class="emoji">👍</span> approve</span>
-                  <span><span class="emoji">👎</span> request changes</span>
-                </div>
-              </div>
-              <div class="control-group">
-                <h3>Questions</h3>
-                <p>Multiple choice:</p>
-                <div class="emoji-row">
-                  <span><span class="emoji">1️⃣</span></span>
-                  <span><span class="emoji">2️⃣</span></span>
-                  <span><span class="emoji">3️⃣</span></span>
-                  <span><span class="emoji">4️⃣</span></span>
-                </div>
-              </div>
-              <div class="control-group">
-                <h3>Session</h3>
-                <p>Pause, stop, or pick a session back up:</p>
-                <div class="emoji-row">
-                  <span><span class="emoji">⏸️</span> interrupt</span>
-                  <span><span class="emoji">❌</span> stop</span>
-                  <span><span class="emoji">↩️</span> resume</span>
-                </div>
-              </div>
-              <div class="control-group">
-                <h3>Housekeeping</h3>
-                <p>On long output and error posts:</p>
-                <div class="emoji-row">
-                  <span><span class="emoji">🔽</span> collapse</span>
-                  <span><span class="emoji">🐛</span> file a bug</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Permission modes -->
-        <section class="commands" id="permission-modes">
-          <div class="container">
-            <h2>Permission modes</h2>
-            <p class="section-intro">
-              Pick per session with
-              <code>!permissions default|auto|bypass</code>, set a default in
-              config, or pass <code>--permission-mode</code> on the command
-              line.
-            </p>
-            <table>
+            </tbody>
+          </table>
+        </details>
+        <details id="controls">
+          <summary>What each emoji does</summary>
+          <table>
+            <thead>
               <tr>
-                <th>Mode</th>
-                <th>Behavior</th>
+                <th scope="col">When</th>
+                <th scope="col">Reactions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-label="When">Claude wants to use a tool</td>
+                <td data-label="Reactions">👍 allow, ✅ allow all, 👎 deny</td>
               </tr>
               <tr>
-                <td><code>default</code> 🔐</td>
-                <td>Every tool use prompts the thread for 👍 / ✅ / 👎</td>
+                <td data-label="When">Claude presents a plan</td>
+                <td data-label="Reactions">👍 approve, 👎 request changes</td>
               </tr>
               <tr>
-                <td><code>auto</code> ⚡</td>
-                <td>
+                <td data-label="When">
+                  Claude asks a multiple-choice question
+                </td>
+                <td data-label="Reactions">1️⃣ 2️⃣ 3️⃣ 4️⃣ pick that answer</td>
+              </tr>
+              <tr>
+                <td data-label="When">Any time during a session</td>
+                <td data-label="Reactions">⏸️ interrupt, ❌ stop, ↩️ resume</td>
+              </tr>
+              <tr>
+                <td data-label="When">Long output or an error</td>
+                <td data-label="Reactions">🔽 collapse, 🐛 file a bug</td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
+        <details id="permission-modes">
+          <summary>Permission modes</summary>
+          <p>
+            Pick one per session with
+            <code>!permissions default|auto|bypass</code>, set a default in the
+            config, or pass <code>--permission-mode</code> on the command line.
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Mode</th>
+                <th scope="col">Behavior</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-label="Mode"><code>default</code> 🔐</td>
+                <td data-label="Behavior">
+                  Every tool use prompts the thread for 👍 / ✅ / 👎
+                </td>
+              </tr>
+              <tr>
+                <td data-label="Mode"><code>auto</code> ⚡</td>
+                <td data-label="Behavior">
                   Claude's classifier approves low-risk actions; high-risk still
                   prompts. Recommended.
                 </td>
               </tr>
               <tr>
-                <td><code>bypass</code> ⚠️</td>
-                <td>
+                <td data-label="Mode"><code>bypass</code> ⚠️</td>
+                <td data-label="Behavior">
                   No prompts, all tools allowed. Trusted environments only.
                 </td>
               </tr>
-            </table>
-          </div>
-        </section>
-
-        <!-- Why I built this -->
-        <section class="why" id="why">
-          <div class="container">
-            <h2>Why I built this</h2>
-            <p>
-              I wanted my team to use Claude Code without everyone needing their
-              own setup. Screen sharing works but only one person can type. With
-              claude-threads, colleagues watch Claude work in a thread and can
-              jump in to help, approve actions, or ask questions. All from chat.
-            </p>
-            <p>
-              After the first minimal version, I built claude-threads using
-              claude-threads. Colleagues watched, asked questions, and caught
-              bugs in real time. It turns out that multiple people guiding the
-              same AI session actually works.
-            </p>
-            <p>
-              Anthropic now has its own ways to put Claude in Slack, running in
-              Anthropic's cloud. claude-threads remains the local one: your
-              machine, your chat server, any subscription.
-            </p>
-          </div>
-        </section>
-
-        <!-- How it compares -->
-        <section class="compare" id="compare">
-          <div class="container">
-            <h2>How it compares</h2>
-            <p class="section-intro">
-              Anthropic, OpenAI, Cursor, and Cognition each put their agent in
-              Slack, and they did it well. The main difference is where the
-              session runs.
-            </p>
-            <table>
+            </tbody>
+          </table>
+        </details>
+        <details id="chat-tools">
+          <summary>What Claude can do in your chat</summary>
+          <p>
+            Claude has nine tools for acting in the chat itself. Each has a
+            limit built in, and none reaches beyond the channels the bot can
+            already see.
+          </p>
+          <table>
+            <thead>
               <tr>
-                <th>Product</th>
-                <th>Sessions run on</th>
-                <th>Chat platforms</th>
-                <th>Account</th>
+                <th scope="col">Tool</th>
+                <th scope="col">What Claude does with it</th>
+                <th scope="col">Guardrail</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-label="Tool"><code>send_file</code></td>
+                <td data-label="What Claude does with it">
+                  Post a file into the thread
+                </td>
+                <td data-label="Guardrail">
+                  Path validated against the working directory
+                </td>
               </tr>
               <tr>
-                <td>
-                  <strong>claude-threads</strong> (open source, Apache-2.0)
+                <td data-label="Tool"><code>read_post</code></td>
+                <td data-label="What Claude does with it">
+                  Resolve a permalink you paste
                 </td>
-                <td>
-                  Your machine: local checkout, your MCP servers and plugins
+                <td data-label="Guardrail">
+                  Bot's channel plus public channels
                 </td>
-                <td>Slack + Mattermost, multiple workspaces at once</td>
-                <td>Any Claude subscription or API key</td>
               </tr>
               <tr>
-                <td>
-                  <a
-                    href="https://code.claude.com/docs/en/slack"
-                    target="_blank"
-                    rel="noopener"
-                    >Claude Code in Slack</a
-                  >
-                  /
-                  <a
-                    href="https://claude.com/docs/claude-tag/overview"
-                    target="_blank"
-                    rel="noopener"
-                    >Claude Tag</a
-                  >
-                  (Anthropic)
+                <td data-label="Tool"><code>list_thread</code></td>
+                <td data-label="What Claude does with it">
+                  Read the current or a linked thread
                 </td>
-                <td>Anthropic's cloud, against GitHub repos</td>
-                <td>Slack</td>
-                <td>Claude Pro/Max; Claude Tag on Team/Enterprise</td>
+                <td data-label="Guardrail">Same channel scoping</td>
               </tr>
               <tr>
-                <td>
-                  <a
-                    href="https://slack.com/marketplace/A09F5C369E3-openai-codex"
-                    target="_blank"
-                    rel="noopener"
-                    >Codex in Slack</a
-                  >
-                  (OpenAI)
+                <td data-label="Tool"><code>read_channel_history</code></td>
+                <td data-label="What Claude does with it">
+                  Read recent channel messages
                 </td>
-                <td>OpenAI's Codex cloud</td>
-                <td>Slack</td>
-                <td>ChatGPT plan</td>
+                <td data-label="Guardrail">Capped at 100 messages</td>
               </tr>
               <tr>
-                <td>
-                  <a
-                    href="https://cursor.com/docs/integrations/slack"
-                    target="_blank"
-                    rel="noopener"
-                    >Cursor in Slack</a
-                  >
+                <td data-label="Tool"><code>search_messages</code></td>
+                <td data-label="What Claude does with it">Search messages</td>
+                <td data-label="Guardrail">
+                  Mattermost only, capped at 25 results
                 </td>
-                <td>Cursor's cloud agents</td>
-                <td>Slack</td>
-                <td>Cursor plan</td>
               </tr>
               <tr>
-                <td>
-                  <a href="https://devin.ai/" target="_blank" rel="noopener"
-                    >Devin</a
-                  >
-                  (Cognition)
+                <td data-label="Tool"><code>react_to_post</code></td>
+                <td data-label="What Claude does with it">
+                  Add an emoji reaction
                 </td>
-                <td>Cognition's cloud</td>
-                <td>Slack (also Linear and Jira tickets)</td>
-                <td>Devin plan</td>
+                <td data-label="Guardrail">
+                  Defaults to the message that triggered it
+                </td>
               </tr>
               <tr>
-                <td>
-                  Community bots such as
-                  <a
-                    href="https://github.com/mpociot/claude-code-slack-bot"
-                    target="_blank"
-                    rel="noopener"
-                    >claude-code-slack-bot</a
-                  >
+                <td data-label="Tool"><code>update_own_post</code></td>
+                <td data-label="What Claude does with it">
+                  Edit one of its earlier posts
                 </td>
-                <td>Your machine</td>
-                <td>Slack</td>
-                <td>Claude subscription or API key</td>
+                <td data-label="Guardrail">Bot-authored posts only</td>
               </tr>
-            </table>
-            <p class="compare-note">
-              With the cloud products, you delegate from a thread: the work runs
-              in a vendor-hosted sandbox and comes back as a pull request —
-              Claude Tag additionally stays in the conversation as a shared
-              teammate. claude-threads keeps the session itself in the thread
-              and on your hardware — streamed output, emoji permission prompts,
-              teammates typing into the same session — which matters when chat
-              is self-hosted Mattermost or the code cannot leave the building.
-              The trade-off: you run the bot yourself.
-            </p>
-            <p class="compare-note">
-              A few more things set it apart: the full Claude Code permission
-              model lives in the thread (👍/✅/👎 per tool use, three modes
-              switchable mid-session), sessions are multiplayer (<code
-                >!invite</code
-              >
-              teammates, guest messages gated behind approval, shared co-author
-              credit on commits), an optional account pool routes each session
-              to the Claude subscription with the most headroom, and nothing
-              assumes GitHub — any local checkout works. Current as of August
-              2026.
-            </p>
-          </div>
-        </section>
-
-        <!-- Quickstart -->
-        <section class="quickstart last" id="quickstart">
-          <div class="container">
-            <h2>Quickstart</h2>
-            <p class="prereq">
-              Requires
-              <a href="https://bun.sh/" target="_blank" rel="noopener"
-                >Bun 1.2.21+</a
-              >
-              or
-              <a href="https://nodejs.org/" target="_blank" rel="noopener"
-                >Node 20+</a
-              >
-              and the
-              <a
-                href="https://claude.ai/download"
-                target="_blank"
-                rel="noopener"
-                >Claude Code CLI</a
-              >
-            </p>
-            <button
-              class="copyable block"
-              type="button"
-              data-copy="bun install -g claude-threads
-cd /your/project
-claude-threads"
-            >
-              <pre>
-bun install -g claude-threads    # or: npm install -g claude-threads
-cd /your/project
-claude-threads</pre>
-              <span class="copy-hint">click to copy</span>
-            </button>
-            <p>
-              The setup wizard walks you through connecting Slack or Mattermost.
-            </p>
-            <div class="platform-links">
-              <a
-                href="https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md#slack-setup"
-                class="platform-link"
-                target="_blank"
-                rel="noopener"
-              >
-                <img src="assets/slack.svg" alt="" />
-                Slack setup guide
-              </a>
-              <a
-                href="https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md#mattermost-setup"
-                class="platform-link"
-                target="_blank"
-                rel="noopener"
-              >
-                <img src="assets/mattermost.svg" alt="" />
-                Mattermost setup guide
-              </a>
-            </div>
-          </div>
-        </section>
-      </div>
+              <tr>
+                <td data-label="Tool"><code>send_dm</code></td>
+                <td data-label="What Claude does with it">
+                  DM a channel member
+                </td>
+                <td data-label="Guardrail">
+                  3 per recipient per session, the thread approves each one
+                </td>
+              </tr>
+              <tr>
+                <td data-label="Tool"><code>permission_prompt</code></td>
+                <td data-label="What Claude does with it">
+                  Ask the thread to approve a tool use
+                </td>
+                <td data-label="Guardrail">
+                  This one is the approval flow (👍 / ✅ / 👎)
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
+      </section>
     </main>
 
-    <!-- Footer -->
     <footer>
-      <div class="container">
-        an
-        <a href="https://axolotl.systems" target="_blank" rel="noopener"
-          >Axolotl Systems</a
-        >
-        project &middot;
-        <a
-          href="https://github.com/anneschuth/claude-threads"
-          target="_blank"
-          rel="noopener"
-          >source</a
-        >
-        &middot;
-        <a
-          href="https://github.com/anneschuth/claude-threads/blob/main/CHANGELOG.md"
-          target="_blank"
-          rel="noopener"
-          >changelog</a
-        >
-        &middot;
-        <a
-          href="https://github.com/sponsors/axolotl-systems"
-          target="_blank"
-          rel="noopener"
-          >&hearts; sponsor</a
-        >
-        &middot; Apache-2.0
+      <div class="wrap">
+        <p>
+          An <a href="https://axolotl.systems">Axolotl Systems</a> project,
+          Apache-2.0 licensed.
+        </p>
+        <p class="foot-links">
+          <a href="https://github.com/anneschuth/claude-threads">Source</a>
+          <a href="https://www.npmjs.com/package/claude-threads">npm</a>
+          <a
+            href="https://github.com/anneschuth/claude-threads/blob/main/CHANGELOG.md"
+            >Changelog</a
+          >
+          <a href="https://github.com/sponsors/axolotl-systems">Sponsor</a>
+        </p>
       </div>
     </footer>
 
     <script>
-      // Copy-to-clipboard on the install commands
-      document.querySelectorAll(".copyable").forEach((el) => {
-        el.addEventListener("click", () => {
-          const hint = el.querySelector(".copy-hint");
-          if (!navigator.clipboard) {
-            hint.textContent = "copy not available";
-            return;
-          }
-          navigator.clipboard
-            .writeText(el.dataset.copy)
-            .then(() => {
-              hint.textContent = "copied!";
-              el.classList.add("copied");
-              setTimeout(() => {
-                hint.textContent = "click to copy";
-                el.classList.remove("copied");
-              }, 2000);
-            })
-            .catch(() => {
-              hint.textContent = "copy failed";
-            });
-        });
-      });
-
-      const reducedMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)",
-      ).matches;
-
-      // Scroll-driven reveal of the long session screenshot.
-      // All measurements live in measure(), which reruns on (debounced)
-      // resize, so rotation or crossing the mobile breakpoint never leaves
-      // stale geometry or a leftover transform behind.
+      // The example thread: answering the permission prompt continues it.
       (function () {
-        const container = document.querySelector(".screenshot-scroll");
-        if (!container || reducedMotion) return;
-        const img = container.querySelector("img");
-        let maxScroll = 0;
-        let scrollRange = 1;
-        let active = false;
+        const log = document.getElementById("chat-log");
+        const foot = document.getElementById("chat-foot");
+        const buttons = [...document.querySelectorAll("#reactions button")];
+        const claudeFace = log.querySelector(".face.claude");
 
-        function measure() {
-          if (window.innerWidth <= 640) {
-            active = false;
-            img.style.transform = "";
-            return;
-          }
-          maxScroll = img.offsetHeight - container.offsetHeight;
-          scrollRange = window.innerHeight * 0.5;
-          active = maxScroll > 0;
-          if (!active) img.style.transform = "";
-          else onScroll();
+        const endings = {
+          allow: [
+            "Done. Both forms now accept apostrophes, and I added a test with O'Brien in it.",
+            "One 👍 covers one action. The next edit asks again.",
+          ],
+          all: [
+            "Done. Both forms now accept apostrophes, and I added a test with O'Brien in it.",
+            "✅ covers the rest of the session, so Claude stops asking.",
+          ],
+          deny: [
+            "OK, I haven't changed anything. What would you like instead?",
+            "After a 👎 you can tell Claude in the thread what to do differently.",
+          ],
+        };
+
+        function reply(text) {
+          const msg = document.createElement("div");
+          msg.className = "msg added";
+          const body = document.createElement("div");
+          const who = document.createElement("p");
+          who.className = "who";
+          who.innerHTML = "<b>Claude</b> <i>app</i> <time>10:14</time>";
+          const line = document.createElement("p");
+          line.textContent = text;
+          body.append(who, line);
+          msg.append(claudeFace.cloneNode(true), body);
+          return msg;
         }
 
-        function onScroll() {
-          if (!active) return;
-          const progress = Math.max(
-            0,
-            Math.min(1, window.scrollY / scrollRange),
-          );
-          img.style.transform = `translateY(${-maxScroll * progress}px)`;
-        }
-
-        let resizeTimer;
-        window.addEventListener("resize", () => {
-          clearTimeout(resizeTimer);
-          resizeTimer = setTimeout(measure, 150);
+        buttons.forEach((button) => {
+          button.setAttribute("aria-pressed", "false");
+          button.addEventListener("click", () => {
+            const [text, note] = endings[button.dataset.answer];
+            log.querySelector(".added")?.remove();
+            buttons.forEach((b) =>
+              b.setAttribute("aria-pressed", String(b === button)),
+            );
+            log.append(reply(text));
+            log.scrollTop = log.scrollHeight;
+            foot.textContent = note;
+          });
         });
-        window.addEventListener("scroll", onScroll, { passive: true });
-
-        if (img.complete) measure();
-        else img.onload = measure;
       })();
 
-      // Light up each section's thread tick as it enters the viewport
+      // The thread through the day unrolls as you scroll down
       (function () {
-        const sections = document.querySelectorAll(".thread-rail section");
-        if (reducedMotion || !("IntersectionObserver" in window)) {
-          sections.forEach((s) => s.classList.add("lit"));
-          return;
+        const day = document.querySelector(".scenes");
+        const runs = [...day.querySelectorAll(".run")];
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        let furthest = 0;
+        let queued = false;
+        function draw() {
+          queued = false;
+          const top = day.getBoundingClientRect().top;
+          furthest = Math.max(furthest, innerHeight * 0.72 - top);
+          runs.forEach((run) => {
+            const start = run.parentElement.offsetTop - day.offsetTop;
+            const drawn = Math.min(
+              Math.max(furthest - start, -4),
+              run.parentElement.offsetHeight + 2,
+            );
+            run.style.setProperty("--drawn", drawn + "px");
+          });
         }
-        const observer = new IntersectionObserver(
-          (entries) => {
-            entries.forEach((e) => {
-              if (e.isIntersecting) e.target.classList.add("lit");
-            });
-          },
-          { rootMargin: "0px 0px -40% 0px" },
-        );
-        sections.forEach((s) => observer.observe(s));
+        function queue() {
+          if (!queued) requestAnimationFrame(draw);
+          queued = true;
+        }
+        day.classList.add("drawing");
+        addEventListener("scroll", queue, { passive: true });
+        addEventListener("resize", queue);
+        draw();
       })();
+
+      // Copy the install commands
+      (function () {
+        const button = document.getElementById("copy");
+        const text = document.getElementById("install").textContent.trim();
+        button.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            button.textContent = "Copied";
+          } catch {
+            button.textContent = "Select and copy";
+          }
+          setTimeout(() => (button.textContent = "Copy"), 1800);
+        });
+      })();
+
+      // Links such as #commands open the matching reference section
+      function openFromHash() {
+        const target =
+          location.hash && document.getElementById(location.hash.slice(1));
+        if (target instanceof HTMLDetailsElement) {
+          target.open = true;
+          target.scrollIntoView();
+        }
+      }
+      window.addEventListener("hashchange", openFromHash);
+      openFromHash();
     </script>
   </body>
 </html>
