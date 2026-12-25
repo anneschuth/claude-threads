@@ -313,7 +313,8 @@ starting a session. Invariants:
   a reason (`consecutiveSkips` / `lastSkipReason`), never a fresh start.
 - `Session.routineResume` (persisted) marks a session a routine is driving.
   Every path that hands a human message to Claude must call
-  `releaseRoutineResume` (`src/session/routine-resume.ts`) after its
+  `handOverToPerson` (`src/session/budget.ts`, around `releaseRoutineResume` in
+  `src/session/routine-resume.ts`) after its
   authorization gate. That file explains why the release restores distillation
   here and never for watches.
 - The posture is per run and never written to `forceInteractivePermissions`.
@@ -337,9 +338,12 @@ Invariants:
 - `ClaudeCliOptions.maxBudgetUsd` is REQUIRED (like `memory`). The flag counts per
   process, so pass `remainingBudget(...)`, never the configured limit.
 - Every path that hands a human message to Claude calls `renewBudgetForMessage`
-  after its authorization gate, next to `releaseRoutineResume`. Nothing else
+  after its authorization gate, after `handOverToPerson` (which wraps
+  `releaseRoutineResume` and switches to the session's own limit). Nothing else
   grants a new budget, except a new routine run and a command that respawns an
   exhausted session.
+- A respawn with `resume: false` calls `expectTotalFromZero`; the CLI's cost total
+  starts over there and `recordSpend` cannot always tell.
 - A limit that cannot be parsed is a startup error, not "no limit".
 
 ## Watches (event triggers)

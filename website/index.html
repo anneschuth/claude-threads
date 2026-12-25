@@ -600,7 +600,8 @@
           </tbody>
         </table>
         <p class="aside">
-          Claude Tag also follows a pull request after opening it.
+          Claude Tag also has spend limits, and follows a pull request after
+          opening it.
         </p>
         <details>
           <summary>Code, tools, schedules and costs</summary>
@@ -650,11 +651,11 @@
               <tr>
                 <th scope="row">Costs and control</th>
                 <td data-label="claude-threads">
-                  A list of allowed users, an optional audit log, and budgets
-                  after which a session waits for a message.
+                  A list of allowed users and an optional audit log, on your
+                  machine. No spend limits.
                 </td>
                 <td data-label="Claude Tag">
-                  Spend limits and central administration by admins.
+                  Spend limits and central administration.
                 </td>
               </tr>
               <tr>
@@ -775,15 +776,6 @@ claude-threads</code></pre>
                 <td data-label="Description">
                   Switch between <code>default</code>, <code>auto</code>,
                   <code>bypass</code>
-                </td>
-              </tr>
-              <tr>
-                <td data-label="Command">
-                  <code>!budget [amount|off]</code>
-                </td>
-                <td data-label="Description">
-                  Show or set how much a session may use before Claude waits for
-                  a message
                 </td>
               </tr>
               <tr>

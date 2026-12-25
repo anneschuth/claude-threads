@@ -296,6 +296,22 @@ describe('WatchEvaluator pipeline', () => {
     expect(updated.consecutiveFailures).toBe(0);
   });
 
+  test('a skip reason spares the confirm call, is kept for the list, and goes after a fire', async () => {
+    const watch = await seed();
+    let reason: string | null = 'Claude usage was at 84%';
+    const { evaluator, fires, confirms } = makeEvaluator({ skipReason: async () => reason });
+
+    await evaluator.evaluate('mm', { id: 'p1' }, 'bob', 'incident!');
+    expect(confirms).toEqual([]);
+    expect(fires).toEqual([]);
+    expect(store.get('mm', watch.id)).toMatchObject({ lastFireStatus: 'skipped', lastSkipReason: 'Claude usage was at 84%' });
+
+    reason = null;
+    await evaluator.evaluate('mm', { id: 'p2' }, 'bob', 'incident!');
+    expect(fires).toHaveLength(1);
+    expect(store.get('mm', watch.id)!.lastSkipReason).toBeFalsy();
+  });
+
   test('auto-disables after 3 consecutive failed fires, with a notice', async () => {
     const watch = await seed();
     const { evaluator, notices } = makeEvaluator({ fireWatch: async () => 'failed' });

@@ -81,13 +81,19 @@ function admit(opts: AdmissionRequest): { platform: PlatformClient } | { refused
  * percentage lets the run through; an API key has none, and a failing probe
  * should not silently stop every routine.
  */
-async function overUsageLimit(opts: AdmissionRequest, accountId?: string): Promise<RoutineFireOutcome | null> {
-  const { ctx, label, log } = opts;
+export async function unattendedUsageReason(ctx: SessionContext, accountId?: string): Promise<string | null> {
   const max = ctx.ops.getSpendLimits().unattendedMaxUsagePercent;
+  if (max <= 0) return null;
   const used = await ctx.ops.getAccountUsagePercent(accountId);
   if (used === null || used < max) return null;
-  log.warn(`${label}: Claude usage is at ${used}%, limit for unattended runs is ${max}% — skipping this run`);
-  return { status: 'skipped', reason: `Claude usage was at ${used}%, over the ${max}% limit for unattended runs` };
+  return `Claude usage was at ${used}%, over the ${max}% limit for unattended runs`;
+}
+
+async function overUsageLimit(opts: AdmissionRequest, accountId?: string): Promise<RoutineFireOutcome | null> {
+  const reason = await unattendedUsageReason(opts.ctx, accountId);
+  if (!reason) return null;
+  opts.log.warn(`${opts.label}: ${reason} — skipping this run`);
+  return { status: 'skipped', reason };
 }
 
 export async function runUnattendedSession(opts: AdmissionRequest & {
@@ -114,10 +120,8 @@ export async function runUnattendedSession(opts: AdmissionRequest & {
 
   const admission = admit(opts);
   if ('refused' in admission) return admission.refused;
-  if (ctx.ops.getSpendLimits().unattendedMaxUsagePercent > 0) {
-    const overLimit = await overUsageLimit(opts);
-    if (overLimit) return overLimit;
-  }
+  const overLimit = await overUsageLimit(opts);
+  if (overLimit) return overLimit;
 
   const threadRoot = await opts.resolveAnchor(admission.platform);
   if (!threadRoot) return { status: 'skipped', reason: 'there was no thread to run in' };

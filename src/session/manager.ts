@@ -25,6 +25,7 @@ import { RoutinesStore, type Routine, type RoutineFireOutcome } from '../persist
 import { WatchesStore } from '../persistence/watches-store.js';
 import { WatchEvaluator } from '../watches/evaluator.js';
 import { fireWatch } from '../watches/runner.js';
+import { unattendedUsageReason } from './unattended.js';
 import { RoutineScheduler } from '../routines/scheduler.js';
 import { fireRoutine } from '../routines/runner.js';
 import { AccountPool } from '../claude/account-pool.js';
@@ -263,6 +264,7 @@ export class SessionManager extends EventEmitter {
       isWatchesEnabled: (pid) => this.platformWatches.get(pid) ?? true,
       fireWatch: (pid, watch, post, author, matched) =>
         fireWatch(watch, pid, post, author, this.getContext(), matched),
+      skipReason: () => unattendedUsageReason(this.getContext()),
       notifyDisabled: async (pid, watch, reason) => {
         const platform = this.platforms.get(pid);
         if (!platform) return;
@@ -1617,6 +1619,13 @@ export class SessionManager extends EventEmitter {
     const session = this.findSessionByThreadId(threadId);
     if (!session) return;
     await commands.setRespondOnlyWhenMentioned(session, username, arg, this.getContext());
+  }
+
+  /** `!budget` in a paused thread. */
+  async handlePausedBudgetCommand(threadId: string, platformId: string, username: string, arg: string | undefined): Promise<void> {
+    const state = this.registry.getPersistedByThreadId(threadId, platformId);
+    const platform = this.platforms.get(platformId);
+    if (state && platform) await commands.showOrSetPausedBudget(state, platform, username, arg, this.getContext());
   }
 
   /** `!budget`: show or set the spend limit of an active session. */

@@ -164,6 +164,12 @@ export interface WatchEvaluatorOptions {
    * 'skipped' (e.g. MAX_SESSIONS) does not touch cooldown or failure streak.
    */
   fireWatch(platformId: string, watch: Watch, post: { id: string; rootId?: string }, author: string, matched: string): Promise<WatchFireStatus | 'unauthorized'>;
+  /**
+   * Why no watch may fire right now, null when they may. Asked before the
+   * confirm call, so a full account is not charged for matches that would be
+   * skipped anyway.
+   */
+  skipReason?(): Promise<string | null>;
   /** Post a channel notice when a watch is auto-disabled. Best-effort. */
   notifyDisabled(platformId: string, watch: Watch, reason: string): Promise<void>;
   cooldownMs: number;
@@ -246,16 +252,22 @@ export class WatchEvaluator {
           log.warn(`Watch "${watch.name}": too many confirms in flight — dropping candidate message`);
           continue;
         }
-        if (!this.takeConfirmBudget(watch.id, now)) {
-          log.warn(`Watch "${watch.name}": daily confirm budget spent — dropping candidate message`);
-          continue;
-        }
 
         this.watchInFlight.add(watch.id);
         try {
           this.confirmsInFlight++;
           let matched = false;
           try {
+            const skipReason = await this.opts.skipReason?.();
+            if (skipReason) {
+              log.warn(`Watch "${watch.name}": ${skipReason} — skipping`);
+              await this.opts.store.update(platformId, watch.id, { lastFireStatus: 'skipped', lastSkipReason: skipReason });
+              continue;
+            }
+            if (!this.takeConfirmBudget(watch.id, now)) {
+              log.warn(`Watch "${watch.name}": daily confirm budget spent — dropping candidate message`);
+              continue;
+            }
             matched = await (this.opts.confirm ?? confirmMatch)(watch, message, author);
           } finally {
             this.confirmsInFlight--;
@@ -314,10 +326,11 @@ export class WatchEvaluator {
       createdBy: watch.createdBy,
       runNoun: 'fires',
       disableUnauthorized: () => this.opts.store.update(platformId, watch.id, { enabled: false, lastFireStatus: 'failed' }),
-      recordStatusOnly: (s) => this.opts.store.update(platformId, watch.id, { lastFireStatus: s }),
+      recordStatusOnly: (s) => this.opts.store.update(platformId, watch.id, { lastFireStatus: s, lastSkipReason: '' }),
       recordCounted: (s, failures) => this.opts.store.update(platformId, watch.id, {
         lastFiredAt: now.toISOString(),
         lastFireStatus: s,
+        lastSkipReason: '',
         firesToday: nextFiresToday(watch, now),
         consecutiveFailures: failures,
       }),

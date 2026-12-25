@@ -90,6 +90,7 @@ function createMockSessionManager() {
     evaluateWatches: mock(() => {}),
     resumePausedSession: mock(async () => {}),
     cancelPausedSession: mock(() => {}),
+    handlePausedBudgetCommand: mock(async () => {}),
     startSession: mock(async () => {}),
     startSessionWithWorktree: mock(async () => {}),
     requestMessageApproval: mock(async () => {}),
@@ -907,6 +908,16 @@ describe('handleMessage', () => {
       expect(session.resumePausedSession).not.toHaveBeenCalled();
       const helpText = (client.createPost as any).mock.calls.map(([m]: [string]) => m).join('\n');
       expect(helpText).toContain('!stop');
+    });
+
+    test('!budget works in a paused thread, where the budget notice sends people', async () => {
+      const post: PlatformPost = {
+        id: 'post1', platformId: 'test', channelId: 'channel1', userId: 'user1',
+        message: '!budget 5', rootId: 'thread1', createAt: Date.now(),
+      };
+      await handleMessage(client, session, post, { id: 'user1', username: 'allowed-user', displayName: 'User' }, options);
+      expect(session.handlePausedBudgetCommand).toHaveBeenCalledWith('thread1', 'test-platform', 'allowed-user', '5');
+      expect(session.resumePausedSession).not.toHaveBeenCalled();
     });
 
     test('!worktree remove is dropped, not silently reported as done', async () => {

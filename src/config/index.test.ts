@@ -269,6 +269,11 @@ describe('resolveLimits — spend limits', () => {
       expect(() => resolveLimits({ sessionBudgetUsd: bad as number })).toThrow('limits.sessionBudgetUsd');
     }
   });
+
+  it('refuses a percentage no account can reach', () => {
+    expect(resolveLimits({ unattendedMaxUsagePercent: 100 }).unattendedMaxUsagePercent).toBe(100);
+    expect(() => resolveLimits({ unattendedMaxUsagePercent: 800 })).toThrow('limits.unattendedMaxUsagePercent');
+  });
 });
 
 describe('resolvePermissionMode', () => {

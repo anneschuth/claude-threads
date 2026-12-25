@@ -839,6 +839,9 @@ function spendLimit(limits: LimitsConfig | undefined, key: keyof SpendLimits, fa
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
     throw new Error(`Invalid limits.${key}: expected a number of 0 or more, got ${JSON.stringify(value)}`);
   }
+  if (key === 'unattendedMaxUsagePercent' && value > 100) {
+    throw new Error(`Invalid limits.${key}: expected a percentage from 0 to 100, got ${value}`);
+  }
   return value;
 }
 

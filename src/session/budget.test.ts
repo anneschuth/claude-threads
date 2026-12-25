@@ -11,7 +11,7 @@ import { tmpdir } from 'os';
 import * as lifecycle from './lifecycle.js';
 import { remainingBudget } from './budget.js';
 import { handleEventPostProcessing } from '../operations/events/handler.js';
-import { showOrSetBudget } from '../operations/commands/handler.js';
+import { changeDirectory, showOrSetBudget, showOrSetPausedBudget } from '../operations/commands/handler.js';
 import { fireRoutine } from '../routines/runner.js';
 import { detectRateLimit } from '../claude/rate-limit-detector.js';
 import type { ClaudeEvent } from '../claude/cli.js';
@@ -79,6 +79,7 @@ function record(overrides: Partial<PersistedSession> = {}): PersistedSession {
 function setup(limits: Partial<SpendLimits>, state?: PersistedSession, usage: number | null = null) {
   const posts: string[] = [];
   const platform = {
+    approvals: undefined as string | undefined,
     platformId: PLATFORM, platformType: 'mattermost', displayName: 'Test',
     getFormatter: () => createMockFormatter(),
     isUserAllowed: (u: string) => u === 'anne',
@@ -96,7 +97,7 @@ function setup(limits: Partial<SpendLimits>, state?: PersistedSession, usage: nu
   const probe = mock(async (_accountId?: string) => usage);
   ctx.ops.getAccountUsagePercent = probe;
   (ctx.state.sessionStore.findByThreadIdAnyState as ReturnType<typeof mock>).mockImplementation(() => state);
-  return { ctx, posts, probe };
+  return { ctx, posts, probe, platform };
 }
 
 /** The budgets of all launches so far, once there are `count` of them. */
@@ -242,7 +243,68 @@ describe('running out', () => {
   });
 });
 
+describe('taking over from a routine', () => {
+  const s0 = { sessionBudgetUsd: 0, unattendedBudgetUsd: 1 };
+
+  test('restarts Claude with the limit of the session, not of the routine', async () => {
+    const s = setup({ sessionBudgetUsd: 5, unattendedBudgetUsd: 1 }, record());
+    await fireRoutine(routine(), PLATFORM, s.ctx);
+    const session = sessions.get(KEY)!;
+    session.lifecycle.hasClaudeResponded = true;
+    await endTurn(session, s, result(0.8));
+    await lifecycle.sendFollowUp(session, 'my turn', undefined, s.ctx, 'anne');
+    await received('my turn');
+    expect(await budgets(2)).toEqual(['1', '5']);
+  });
+
+  test('during the turn: the notice does not present the old budget as the current one', async () => {
+    const s = setup(s0, record());
+    await fireRoutine(routine(), PLATFORM, s.ctx);
+    const session = sessions.get(KEY)!;
+    session.lifecycle.hasClaudeResponded = true;
+    await lifecycle.sendFollowUp(session, 'during the turn', undefined, s.ctx, 'anne');
+    await endTurn(session, s, result(1.05, true));
+    const notice = s.posts.find((p) => p.includes('Budget reached'))!;
+    expect(notice).toContain('continue with no limit');
+    expect(notice).not.toContain('$0.00');
+    await lifecycle.sendFollowUp(session, 'go on', undefined, s.ctx, 'anne');
+    expect(await budgets(2)).toEqual(['1', 'none']);
+  });
+
+  test('does not restart Claude when the limits are the same', async () => {
+    const s = setup({ sessionBudgetUsd: 1, unattendedBudgetUsd: 1 }, record());
+    await fireRoutine(routine(), PLATFORM, s.ctx);
+    const session = sessions.get(KEY)!;
+    session.lifecycle.hasClaudeResponded = true;
+    await endTurn(session, s, result(0.2));
+    await lifecycle.sendFollowUp(session, 'my turn', undefined, s.ctx, 'anne');
+    await received('my turn');
+    expect(await budgets(1)).toEqual(['1']);
+  });
+});
+
 describe('the tally', () => {
+  test('counts a whole turn after !cd, also when it costs more than all before it', async () => {
+    const s = setup({ sessionBudgetUsd: 20 }, record());
+    const session = await resumed(s);
+    await endTurn(session, s, result(4));
+    await changeDirectory(session, dir, 'anne', s.ctx);
+    await endTurn(session, s, result(5));
+    expect(session.budget?.spentUsd).toBe(9);
+  });
+
+  test('does the same after Claude was killed before it could save its total', async () => {
+    const s = setup({ sessionBudgetUsd: 20 }, record());
+    const session = await resumed(s);
+    await endTurn(session, s, result(4));
+    const { claude } = session;
+    const exited = new Promise((r) => claude.once('exit', r));
+    (claude as unknown as { process: { kill(signal: string): void } }).process.kill('SIGKILL');
+    await exited;
+    await lifecycle.handleExit(KEY, 137, s.ctx, claude);
+    expect(session.budget).toMatchObject({ spentUsd: 4, lastTotalUsd: 0 });
+  });
+
   test('does not charge the past of a session from before the tally existed', async () => {
     const s = setup({ sessionBudgetUsd: 5 }, record({ budget: undefined }));
     const session = await resumed(s);
@@ -299,6 +361,34 @@ describe('!budget', () => {
     expect(s.posts.filter((p) => p.includes('Use an amount above 0'))).toHaveLength(2);
     await showOrSetBudget(session, 'stranger', '100', s.ctx);
     expect(session.budget?.overrideUsd).toBeUndefined();
+  });
+});
+
+describe('!budget in a paused thread', () => {
+  const state = () => record({ budget: { spentUsd: 5.1, lastTotalUsd: 5.1, exhausted: true } });
+
+  test('sets the limit on the record, and the resume uses it', async () => {
+    const paused = state();
+    const s = setup({ sessionBudgetUsd: 5 }, paused);
+    await showOrSetPausedBudget(paused, s.platform, 'anne', undefined, s.ctx);
+    expect(s.posts[0]).toContain('$5.10 of $5.00 used');
+    await showOrSetPausedBudget(paused, s.platform, 'anne', '8', s.ctx);
+    expect(s.posts[1]).toContain('Budget set to $8.00');
+    expect(s.ctx.state.sessionStore.save).toHaveBeenCalledWith(KEY, paused);
+    await resumed(s);
+    expect(await budgets(1)).toEqual(['8']);
+  });
+
+  test('refuses people who could not change it on a running session', async () => {
+    const paused = state();
+    const s = setup({ sessionBudgetUsd: 5 }, paused);
+    await showOrSetPausedBudget(paused, s.platform, 'stranger', '100', s.ctx);
+    (s.platform as { approvals?: string }).approvals = 'owner';
+    (s.platform as { isUserAllowed: unknown }).isUserAllowed = () => true;
+    await showOrSetPausedBudget(paused, s.platform, 'bob', '100', s.ctx);
+    expect(paused.budget?.overrideUsd).toBeUndefined();
+    expect(s.posts).toHaveLength(2);
+    expect(s.ctx.state.sessionStore.save).not.toHaveBeenCalled();
   });
 });
 

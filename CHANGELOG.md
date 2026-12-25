@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Spend limits, so a session or a routine cannot run on unnoticed.** All of them are off by default.
   - `limits.sessionBudgetUsd` stops Claude once a session has used that much, even in the middle of a turn. The bot tells the session owner in the thread, and the next message continues with the same amount again. `limits.unattendedBudgetUsd` sets a separate amount for each routine run and watch fire. Amounts are in dollars at API prices, which on a subscription is a measure of work rather than a bill.
-  - `limits.unattendedMaxUsagePercent` skips routine runs and watch fires while the Claude account has used that share of a subscription limit, so scheduled work leaves the rest to people. `!routines` shows the reason of a skipped run.
+  - `limits.unattendedMaxUsagePercent` skips routine runs and watch fires while the Claude account has used that share of a subscription limit, so scheduled work leaves the rest to people. `!routines` and `!watches` show the reason of a skipped run.
   - `!budget` shows what a session has used, `!budget <amount>` and `!budget off` change its limit.
 
 ### Changed

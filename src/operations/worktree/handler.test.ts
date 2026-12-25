@@ -1079,6 +1079,16 @@ describe('Worktree Module', () => {
       expect(session.isWorktreeOwner).toBe(true);
     });
 
+    it.each([['existing', true], ['new', false]])('starts the cost total over in an %s worktree', async (_kind, exists) => {
+      const session = createMockSession({ pendingWorktreePrompt: exists, budget: { spentUsd: 4, lastTotalUsd: 4 } });
+      (session.claude as unknown as { isRunning: () => boolean }).isRunning = () => true;
+      mockFindWorktreeByBranch.mockImplementation(() => Promise.resolve(
+        exists ? { path: '/repo-worktrees/some-branch', branch: 'some-branch', isMain: false } : null,
+      ));
+      await worktree.createAndSwitchToWorktree(session, 'some-branch', 'testuser', createMockOptions());
+      expect(session.budget).toEqual({ spentUsd: 4, lastTotalUsd: 0 });
+    });
+
     it('syncs worktree info to message manager when joining existing worktree', async () => {
       const session = createMockSession({
         pendingWorktreePrompt: true,

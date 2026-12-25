@@ -21,6 +21,7 @@ export {
   setGitHubEmail,
   setRespondOnlyWhenMentioned,
   showOrSetBudget,
+  showOrSetPausedBudget,
 
   // Permission management
   setSessionPermissionMode,

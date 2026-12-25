@@ -412,6 +412,11 @@ export async function handleMessage(
           return;
         }
 
+        if (pausedParsed.command === 'budget') {
+          await session.handlePausedBudgetCommand(threadRoot, platformId, username, pausedParsed.args);
+          return;
+        }
+
         // ⚠️ An explicit allowlist, NOT `worksInFirstMessage`. The two are not
         // the same question: `worksInFirstMessage` means "can appear before a
         // session exists", and `!worktree remove` / `cleanup` / `off` qualify

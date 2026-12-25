@@ -69,6 +69,8 @@ export interface Watch {
   requireApproval?: boolean;
   lastFiredAt?: string;
   lastFireStatus?: WatchFireStatus;
+  /** Why the last match was skipped; empty after a fire. */
+  lastSkipReason?: string;
   /** Rolling daily fire counter (local server date), for the daily cap. */
   firesToday?: { date: string; count: number };
   consecutiveFailures: number;
@@ -162,7 +164,7 @@ export class WatchesStore extends PlatformListStore<Watch> {
   }
 
   /** Merge a partial update into one watch. Returns the updated watch or undefined. */
-  override update(platformId: string, id: string, patch: Partial<Pick<Watch, 'enabled' | 'requireApproval' | 'lastFiredAt' | 'lastFireStatus' | 'firesToday' | 'consecutiveFailures'>>): Promise<Watch | undefined> {
+  override update(platformId: string, id: string, patch: Partial<Pick<Watch, 'enabled' | 'requireApproval' | 'lastFiredAt' | 'lastFireStatus' | 'lastSkipReason' | 'firesToday' | 'consecutiveFailures'>>): Promise<Watch | undefined> {
     return super.update(platformId, id, patch);
   }
 }

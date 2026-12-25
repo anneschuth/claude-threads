@@ -212,7 +212,7 @@ Who may do what (start sessions, react to permission prompts, approve guest mess
 | Approving actions      | Asks in the thread by default; auto mode or no prompts per session | Auto mode with a checker on each action; admins set the rules beforehand |
 | Keeping it running     | You install the bot yourself, and it's off when your computer is | Nothing to host; keeps working when your computer is off |
 
-Claude Tag also follows a pull request after opening it.
+Claude Tag also has spend limits, and follows a pull request after opening it.
 
 <details>
 <summary>Code, tools, schedules and costs</summary>
@@ -222,7 +222,7 @@ Claude Tag also follows a pull request after opening it.
 | Code                   | Any checkout on the machine, whichever host it came from | Clones GitHub repositories and opens draft pull requests; GitLab through its API only |
 | Tools and settings     | Your own Claude Code setup: MCP servers, plugins, hooks, settings | Admins connect tools per channel, credentials stay out of the sandbox; `CLAUDE.md` and skills in the repository are read, `.mcp.json` and hooks aren't |
 | Schedules              | Follow your time zone, daylight saving time included | Fixed UTC time |
-| Costs and control      | Allowed users, an optional audit log, and budgets after which a session waits for a message | Spend limits and central administration by admins |
+| Costs and control      | Allowed users and an optional audit log on your machine; no spend limits | Spend limits and central administration |
 | After the pull request | Ask in the thread, or set a routine to check on it | Follows the pull request by itself; can also publish results as a web page |
 
 </details>

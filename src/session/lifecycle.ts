@@ -21,8 +21,7 @@ import { DEFAULT_OVERHEAD_VISIBILITY } from '../config/index.js';
 import { clearAllTimers } from './timer-manager.js';
 import { isDcmThreadId, resolveApprovals } from '../platform/utils.js';
 import { isAuthorizedForSession, sessionAllowedUserSet } from './authorization.js';
-import { releaseRoutineResume } from './routine-resume.js';
-import { grantBudget, grantBudgetIfExhausted, remainingBudget } from './budget.js';
+import { expectTotalFromZero, grantBudget, grantBudgetIfExhausted, handOverToPerson, remainingBudget } from './budget.js';
 import type { PlatformClient, PlatformFile } from '../platform/index.js';
 import type { ClaudeCliOptions, ClaudeEvent, RateLimitHit } from '../claude/cli.js';
 import { DecisionBridgeServer, BridgeUnavailableError } from '../mcp/decision-bridge.js';
@@ -602,7 +601,7 @@ function createMessageManager(
 
   messageManager.events.on('message-approval:complete', async ({ decision, fromUser, originalMessage, approvedBy }) => {
     if (decision !== 'deny') {
-      releaseRoutineResume(session);
+      handOverToPerson(session, ctx.ops.getSpendLimits());
       await renewBudgetForMessage(session, ctx);
     }
     if (decision === 'allow') {
@@ -1631,7 +1630,7 @@ async function resumeSessionImpl(
     platform,
     claudeSessionId: state.claudeSessionId,
     claudeAccountId: claudeAccount?.id,
-    // An explicit false is kept: see releaseRoutineResume.
+    // An explicit false is kept: see `releaseRoutineResume` (routine-resume.ts).
     unattended: unattended || state.unattended,
     routineResume,
     budget: state.budget && { ...state.budget, respawnNeeded: undefined },
@@ -1973,7 +1972,7 @@ export async function sendFollowUp(
   if (username && !options?.system) session.lastActorUsername = username;
 
   // A person is talking to the session again, so it stops being a routine's.
-  if (!options?.system) releaseRoutineResume(session);
+  if (!options?.system) handOverToPerson(session, ctx.ops.getSpendLimits());
   // System follow-ups are commands someone typed, so they count as well.
   await renewBudgetForMessage(session, ctx);
 
@@ -2090,7 +2089,7 @@ export async function resumePausedSession(
   reviveTombstone(state, ctx, `@${username}`);
 
   // Released before the respawn, so the new process starts attended.
-  releaseRoutineResume(state);
+  handOverToPerson(state, ctx.ops.getSpendLimits());
   grantBudgetIfExhausted(state);
 
   log.info(`🔄 Resuming paused session ${shortId}... for new message`);
@@ -2113,7 +2112,7 @@ export async function resumePausedSession(
   if (session && session.claude.isRunning() && session.messageManager) {
     // Again on the live session: when a routine's resume was already in
     // flight, resumeSession above waited for that one instead of ours.
-    releaseRoutineResume(session);
+    handOverToPerson(session, ctx.ops.getSpendLimits());
     await renewBudgetForMessage(session, ctx);
     // Increment message counter and delegate to MessageManager
     session.messageCount++;
@@ -2157,6 +2156,9 @@ export async function handleExit(
     sessionLog(session).debug(`Ignoring exit from replaced Claude process`);
     return;
   }
+
+  // Before the paths below persist the session. A respawn does this itself.
+  if (source?.wasSigkilled) expectTotalFromZero(session);
 
   // If we're intentionally restarting (e.g., !cd), don't clean up
   if (isSessionRestarting(session)) {

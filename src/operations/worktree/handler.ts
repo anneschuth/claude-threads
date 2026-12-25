@@ -31,6 +31,7 @@ import {
 import type { ClaudeCliOptions, ClaudeEvent } from '../../claude/cli.js';
 import { ClaudeCli } from '../../claude/cli.js';
 import type { SpendLimits } from '../../config/types.js';
+import { expectTotalFromZero } from '../../session/budget.js';
 import { buildRestartCliOptions } from '../../claude/restart-options.js';
 import { buildAppendSystemPrompt } from '../../commands/system-prompt-generator.js';
 import { postSkippedFilesFeedback, type BuiltMessageContent } from '../streaming/handler.js';
@@ -586,6 +587,7 @@ export async function createAndSwitchToWorktree(
         // Fresh CLI session (resume: false) — clear accumulated task/tool
         // state so the new session's task ids can't collide with stale ones.
         session.messageManager?.clearClaudeSessionState();
+        expectTotalFromZero(session);
         const newClaude = new ClaudeCli(cliOptions);
         session.claude = newClaude;
 
@@ -767,6 +769,7 @@ export async function createAndSwitchToWorktree(
       // Fresh CLI session (resume: false) — clear accumulated task/tool
       // state so the new session's task ids can't collide with stale ones.
       session.messageManager?.clearClaudeSessionState();
+      expectTotalFromZero(session);
       const newClaude = new ClaudeCli(cliOptions);
       session.claude = newClaude;
 

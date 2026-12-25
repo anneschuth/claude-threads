@@ -120,7 +120,8 @@ per model, whichever is highest) and keeps the rest of the quota for people. The
 bot asks for them right before a run, which costs nothing. With an account pool
 it looks at the account the run would get, and for a routine that resumes a
 session at the account of that session. When the percentage is unknown, as with
-an API key, the run goes ahead. `!routines` shows the reason of a skipped run.
+an API key, the run goes ahead. `!routines` and
+`!watches` show the reason of a skipped run.
 
 **The two budgets are checkpoints.** Claude Code checks before every request to
 the API and stops when the budget is used up, also in the middle of a turn. The
@@ -135,7 +136,8 @@ not pay them, but they still measure how much work was done.
 - `!budget` shows what this session has used. `!budget 5` sets a limit for this
   session, counting from that moment, and `!budget off` removes it. Changing it
   is up to the session owner and users on `allowedUsers`. It applies from the
-  first message after the current turn.
+  first message after the current turn, and it also works while the session is
+  paused.
 - Continuing after a stop restarts the Claude process with the conversation
   intact. Something it left running in the background ends there.
 - With a budget set, Claude Code tells Claude how much is left.

@@ -22,9 +22,11 @@
 import { post } from '../operations/post-helpers/index.js';
 import type { ClaudeEvent } from '../claude/cli.js';
 import type { SpendLimits } from '../config/types.js';
+import type { PlatformFormatter } from '../platform/formatter.js';
 import { createLogger } from '../utils/logger.js';
 import { withErrorHandling } from '../utils/error-handler/index.js';
 import { createSessionLog } from '../utils/session-log.js';
+import { releaseRoutineResume } from './routine-resume.js';
 import type { Session } from './types.js';
 
 const sessionLog = createSessionLog(createLogger('budget'));
@@ -78,9 +80,30 @@ export function grantBudgetIfExhausted(holder: BudgetHolder): void {
   if (holder.budget?.exhausted) grantBudget(holder);
 }
 
+/**
+ * `releaseRoutineResume`, plus what it means for the budget: the person who
+ * takes over gets the session's own limit, counted from here, instead of what
+ * the routine left. The running CLI still has the routine's.
+ */
+export function handOverToPerson(holder: BudgetHolder & Parameters<typeof releaseRoutineResume>[0], limits: SpendLimits): void {
+  const before = budgetLimit(holder, limits);
+  if (!releaseRoutineResume(holder) || budgetLimit(holder, limits) === before) return;
+  grantBudget(holder);
+  holder.budget = { ...holder.budget, respawnNeeded: true };
+}
+
+/**
+ * The next CLI process reports its cost from zero: it starts a new
+ * conversation, or resumes one whose process was killed before it could save
+ * the total. A lower total gives that away by itself, a higher one does not.
+ */
+export function expectTotalFromZero(holder: BudgetHolder): void {
+  holder.budget = { ...holder.budget, lastTotalUsd: 0 };
+}
+
 /** Set the limit for this session, 0 for none. Counting starts at zero. */
-export function overrideBudget(session: Session, limitUsd: number): void {
-  session.budget = { ...session.budget, overrideUsd: limitUsd, spentUsd: 0, exhausted: undefined, respawnNeeded: true };
+export function overrideBudget(holder: BudgetHolder, limitUsd: number): void {
+  holder.budget = { ...holder.budget, overrideUsd: limitUsd, spentUsd: 0, exhausted: undefined, respawnNeeded: true };
 }
 
 export function formatUsd(amount: number): string {
@@ -115,17 +138,20 @@ export function recordSpend(session: Session, event: ClaudeEvent): boolean {
 export async function postBudgetReached(session: Session, limits: SpendLimits): Promise<void> {
   const f = session.platform.getFormatter();
   const limit = budgetLimit(session, limits);
+  const intro = `${f.formatBold('Budget reached')} - ${f.formatUserMention(session.startedBy)}, `;
+  // The limit changed while this CLI was running, so it stopped on the old one.
+  const text = session.budget?.respawnNeeded
+    ? `${intro}Claude stopped on the budget from before it was changed, possibly in the middle of its work. ` +
+      `Send a message to continue with ${limit > 0 ? `a budget of ${formatUsd(limit)} at API prices` : 'no limit'}.`
+    : intro + spentText(session, limit, f);
+  await withErrorHandling(() => post(session, 'warning', text), { action: 'Post budget notice', session });
+}
+
+function spentText(session: Session, limit: number, f: PlatformFormatter): string {
   // The tally misses a turn that was killed; the CLI does not stop below the limit.
   const spent = Math.max(session.budget?.spentUsd ?? 0, limit);
   sessionLog(session).info(`💰 Budget reached: ${formatUsd(spent)} of ${formatUsd(limit)}`);
-  await withErrorHandling(
-    () => post(
-      session,
-      'warning',
-      `${f.formatBold('Budget reached')} - ${f.formatUserMention(session.startedBy)}, Claude has used ${formatUsd(spent)} of the ` +
-      `${formatUsd(limit)} budget at API prices and stopped, possibly in the middle of its work. ` +
-      `Send a message to continue with another ${formatUsd(limit)}, or change the limit with ${f.formatCode('!budget <amount>')}.`,
-    ),
-    { action: 'Post budget notice', session },
-  );
+  return `Claude has used ${formatUsd(spent)} of the ${formatUsd(limit)} budget at API prices and stopped, ` +
+    `possibly in the middle of its work. Send a message to continue with another ${formatUsd(limit)}, ` +
+    `or change the limit with ${f.formatCode('!budget <amount>')}.`;
 }
