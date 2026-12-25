@@ -366,3 +366,31 @@ export function validateClaudeCli(): ClaudeValidationResult {
     rawOutput: result.rawOutput ?? undefined,
   };
 }
+
+/**
+ * Whether `claude auth status --json` output says the CLI has a credential to
+ * work with (login, API key or cloud provider). Null when the output is not
+ * what we expect, for example from a CLI that predates the command. Pure.
+ */
+export function parseSignedIn(output: string): boolean | null {
+  try {
+    const status = JSON.parse(output) as { loggedIn?: unknown } | null;
+    return typeof status?.loggedIn === 'boolean' ? status.loggedIn : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Ask the CLI whether it is signed in. Null means unknown; callers stay quiet then. */
+export function isClaudeSignedIn(claudePath: string = getClaudePath()): boolean | null {
+  try {
+    return parseSignedIn(execSync(`"${claudePath}" auth status --json`, {
+      encoding: 'utf8',
+      timeout: 10_000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }));
+  } catch (err) {
+    // Exits 1 when signed out, with the status still on stdout.
+    return parseSignedIn(String((err as { stdout?: unknown }).stdout ?? ''));
+  }
+}

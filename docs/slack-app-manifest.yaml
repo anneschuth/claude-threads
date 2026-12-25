@@ -15,6 +15,8 @@ oauth_config:
       - channels:read
       - chat:write
       - files:read
+      - groups:history
+      - groups:read
       - pins:read
       - pins:write
       - reactions:read
@@ -25,6 +27,7 @@ settings:
   event_subscriptions:
     bot_events:
       - message.channels
+      - message.groups
       - reaction_added
       - reaction_removed
   interactivity:

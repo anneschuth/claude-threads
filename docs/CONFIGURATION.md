@@ -48,7 +48,7 @@ platforms:
 | Setting | Description | Default |
 |---------|-------------|---------|
 | `version` | Config schema version | `1` |
-| `workingDir` | Default working directory for Claude | Current directory |
+| `workingDir` | Default working directory for Claude. `~` expands to `$HOME`. If the directory does not exist, the bot warns and uses the directory it was started in. | Directory the bot was started in |
 | `chrome` | Enable Chrome integration | `false` |
 | `worktreeMode` | Git worktree mode: `off`, `prompt`, or `require` | `prompt` |
 | `respondOnlyWhenMentioned` | Start new threads in quiet mode, where the bot only replies to messages that @mention it. Users can still toggle per-thread with `!mentions`. | `false` |
@@ -218,7 +218,7 @@ What happens: every `audio/*` attachment (or a file with an audio extension when
 | `token` | Yes | Bot access token |
 | `channelId` | Yes | Channel to listen in |
 | `botName` | No | Mention name (default: `claude-code`) |
-| `allowedUsers` | No | List of usernames who can use the bot. Leave it empty and everyone in the channel can. Posts made through an incoming webhook have the author `webhook:<creator>`, so list that name if a webhook has to start sessions. |
+| `allowedUsers` | Yes | List of usernames who can use the bot. `[]` allows everyone in the channel; the bot does not start when the key is missing. Posts made through an incoming webhook have the author `webhook:<creator>`, so list that name if a webhook has to start sessions. |
 | `workingDir` | No | Working directory for new sessions in this channel; overrides the bot-wide working directory. `~` expands to `$HOME`. `!cd` still wins. The channel sticky shows it. A directory that does not exist is reported in the log at startup. |
 | `additionalDirectories` | No | Extra directories this channel's sessions use as if they were the working directory: passed to Claude as `--add-dir`, accepted as `send_file` roots, and counted in the sticky (`📂 ~/dir +2`). `~` expands to `$HOME`. A directory as wide as `/opt`, `/tmp` or `/home` still reaches Claude through `--add-dir`, but `send_file` does not accept files from it; the log says so at startup. |
 | `permissionMode` | No | How tool-use is gated: `default` / `auto` / `bypass` (default: `default`). See [Permission Modes](#permission-modes). |
@@ -249,7 +249,7 @@ What happens: every `audio/*` attachment (or a file with an audio extension when
 | `appToken` | Yes | App-Level Token for Socket Mode (`xapp-...`) |
 | `channelId` | Yes | Channel ID (e.g., `C0123456789`) |
 | `botName` | No | Mention name (default: `claude`) |
-| `allowedUsers` | No | List of Slack usernames |
+| `allowedUsers` | Yes | List of Slack usernames. `[]` allows everyone in the channel; the bot does not start when the key is missing. |
 | `workingDir` | No | Working directory for new sessions in this channel; overrides the bot-wide working directory. `~` expands to `$HOME`. `!cd` still wins. The channel sticky shows it. A directory that does not exist is reported in the log at startup. |
 | `additionalDirectories` | No | Extra directories this channel's sessions use as if they were the working directory: passed to Claude as `--add-dir`, accepted as `send_file` roots, and counted in the sticky (`📂 ~/dir +2`). `~` expands to `$HOME`. A directory as wide as `/opt`, `/tmp` or `/home` still reaches Claude through `--add-dir`, but `send_file` does not accept files from it; the log says so at startup. |
 | `permissionMode` | No | How tool-use is gated: `default` / `auto` / `bypass` (default: `default`). See [Permission Modes](#permission-modes). |
@@ -1003,7 +1003,7 @@ Export any of them with a different value in the bot's own env to override.
 
 ## CLI Options
 
-CLI options override config file settings:
+CLI options override config file settings, except for the first five below. Those describe a single Mattermost platform for a run without a config file, and are ignored when there is one. Such a run needs `--url`, `--token`, `--channel` and `--allowed-users`. Other users on the machine can see a token passed this way, so prefer the config file.
 
 ```bash
 claude-threads [options]
