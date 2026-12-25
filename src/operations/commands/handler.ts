@@ -88,15 +88,68 @@ const sessionLog = createSessionLog(log);
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-function commonRestartCliOptions(
+interface RespawnOptions {
+  /** Names the action in the error shown when Claude does not start. */
+  actionName: string;
+  /** Defaults to the mode the session is in. */
+  permissionMode?: PermissionMode;
+  /**
+   * Set when `session.workingDir` changed: a CLI conversation is tied to its
+   * directory, so Claude starts a new one there.
+   */
+  newConversation?: boolean;
+}
+
+/**
+ * Replace the session's Claude process, in `session.workingDir`. The one way to
+ * respawn a live session: it derives every CLI option from the session, so no
+ * command can leave one out. Returns false when Claude did not start; the
+ * thread has been told by then.
+ */
+export async function respawnClaude(
   session: Session,
   ctx: SessionContext,
-): Partial<ClaudeCliOptions> & Pick<ClaudeCliOptions, 'agentFeatures' | 'maxBudgetUsd'> {
-  return buildRestartCliOptions(session, {
-    chromeEnabled: ctx.config.chromeEnabled,
-    permissionTimeoutMs: ctx.config.permissionTimeoutMs,
-    ops: ctx.ops,
-  });
+  { actionName, permissionMode, newConversation = false }: RespawnOptions,
+): Promise<boolean> {
+  if (newConversation) session.claudeSessionId = randomUUID();
+
+  const memoryConfig = ctx.ops.getPlatformMemoryConfig(session.platformId);
+  const cliOptions: ClaudeCliOptions = {
+    ...buildRestartCliOptions(session, {
+      chromeEnabled: ctx.config.chromeEnabled,
+      permissionTimeoutMs: ctx.config.permissionTimeoutMs,
+      ops: ctx.ops,
+    }),
+    workingDir: session.workingDir,
+    permissionMode: permissionMode ?? effectivePermissionMode({
+      override: session.permissionModeOverride,
+      sessionHasInteractiveOverride: session.forceInteractivePermissions,
+      botWideMode: ctx.config.permissionMode,
+    }),
+    sessionId: session.claudeSessionId,
+    // Before Claude's first response there is no conversation yet, and the CLI
+    // rejects `--resume` with "No conversation found with session ID".
+    resume: !newConversation && session.lifecycle.hasClaudeResponded,
+    // Per invocation: `--resume` does not bring the earlier prompt back.
+    appendSystemPrompt: await buildAppendSystemPrompt(
+      session.platform,
+      session.platformId,
+      session.workingDir,
+      session.threadId,
+      session.startedBy,
+      session.sessionAllowedUsers,
+      CHAT_PLATFORM_PROMPT,
+      ctx.state.githubEmailsStore,
+      memoryConfig.enabled && memoryConfig.channelLayer ? ctx.state.memoryStore : null,
+      { userAttribution: session.userAttribution },
+    ),
+    memory: await resolveSessionMemory(
+      ctx.state.memoryStore, memoryConfig, session.platformId, session.workingDir,
+      activeWorktreeRepoRoot(session.workingDir, session.worktreeInfo),
+    ),
+  };
+
+  return restartClaudeSession(session, cliOptions, ctx, actionName);
 }
 
 /**
@@ -463,47 +516,10 @@ export async function changeDirectory(
   // Update session working directory
   session.workingDir = absoluteDir;
 
-  // Generate new session ID for fresh start in new directory
-  const newSessionId = randomUUID();
-  session.claudeSessionId = newSessionId;
-
-  // Build system prompt with platform context for the new directory.
-  // Carry collaborator co-author tags across the respawn so attribution
-  // doesn't silently drop on `!cd`.
-  const memoryConfig = ctx.ops.getPlatformMemoryConfig(session.platformId);
-  const appendSystemPrompt = await buildAppendSystemPrompt(
-    session.platform,
-    session.platformId,
-    absoluteDir,
-    session.threadId,
-    session.startedBy,
-    session.sessionAllowedUsers,
-    CHAT_PLATFORM_PROMPT,
-    ctx.state.githubEmailsStore,
-    memoryConfig.enabled && memoryConfig.channelLayer ? ctx.state.memoryStore : null,
-    { userAttribution: session.userAttribution },
-  );
-
-  const cliOptions: ClaudeCliOptions = {
-    ...commonRestartCliOptions(session, ctx),
-    workingDir: absoluteDir,
-    // Keep the session in its current effective mode across the respawn.
-    permissionMode: effectivePermissionMode({
-      override: session.permissionModeOverride,
-      sessionHasInteractiveOverride: session.forceInteractivePermissions,
-      botWideMode: ctx.config.permissionMode,
-    }),
-    sessionId: newSessionId,
-    resume: false, // Fresh start - can't resume across directories
-    appendSystemPrompt,  // Include platform context and commands
-    // Rebind the repo memory layer to the new directory's repo.
-    memory: await resolveSessionMemory(
-      ctx.state.memoryStore, memoryConfig, session.platformId, absoluteDir,
-    ),
-  };
-
-  // Restart Claude with new options
-  const success = await restartClaudeSession(session, cliOptions, ctx, 'Restart Claude for directory change');
+  const success = await respawnClaude(session, ctx, {
+    actionName: 'Restart Claude for directory change',
+    newConversation: true,
+  });
   if (!success) return;
 
   // Update session header with new directory
@@ -846,55 +862,6 @@ export async function setGitHubEmail(
 // Permission management
 // ---------------------------------------------------------------------------
 
-/** Respawn Claude in the same directory and conversation, with fresh options. */
-async function respawnInPlace(
-  session: Session,
-  permissionMode: PermissionMode,
-  ctx: SessionContext,
-  actionName: string,
-): Promise<boolean> {
-  // If Claude has never responded (a command before the first turn), there is
-  // nothing to resume — Claude CLI will reject `--resume <uuid>` with "No
-  // conversation found with session ID". In that case we start fresh under the
-  // same UUID so the chat thread continuity is preserved (it lives in the
-  // platform, not Claude).
-  const canResume = session.lifecycle.hasClaudeResponded;
-
-  // Rebuild the append-system-prompt for the respawn. commonRestartCliOptions
-  // does NOT carry it, and --append-system-prompt is a per-invocation flag that
-  // --resume does not re-apply — so omitting it here would strip the platform
-  // context, command list, co-author rules, and the [@username]: attribution
-  // note from the new process. Mirrors the !cd path (changeDirectory).
-  const memoryConfig = ctx.ops.getPlatformMemoryConfig(session.platformId);
-  const appendSystemPrompt = await buildAppendSystemPrompt(
-    session.platform,
-    session.platformId,
-    session.workingDir,
-    session.threadId,
-    session.startedBy,
-    session.sessionAllowedUsers,
-    CHAT_PLATFORM_PROMPT,
-    ctx.state.githubEmailsStore,
-    memoryConfig.enabled && memoryConfig.channelLayer ? ctx.state.memoryStore : null,
-    { userAttribution: session.userAttribution },
-  );
-
-  const cliOptions: ClaudeCliOptions = {
-    ...commonRestartCliOptions(session, ctx),
-    workingDir: session.workingDir,
-    permissionMode,
-    sessionId: session.claudeSessionId,
-    resume: canResume,
-    appendSystemPrompt,
-    memory: await resolveSessionMemory(
-      ctx.state.memoryStore, memoryConfig, session.platformId, session.workingDir,
-      activeWorktreeRepoRoot(session.workingDir, session.worktreeInfo),
-    ),
-  };
-
-  return restartClaudeSession(session, cliOptions, ctx, actionName);
-}
-
 /**
  * Call before a person's message reaches Claude: when the budget ran out, or
  * `!budget` changed it, the running CLI has the wrong one and only a respawn
@@ -904,12 +871,7 @@ export async function renewBudgetForMessage(session: Session, ctx: SessionContex
   if (session.budgetRespawn) return session.budgetRespawn;
   if (session.openTurnAt || !(session.budget?.exhausted || session.budget?.respawnNeeded)) return;
 
-  const permissionMode = effectivePermissionMode({
-    override: session.permissionModeOverride,
-    sessionHasInteractiveOverride: session.forceInteractivePermissions,
-    botWideMode: ctx.config.permissionMode,
-  });
-  const respawn = respawnInPlace(session, permissionMode, ctx, 'Renew budget').then(() => {});
+  const respawn = respawnClaude(session, ctx, { actionName: 'Renew budget' }).then(() => {});
   session.budgetRespawn = respawn;
   try {
     await respawn;
@@ -1044,7 +1006,10 @@ export async function setSessionPermissionMode(
   auditCommand(session, 'permissions', mode, username);
   session.threadLogger?.logCommand('permissions', mode, username);
 
-  const success = await respawnInPlace(session, mode, ctx, `Set permission mode to ${mode}`);
+  const success = await respawnClaude(session, ctx, {
+    actionName: `Set permission mode to ${mode}`,
+    permissionMode: mode,
+  });
   if (!success) return;
 
   await updateSessionHeader(session, ctx);

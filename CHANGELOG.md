@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Private Slack channels work with the app manifest.** It lacked the `groups:history` and `groups:read` scopes and the `message.groups` event. To use an existing app in a private channel, add those three and reinstall the app.
 - **`--url`, `--token`, `--channel` and `--allowed-users` work without a config file**, as the documentation said. With a config file they are ignored, and the bot says so.
 - **A session keeps its Claude account when it moves to a worktree.** With `claudeAccounts` configured, creating or joining a worktree in a running session restarted Claude under the bot's default login instead of the session's own account. Rate limits hit after that move were not noticed either, so the account pool kept sending new sessions to a limited account.
+- **Moving to a worktree during a turn leaves nothing behind from that turn.** A question or plan that was still open is closed, the turn no longer counts as running, and when Claude does not start in the worktree the thread no longer says that it did.
 
 ## [1.44.1] - 2026-12-25
 

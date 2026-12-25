@@ -332,26 +332,6 @@ describe('buildAppendSystemPrompt', () => {
     expect(prompt).toContain('- Bob B <111+bob@users.noreply.github.com>');
   });
 
-  it('omits the session-context line when omitSessionContext is set (worktree respawn case)', async () => {
-    const platform = fakePlatform({});
-    const prompt = await buildAppendSystemPrompt(
-      platform,
-      'mm',
-      '/repo',
-      't1',
-      'alice',
-      ['alice'],
-      'STATIC',
-      fakeStore({}),
-      null,
-      { omitSessionContext: true },
-    );
-    expect(prompt).not.toContain('**Platform:**');
-    expect(prompt).not.toContain('**Working Directory:**');
-    expect(prompt).toContain('STATIC');
-    expect(prompt).toContain('"Collaborators updated"');
-  });
-
   it('survives a legacy persisted session that lacks sessionAllowedUsers entries', async () => {
     const platform = fakePlatform({});
     const prompt = await buildAppendSystemPrompt(

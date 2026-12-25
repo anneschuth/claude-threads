@@ -31,7 +31,12 @@ updates:
       production-dependencies:
         dependency-type: "production"
 
+  # Actions are pinned to a commit, with the version in a comment. Dependabot
+  # updates both. One group, because a pin also moves on every patch release.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]

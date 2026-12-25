@@ -42,7 +42,7 @@ export {
   handleBugReportApproval,
 
   // Restart helper (used by plugin handler)
-  restartClaudeSession,
+  respawnClaude,
 } from './handler.js';
 
 // Channel memory commands

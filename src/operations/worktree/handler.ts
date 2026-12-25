@@ -6,10 +6,7 @@
 
 import type { Session } from '../../session/types.js';
 import { auditLog } from '../../persistence/audit-log.js';
-import { transitionTo, isSessionRestarting } from '../../session/types.js';
-import type { WorktreeMode, PermissionMode, ResolvedMemoryConfig } from '../../config/index.js';
-import { effectivePermissionMode } from '../../config/index.js';
-import { resolveSessionMemory, type MemoryStore } from '../../memory/store.js';
+import type { WorktreeMode } from '../../config/index.js';
 import type { PlatformFile } from '../../platform/index.js';
 import { suggestBranchNames } from '../suggestions/branch.js';
 import { requireSessionOwner } from '../commands/guards.js';
@@ -28,15 +25,7 @@ import {
   isValidWorktreePath,
   detectWorktreeInfo,
 } from '../../git/worktree.js';
-import type { ClaudeCliOptions, ClaudeEvent } from '../../claude/cli.js';
-import { ClaudeCli } from '../../claude/cli.js';
-import type { ClaudeAccount, SpendLimits } from '../../config/types.js';
-import type { RateLimitHit } from '../../claude/rate-limit-detector.js';
-import { expectTotalFromZero } from '../../session/budget.js';
-import { buildRestartCliOptions } from '../../claude/restart-options.js';
-import { buildAppendSystemPrompt } from '../../commands/system-prompt-generator.js';
 import { postSkippedFilesFeedback, type BuiltMessageContent } from '../streaming/handler.js';
-import { randomUUID } from 'crypto';
 import { logAndNotify } from '../../utils/error-handler/index.js';
 import {
   post,
@@ -431,32 +420,18 @@ export async function createAndSwitchToWorktree(
   branch: string,
   username: string,
   options: {
-    permissionMode: PermissionMode;
-    chromeEnabled: boolean;
     worktreeMode: WorktreeMode;
-    permissionTimeoutMs?: number;
-    handleEvent: (sessionId: string, event: ClaudeEvent) => void;
-    handleExit: (sessionId: string, code: number, source?: ClaudeCli) => Promise<void>;
+    /** Restart Claude in `session.workingDir`. False when it did not start; the thread has been told. */
+    respawnInNewDirectory: (session: Session) => Promise<boolean>;
     updateSessionHeader: (session: Session) => Promise<void>;
-    flush: (session: Session) => Promise<void>;
     persistSession: (session: Session) => void;
     startTyping: (session: Session) => void;
-    stopTyping: (session: Session) => void;
     offerContextPrompt: (session: Session, queuedPrompt: string, queuedFiles?: PlatformFile[], excludePostId?: string, sender?: string, autoInclude?: boolean) => Promise<boolean>;
     buildMessageContent: (text: string, session: Session, files?: PlatformFile[]) => Promise<BuiltMessageContent>;
     // Context preservation for mid-session worktree creation
     generateWorkSummary: (session: Session) => Promise<string | undefined>;
     getThreadMessagesForContext: (session: Session, limit: number, excludePostId?: string) => Promise<ThreadMessage[]>;
     formatContextForClaude: (messages: ThreadMessage[], previousWorkSummary?: string) => string;
-    appendSystemPrompt?: string;
-    githubEmailsStore: { get(platformId: string, username: string): string | undefined };
-    memoryStore: MemoryStore;
-    getPlatformMemoryConfig: (platformId: string) => ResolvedMemoryConfig;
-    isRoutinesEnabled: (platformId: string) => boolean;
-    isWatchesEnabled: (platformId: string) => boolean;
-    getSpendLimits: () => SpendLimits;
-    getClaudeAccount: (accountId: string) => ClaudeAccount | undefined;
-    handleRateLimit: (session: Session, hit: RateLimitHit) => void;
     registerPost: (postId: string, threadId: string) => void;
     updateStickyMessage: () => Promise<void>;
     registerWorktreeUser?: (worktreePath: string, sessionId: string) => void;
@@ -534,80 +509,9 @@ export async function createAndSwitchToWorktree(
       session.isWorktreeOwner = false;
 
       // Restart Claude CLI in the worktree directory if running
-      if (session.claude.isRunning()) {
-        options.stopTyping(session);
-        transitionTo(session, 'restarting');
-        // Await the exit: late events from the dying process would otherwise
-        // land after clearClaudeSessionState() below and repopulate stale state.
-        await session.claude.kill();
-
-        // Flush any pending content
-        await options.flush(session);
-
-        // Generate new session ID for fresh start in new directory
-        const newSessionId = randomUUID();
-        session.claudeSessionId = newSessionId;
-
-        // Create new CLI with new working directory.
-        // Always include the chat-platform prompt + collaborator section so
-        // attribution rules and other conventions don't drop on respawn.
-        // The session-context line is only re-included when Claude still needs
-        // to generate a title (preserves the existing optimization).
-        const needsTitlePrompt = !session.sessionTitle;
-        const memoryConfig = options.getPlatformMemoryConfig(session.platformId);
-        const cliOptions: ClaudeCliOptions = {
-          ...buildRestartCliOptions(session, {
-            chromeEnabled: options.chromeEnabled,
-            permissionTimeoutMs: options.permissionTimeoutMs,
-            // options structurally satisfies RestartContext['ops'].
-            ops: options,
-          }),
-          workingDir: existing.path,
-          permissionMode: effectivePermissionMode({
-            override: session.permissionModeOverride,
-            sessionHasInteractiveOverride: session.forceInteractivePermissions,
-            botWideMode: options.permissionMode,
-          }),
-          sessionId: newSessionId,
-          resume: false,
-          appendSystemPrompt: await buildAppendSystemPrompt(
-            session.platform,
-            session.platformId,
-            existing.path,
-            session.threadId,
-            session.startedBy,
-            session.sessionAllowedUsers,
-            options.appendSystemPrompt ?? '',
-            options.githubEmailsStore,
-            memoryConfig.enabled && memoryConfig.channelLayer ? options.memoryStore : null,
-            { omitSessionContext: !needsTitlePrompt, userAttribution: session.userAttribution },
-          ),
-          // repoRoot keys the repo memory so all worktrees of the repo share it.
-          memory: await resolveSessionMemory(
-            options.memoryStore, memoryConfig, session.platformId, existing.path, repoRoot,
-          ),
-        };
-        // Fresh CLI session (resume: false) — clear accumulated task/tool
-        // state so the new session's task ids can't collide with stale ones.
-        session.messageManager?.clearClaudeSessionState();
-        expectTotalFromZero(session);
-        const newClaude = new ClaudeCli(cliOptions);
-        session.claude = newClaude;
-
-        // Rebind event handlers
-        newClaude.on('event', (e: ClaudeEvent) => options.handleEvent(session.sessionId, e));
-        newClaude.on('exit', (code: number) => options.handleExit(session.sessionId, code, newClaude));
-        newClaude.on('rate-limit', (hit: RateLimitHit) => options.handleRateLimit(session, hit));
-
-        // Start the new CLI
-        newClaude.start();
-        // Respawn succeeded — leave 'restarting' explicitly. A late exit
-        // from the old process is dropped by handleExit's stale-source
-        // check, so nothing else is guaranteed to reset the state. Guarded
-        // so a cancel issued mid-respawn is not clobbered back to 'active'.
-        if (isSessionRestarting(session)) {
-          transitionTo(session, 'active');
-        }
+      if (session.claude.isRunning() && !await options.respawnInNewDirectory(session)) {
+        options.persistSession(session);
+        return;
       }
 
       // Update session header
@@ -716,81 +620,9 @@ export async function createAndSwitchToWorktree(
     }
 
     // If Claude is already running, restart it in the new directory
-    if (session.claude.isRunning()) {
-      options.stopTyping(session);
-      transitionTo(session, 'restarting');
-      // Await the exit: late events from the dying process would otherwise
-      // land after clearClaudeSessionState() below and repopulate stale state.
-      await session.claude.kill();
-
-      // Flush any pending content
-      await options.flush(session);
-
-      // Generate new session ID for fresh start in new directory
-      // (Claude CLI sessions are tied to working directory, can't resume across directories)
-      const newSessionId = randomUUID();
-      session.claudeSessionId = newSessionId;
-
-      // Create new CLI with new working directory.
-      // Always include the chat-platform prompt + collaborator section so
-      // attribution rules and other conventions don't drop on respawn.
-      // Session-context preamble re-included only when Claude still owes a title.
-      const needsTitlePrompt = !session.sessionTitle;
-      const memoryConfig = options.getPlatformMemoryConfig(session.platformId);
-
-      const cliOptions: ClaudeCliOptions = {
-        ...buildRestartCliOptions(session, {
-          chromeEnabled: options.chromeEnabled,
-          permissionTimeoutMs: options.permissionTimeoutMs,
-          // options structurally satisfies RestartContext['ops'].
-          ops: options,
-        }),
-        workingDir: worktreePath,
-        permissionMode: effectivePermissionMode({
-          override: session.permissionModeOverride,
-          sessionHasInteractiveOverride: session.forceInteractivePermissions,
-          botWideMode: options.permissionMode,
-        }),
-        sessionId: newSessionId,
-        resume: false,  // Fresh start - can't resume across directories
-        appendSystemPrompt: await buildAppendSystemPrompt(
-          session.platform,
-          session.platformId,
-          worktreePath,
-          session.threadId,
-          session.startedBy,
-          session.sessionAllowedUsers,
-          options.appendSystemPrompt ?? '',
-          options.githubEmailsStore,
-          memoryConfig.enabled && memoryConfig.channelLayer ? options.memoryStore : null,
-          { omitSessionContext: !needsTitlePrompt, userAttribution: session.userAttribution },
-        ),
-        // repoRoot keys the repo memory so all worktrees of the repo share it.
-        memory: await resolveSessionMemory(
-          options.memoryStore, memoryConfig, session.platformId, worktreePath, repoRoot,
-        ),
-      };
-      // Fresh CLI session (resume: false) — clear accumulated task/tool
-      // state so the new session's task ids can't collide with stale ones.
-      session.messageManager?.clearClaudeSessionState();
-      expectTotalFromZero(session);
-      const newClaude = new ClaudeCli(cliOptions);
-      session.claude = newClaude;
-
-      // Rebind event handlers (use sessionId which is the composite key)
-      newClaude.on('event', (e: ClaudeEvent) => options.handleEvent(session.sessionId, e));
-      newClaude.on('exit', (code: number) => options.handleExit(session.sessionId, code, newClaude));
-      newClaude.on('rate-limit', (hit: RateLimitHit) => options.handleRateLimit(session, hit));
-
-      // Start the new CLI
-      newClaude.start();
-      // Respawn succeeded — leave 'restarting' explicitly. A late exit
-      // from the old process is dropped by handleExit's stale-source
-      // check, so nothing else is guaranteed to reset the state. Guarded
-      // so a cancel issued mid-respawn is not clobbered back to 'active'.
-      if (isSessionRestarting(session)) {
-        transitionTo(session, 'active');
-      }
+    if (session.claude.isRunning() && !await options.respawnInNewDirectory(session)) {
+      options.persistSession(session);
+      return;
     }
 
     // Update session header

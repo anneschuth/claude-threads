@@ -44,7 +44,6 @@ import type { Transcriber } from '../transcription/index.js';
 import * as events from '../operations/events/index.js';
 import * as commands from '../operations/commands/index.js';
 import * as lifecycle from './lifecycle.js';
-import { CHAT_PLATFORM_PROMPT } from './lifecycle.js';
 import { shouldPostLifecycle } from './lifecycle-visibility.js';
 import { deliverLifecycleNotice, updateLifecycleNotice } from './lifecycle-delivery.js';
 import * as worktreeModule from '../operations/worktree/index.js';
@@ -1831,21 +1830,14 @@ export class SessionManager extends EventEmitter {
     const session = this.findSessionByThreadId(threadId);
     if (!session) return;
     await worktreeModule.createAndSwitchToWorktree(session, branch, username, {
-      permissionMode: this.permissionMode,
-      chromeEnabled: this.chromeEnabled,
       worktreeMode: this.worktreeMode,
-      permissionTimeoutMs: this.limits.permissionTimeoutSeconds * 1000,
-      handleEvent: (tid, e) => this.handleEvent(tid, e),
-      handleExit: (tid, code, source) => this.handleExit(tid, code, source),
+      respawnInNewDirectory: (s) => commands.respawnClaude(s, this.getContext(), {
+        actionName: 'Restart Claude in the worktree',
+        newConversation: true,
+      }),
       updateSessionHeader: (s) => this.updateSessionHeader(s),
-      flush: async (s) => {
-        if (s.messageManager) {
-          await s.messageManager.flush();
-        }
-      },
       persistSession: (s) => this.persistSession(s),
       startTyping: (s) => this.startTyping(s),
-      stopTyping: (s) => this.stopTyping(s),
       offerContextPrompt: (s, q, f, e, sender, autoInclude) => contextPrompt.offerContextPrompt(s, q, f, this.getContextPromptHandler(), e, sender, autoInclude),
       buildMessageContent: (text, s, files) => {
         const uploadDir = streaming.getSessionUploadDir(s.platformId, s.threadId);
@@ -1854,15 +1846,6 @@ export class SessionManager extends EventEmitter {
       generateWorkSummary: (s) => commands.generateWorkSummary(s),
       getThreadMessagesForContext: (s, limit, excludePostId) => contextPrompt.getThreadMessagesForContext(s, limit, excludePostId),
       formatContextForClaude: (messages, summary) => contextPrompt.formatContextForClaude(messages, summary),
-      appendSystemPrompt: CHAT_PLATFORM_PROMPT,
-      githubEmailsStore: this.githubEmailsStore,
-      memoryStore: this.memoryStore,
-      getPlatformMemoryConfig: (pid) => this.platformMemory.get(pid) ?? DEFAULT_MEMORY_CONFIG,
-      isRoutinesEnabled: (pid) => this.platformRoutines.get(pid) ?? true,
-      isWatchesEnabled: (pid) => this.platformWatches.get(pid) ?? true,
-      getSpendLimits: () => this.limits,
-      getClaudeAccount: (id) => this.accountPool.get(id),
-      handleRateLimit: (s, hit) => lifecycle.handleRateLimit(s, hit, this.getContext()),
       registerPost: (postId, tid) => this.registerPost(postId, tid),
       updateStickyMessage: () => this.updateStickyMessage(),
       registerWorktreeUser: (path, sid) => this.registerWorktreeUser(path, sid),

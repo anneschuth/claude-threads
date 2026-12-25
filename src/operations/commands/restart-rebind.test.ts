@@ -46,7 +46,7 @@ mock.module('../../claude/cli.js', () => ({
   },
 }));
 
-import { restartClaudeSession, setSessionPermissionMode } from './handler.js';
+import { respawnClaude, restartClaudeSession, setSessionPermissionMode } from './handler.js';
 import type { ClaudeCliOptions } from '../../claude/cli.js';
 import type { Session } from '../../session/types.js';
 import type { SessionContext } from '../session-context/index.js';
@@ -167,8 +167,8 @@ function makePermCtx(): SessionContext {
 
 describe('setSessionPermissionMode — appendSystemPrompt on respawn', () => {
   it('rebuilds the append-system-prompt (session context + attribution note) when the session opted into attribution', async () => {
-    // Regression-defender: !permissions respawns Claude via commonRestartCliOptions,
-    // which does NOT carry appendSystemPrompt. Without an explicit rebuild here,
+    // Regression-defender: !permissions respawns Claude, and --append-system-prompt is
+    // not brought back by --resume. Without an explicit rebuild,
     // the respawned Claude loses the platform context, command list, co-author
     // rules, AND the [@username]: note — silently degrading behavior after a
     // common command. Mirrors what !cd already does.
@@ -179,7 +179,6 @@ describe('setSessionPermissionMode — appendSystemPrompt on respawn', () => {
 
     expect(lastCliOptions?.appendSystemPrompt).toBeDefined();
     expect(lastCliOptions?.appendSystemPrompt).toContain(USER_ATTRIBUTION_NOTE);
-    // Session context is included (omitSessionContext is not set for !permissions).
     expect(lastCliOptions?.appendSystemPrompt).toContain('Working Directory:');
   });
 
@@ -211,5 +210,40 @@ describe('restartClaudeSession', () => {
     expect(claudeEmitter.listenerCount('event')).toBe(1);
     expect(claudeEmitter.listenerCount('exit')).toBe(1);
     expect(claudeEmitter.listenerCount('rate-limit')).toBe(1);
+  });
+});
+
+describe('respawnClaude', () => {
+  it('keeps the pooled account and starts a new conversation in the new directory', async () => {
+    const session = makePermSession(false);
+    session.claudeAccountId = 'acc-1';
+    session.lifecycle.hasClaudeResponded = true;
+    session.workingDir = '/repo-worktrees/feature';
+    session.budget = { spentUsd: 4, lastTotalUsd: 4 };
+    const ctx = makePermCtx();
+    ctx.ops.getClaudeAccount = (id) => ({ id, home: `/accounts/${id}` });
+
+    expect(await respawnClaude(session, ctx, { actionName: 'test', newConversation: true })).toBe(true);
+
+    expect(lastCliOptions?.account).toEqual({ id: 'acc-1', home: '/accounts/acc-1', apiKey: undefined });
+    expect(lastCliOptions?.workingDir).toBe('/repo-worktrees/feature');
+    expect(lastCliOptions?.resume).toBe(false);
+    expect(lastCliOptions?.sessionId).toBe(session.claudeSessionId);
+    expect(session.claudeSessionId).not.toBe('uuid-1');
+    // A new conversation counts its cost from zero.
+    expect(session.budget).toEqual({ spentUsd: 4, lastTotalUsd: 0 });
+  });
+
+  it('resumes the conversation in place, but only once Claude has responded', async () => {
+    const session = makePermSession(false);
+    const ctx = makePermCtx();
+
+    await respawnClaude(session, ctx, { actionName: 'test' });
+    expect(lastCliOptions?.resume).toBe(false);
+
+    session.lifecycle.hasClaudeResponded = true;
+    await respawnClaude(session, ctx, { actionName: 'test' });
+    expect(lastCliOptions?.resume).toBe(true);
+    expect(lastCliOptions?.sessionId).toBe('uuid-1');
   });
 });
