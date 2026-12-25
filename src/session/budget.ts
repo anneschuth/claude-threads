@@ -93,9 +93,11 @@ export function handOverToPerson(holder: BudgetHolder & Parameters<typeof releas
 }
 
 /**
- * The next CLI process reports its cost from zero: it starts a new
- * conversation, or resumes one whose process was killed before it could save
- * the total. A lower total gives that away by itself, a higher one does not.
+ * Count the next total as a whole. For a new conversation, and for a resume
+ * after a SIGKILL: the CLI saves its total when it exits, so then it continues
+ * from zero or from an older save. In that last case the tally comes out too
+ * high, which stops Claude early rather than late. A total below the last one
+ * gives a restart away by itself, a higher one does not.
  */
 export function expectTotalFromZero(holder: BudgetHolder): void {
   holder.budget = { ...holder.budget, lastTotalUsd: 0 };

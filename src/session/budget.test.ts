@@ -249,6 +249,7 @@ describe('taking over from a routine', () => {
   test('restarts Claude with the limit of the session, not of the routine', async () => {
     const s = setup({ sessionBudgetUsd: 5, unattendedBudgetUsd: 1 }, record());
     await fireRoutine(routine(), PLATFORM, s.ctx);
+    await received('do the rounds');
     const session = sessions.get(KEY)!;
     session.lifecycle.hasClaudeResponded = true;
     await endTurn(session, s, result(0.8));
@@ -260,6 +261,7 @@ describe('taking over from a routine', () => {
   test('during the turn: the notice does not present the old budget as the current one', async () => {
     const s = setup(s0, record());
     await fireRoutine(routine(), PLATFORM, s.ctx);
+    await received('do the rounds');
     const session = sessions.get(KEY)!;
     session.lifecycle.hasClaudeResponded = true;
     await lifecycle.sendFollowUp(session, 'during the turn', undefined, s.ctx, 'anne');
@@ -274,6 +276,7 @@ describe('taking over from a routine', () => {
   test('does not restart Claude when the limits are the same', async () => {
     const s = setup({ sessionBudgetUsd: 1, unattendedBudgetUsd: 1 }, record());
     await fireRoutine(routine(), PLATFORM, s.ctx);
+    await received('do the rounds');
     const session = sessions.get(KEY)!;
     session.lifecycle.hasClaudeResponded = true;
     await endTurn(session, s, result(0.2));
