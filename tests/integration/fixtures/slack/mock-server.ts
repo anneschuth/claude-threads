@@ -226,6 +226,7 @@ const READ_METHOD_PATHS = new Set([
   '/api/conversations.replies',
   '/api/conversations.info',
   '/api/conversations.members',
+  '/api/conversations.list',
   '/api/reactions.get',
   '/api/pins.list',
   '/api/files.info',
@@ -684,6 +685,18 @@ export class SlackMockServer extends EventEmitter {
           return this.handleConversationsHistory(url.searchParams, body);
         case '/api/conversations.info':
           return this.handleConversationsInfo(url.searchParams, body);
+        case '/api/conversations.list':
+          // Slack hides private channels the app is not in.
+          return this.jsonResponse({
+            ok: true,
+            channels: [...this.state.channels.values()].filter((c) => c.is_member || !c.is_private),
+          });
+        case '/api/conversations.join': {
+          const channel = this.state.channels.get(String(body.channel));
+          if (!channel || channel.is_private) return this.jsonResponse({ ok: false, error: 'channel_not_found' });
+          channel.is_member = true;
+          return this.jsonResponse({ ok: true, channel });
+        }
 
         // Reactions
         case '/api/reactions.add':

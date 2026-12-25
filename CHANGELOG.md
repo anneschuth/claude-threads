@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **An agent can set up claude-threads.** `claude-threads setup --json` does what it can by itself and then reports one next step: what to ask the person, and which command to run with the answer. It finds the channel from a pasted link, lets only you use the bot, and is ready once Claude has answered you there. In Slack you paste one slash command and read back a code, and setup makes the app itself with Slack's own CLI. Where a token does have to be pasted, it goes into a page on your own computer or your own terminal, never through the agent.
+- **`claude-threads doctor`** checks every link between your message and Claude's answer and names a fix for each problem. `--json` for agents.
+- **`claude-threads service install`** starts the bot with your computer: a LaunchAgent on macOS, a systemd user service on Linux.
+- The Slack app manifest asks for `channels:join`, so setup can add the bot to a public channel. Existing apps don't need it.
+
 ### Fixed
 - **`workingDir` in the config is used.** The setup wizard asked for a default working directory, but the bot always worked in the directory it was started in. ⚠️ If you start the bot somewhere else than the `workingDir` in your `config.yaml`, new sessions now start in the configured directory. The bot names both at startup. A `workingDir` that does not exist is reported and ignored.
 - **A headless bot that cannot connect to any platform exits with an error.** It used to log "Bot ready and listening for messages" and stay up without hearing anything. Now a supervisor can retry, for example when the network is not up yet at boot.

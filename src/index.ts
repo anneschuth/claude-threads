@@ -35,6 +35,7 @@ import {
 import { resolveAllowedUsers, resolveBotWorkingDir, configFromCliArgs } from './config/startup.js';
 import type { CliArgs } from './config/index.js';
 import { runOnboarding } from './onboarding.js';
+import { isSetupCommand, recordConnected, runSetupCommand, SETUP_HELP } from './setup/index.js';
 import { MattermostClient, SlackClient, type PlatformClient, type PlatformPost, type PlatformUser } from './platform/index.js';
 import { SessionManager } from './session/index.js';
 import { createTranscriber } from './transcription/index.js';
@@ -197,7 +198,17 @@ program
   .option('--auto-restart', 'Enable auto-restart on updates (default when autoUpdate enabled)')
   .option('--no-auto-restart', 'Disable auto-restart on updates')
   .option('--headless', 'Run without interactive UI (logs to stdout)')
-  .parse();
+  .addHelpText('after', SETUP_HELP);
+
+// `setup`, `doctor` and `service` do their work and exit; only the wizard goes
+// on to start the bot.
+let argv = process.argv.slice(2);
+if (isSetupCommand(argv)) {
+  const code = await runSetupCommand(argv, !!process.stdin.isTTY && !!process.stdout.isTTY);
+  if (code !== 'wizard') process.exit(code);
+  argv = ['--setup'];
+}
+program.parse(argv, { from: 'user' });
 
 const opts = program.opts();
 
@@ -1239,6 +1250,7 @@ async function startWithoutDaemon() {
 
   // Mark UI as ready
   ui.setReady();
+  recordConnected(successfulConnections.map((r) => (r as PromiseFulfilledResult<{ id: string }>).value.id));
 
   // One free /usage probe per account: does it have claude.ai connectors
   // that sessions will not get (#560)? Logs and a sticky chip if so.

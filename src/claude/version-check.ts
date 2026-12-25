@@ -382,12 +382,13 @@ export function parseSignedIn(output: string): boolean | null {
 }
 
 /** Ask the CLI whether it is signed in. Null means unknown; callers stay quiet then. */
-export function isClaudeSignedIn(claudePath: string = getClaudePath()): boolean | null {
+export function isClaudeSignedIn(claudePath: string = getClaudePath(), env: NodeJS.ProcessEnv = process.env): boolean | null {
   try {
     return parseSignedIn(execSync(`"${claudePath}" auth status --json`, {
       encoding: 'utf8',
       timeout: 10_000,
       stdio: ['ignore', 'pipe', 'pipe'],
+      env,
     }));
   } catch (err) {
     // Exits 1 when signed out, with the status still on stdout.

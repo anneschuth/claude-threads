@@ -1,0 +1,7 @@
+{
+  "name": "claude-threads",
+  "description": "Set up claude-threads, add a channel, or find out why the bot does not answer",
+  "homepage": "https://claude-threads.run",
+  "repository": "https://github.com/anneschuth/claude-threads",
+  "license": "Apache-2.0"
+}

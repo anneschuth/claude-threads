@@ -165,6 +165,26 @@ platforms:
 
 Configuration is stored in YAML only - no `.env` file support.
 
+## Setup commands
+
+`claude-threads setup | doctor | service` live in `src/setup/` and exit before the bot starts.
+
+| File | Role |
+|------|------|
+| `src/setup/setup.ts` | `setup --json`: one run, one report with exactly one next step. |
+| `src/setup/doctor.ts` | The checks behind `doctor`, also used by setup for Claude Code. |
+| `src/setup/service.ts` | launchd, systemd user service, or a detached process; `botEnv` is the environment the bot gets. |
+| `src/setup/slack-cli.ts` | Makes the Slack app with Slack's CLI; the tokens arrive through its deploy hook. |
+| `src/setup/token-form.ts` | The page on 127.0.0.1 and the hidden terminal prompt for tokens. |
+| `src/setup/chat-api.ts` | Calls to Mattermost and Slack, shared with the wizard. |
+| `src/setup/bot-status.ts` | Written by the running bot: connected platforms and the last answer. |
+
+Invariants:
+- A token never appears in a report, an argument or an error message.
+- Setup never writes an empty `allowedUsers` or `bypass`. A name found by display name is confirmed by username first, because anyone can pick a display name.
+- `ready` means Claude answered an attended turn, not that a process runs.
+- `tests/service-e2e` installs a real service and only runs with `SERVICE_E2E=1` (CI does, on Linux and macOS).
+
 ## Multi-Account Claude Support (opt-in)
 
 By default every session spawns `claude` with the bot's own `process.env`, so

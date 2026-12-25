@@ -1,11 +1,10 @@
 import { describe, test, expect, beforeEach, afterEach, mock } from 'bun:test';
 import {
   deriveDisplayName,
-  validateMattermostCredentials,
-  validateSlackCredentials,
   pruneDefaultFalseFlags,
   unmanagedFields,
 } from './onboarding.js';
+import { validateMattermostCredentials, validateSlackCredentials } from './setup/chat-api.js';
 import type { Config, PlatformInstanceConfig } from './config/index.js';
 
 // Store original fetch to restore after tests
