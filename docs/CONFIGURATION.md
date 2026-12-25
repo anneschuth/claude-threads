@@ -866,6 +866,54 @@ in a channel with untrusted members accordingly, and be especially deliberate
 about combining watches with `skipPermissions: true`, which lets the fired
 session act without human tool approval.
 
+### Pull requests (`pullRequests`, default: enabled)
+
+When a session opens a GitHub pull request with `gh pr create` (or with an MCP
+tool whose name ends in `create_pull_request`), the bot follows it and reports
+in the session's thread:
+
+- the checks of the latest push, once all of them are done: which failed, or
+  that they passed
+- reviews, and comments from people with a role in the repository. Comments
+  from others, such as coverage bots, are left out
+- a conflict with the base branch
+- the merge, or that it was closed. After that it stops following
+
+```yaml
+platforms:
+  - id: mattermost-main
+    # ...
+    pullRequests: true          # default; `false` follows nothing
+```
+
+If there is something to fix, the post offers a 👍. Reacting hands the finding
+to Claude in the same session, as a message from you, and resumes the session if
+it had timed out. Whoever may send a message in that thread may do this. Claude
+never starts by itself: what others write on a pull request is not a reason to
+run anything, and Claude is told to treat it as information.
+
+Commands, which also work while the session is paused:
+
+- `!pr` lists what this thread follows
+- `!pr follow <url>` follows any pull request the bot can read
+- `!pr unfollow <number>` stops
+
+Good to know:
+
+- It uses the `gh` CLI on the bot's machine, with the login the session itself
+  uses. With an [account pool](#claude-accounts-optional-multi-account-mode) that is the `gh` login under the
+  account's `home`. Without a working `gh` nothing is posted; the log says why.
+- It asks GitHub once a minute while checks run, and less often as a pull
+  request goes quiet. After two weeks without news it stops and
+  says so. It also stops when looking up or posting has failed for three days. Nothing is asked while Claude is working in the thread.
+- Remarks made from the same GitHub account while Claude was working count as
+  Claude's own and are not reported.
+- `!stop` ends the following along with the session.
+- Up to 25 pull requests per platform, stored in
+  `~/.config/claude-threads/pull-requests.yaml` (0600; override with
+  `CLAUDE_THREADS_PULL_REQUESTS_PATH`). GitHub Enterprise and other hosts are
+  not supported.
+
 ### Agent tools (memory / routines / watches from inside a session)
 
 When a feature above is enabled, Claude's own tool list inside a session

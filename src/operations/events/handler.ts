@@ -19,6 +19,7 @@ import { createLogger } from '../../utils/logger.js';
 import { auditDetailForTool, auditLog, isAuditEnabled } from '../../persistence/audit-log.js';
 import { createSessionLog } from '../../utils/session-log.js';
 import { extractPullRequestUrl } from '../../utils/pr-detector.js';
+import { trackOpenedPullRequests } from '../../pull-requests/detect.js';
 import { changeDirectory, reportBug } from '../commands/index.js';
 import { buildWorktreeListMessage } from '../worktree/index.js';
 import { postBudgetReached, recordSpend } from '../../session/budget.js';
@@ -151,6 +152,35 @@ function extractAndUpdatePullRequest(
   }
 }
 
+/**
+ * Start following a pull request the moment Claude has opened it. Subagents
+ * count, theirs are this session's too. Silent on purpose: the follower says so
+ * in the thread once it has been able to read the pull request.
+ */
+function followOpenedPullRequests(session: Session, event: ClaudeEvent, ctx: SessionContext): void {
+  for (const pr of trackOpenedPullRequests(session, event)) {
+    if (!ctx.ops.isPullRequestsEnabled(session.platformId)) return;
+    ctx.state.pullRequestsStore.add(session.platformId, {
+      ...pr,
+      threadId: session.threadId,
+      followedBy: session.startedBy,
+      source: 'session',
+      claudeAccountId: session.claudeAccountId,
+    }).then(
+      (result) => {
+        if (!result.ok) {
+          // Claude was told that the bot follows what it opens, so say it here.
+          sessionLog(session).warn(`Not following ${pr.url}: ${result.error}`);
+          const link = session.platform.getFormatter().formatLink(`PR #${pr.number}`, pr.url);
+          post(session, 'warning', `Not following ${link}: ${result.error}`)
+            .catch((err) => sessionLog(session).warn(`Could not post: ${(err as Error).message}`));
+        } else if (result.created) sessionLog(session).info(`🔀 Following ${pr.url}`);
+      },
+      (err) => sessionLog(session).warn(`Could not start following ${pr.url}: ${(err as Error).message}`),
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Pre/Post Processing for MessageManager integration
 // ---------------------------------------------------------------------------
@@ -218,6 +248,7 @@ export function handleEventPreProcessing(
   resetSessionActivity(session);
   clearStallNotice(session);
   trackOpenToolUses(session, event);
+  followOpenedPullRequests(session, event, ctx);
 
   // Most turns are opened by handleUserMessage, but not all: the first prompt,
   // an approval sent over stdin, and a message queued during the previous turn

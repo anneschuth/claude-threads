@@ -96,6 +96,12 @@ export function createMockSessionContext(makePlatform: () => import('../platform
         update: mock(() => Promise.resolve(undefined)),
         remove: mock(() => Promise.resolve(undefined)),
       } as unknown as SessionContext['state']['watchesStore'],
+      pullRequestsStore: {
+        list: mock(() => []),
+        listThread: mock(() => []),
+        add: mock(() => Promise.resolve({ ok: true, created: true })),
+        remove: mock(() => Promise.resolve(undefined)),
+      } as unknown as SessionContext['state']['pullRequestsStore'],
       isShuttingDown: false,
     },
     ops: {
@@ -140,6 +146,7 @@ export function createMockSessionContext(makePlatform: () => import('../platform
       getPlatformMemoryConfig: mock(() => ({ enabled: false, repoLayer: false, channelLayer: false, distillation: false })),
       isRoutinesEnabled: mock(() => true),
       isWatchesEnabled: mock(() => true),
+      isPullRequestsEnabled: mock(() => true),
       fireRoutineNow: mock(() => Promise.resolve({ status: 'ok' as const })),
     },
   };

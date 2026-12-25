@@ -14,6 +14,7 @@ function createMockContext(): SessionContext {
       memoryStore: {} as never,
       routinesStore: {} as never,
       watchesStore: {} as never,
+      pullRequestsStore: {} as never,
       isShuttingDown: false,
     },
     config: {

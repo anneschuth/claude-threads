@@ -350,6 +350,21 @@ const handleWatches: CommandHandler = async (ctx, args) => {
 };
 
 /**
+ * Handle !pr command: the pull requests followed in this thread. In a paused
+ * thread message-handler.ts calls the manager itself.
+ */
+const handlePullRequests: CommandHandler = async (ctx, args) => {
+  if (ctx.commandContext === 'first-message') {
+    return { handled: false }; // Needs an existing session
+  }
+  if (!ctx.isAllowed) {
+    return { handled: true };
+  }
+  await ctx.sessionManager.managePullRequests(ctx.client.platformId, ctx.threadId, args, ctx.username);
+  return { handled: true };
+};
+
+/**
  * Handle !cd command.
  */
 const handleCd: CommandHandler = async (ctx, args) => {
@@ -664,6 +679,7 @@ handlers.set('routine', handleRoutine);
 handlers.set('routines', handleRoutines);
 handlers.set('watch', handleWatch);
 handlers.set('watches', handleWatches);
+handlers.set('pr', handlePullRequests);
 handlers.set('cd', handleCd);
 handlers.set('permissions', handlePermissions);
 handlers.set('mentions', handleMentions);

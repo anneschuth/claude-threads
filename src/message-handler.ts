@@ -417,6 +417,14 @@ export async function handleMessage(
           return;
         }
 
+        // Belongs to the thread, not to the session: a pull request is often
+        // still followed when its session has timed out. Not in the set below,
+        // because it is no first-message command.
+        if (pausedParsed.command === 'pr') {
+          await session.managePullRequests(platformId, threadRoot, pausedParsed.args, username);
+          return;
+        }
+
         // ⚠️ An explicit allowlist, NOT `worksInFirstMessage`. The two are not
         // the same question: `worksInFirstMessage` means "can appear before a
         // session exists", and `!worktree remove` / `cleanup` / `off` qualify
