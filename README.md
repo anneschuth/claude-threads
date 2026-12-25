@@ -6,8 +6,6 @@
   <img src="https://raw.githubusercontent.com/anneschuth/claude-threads/main/website/assets/logo.svg" alt="claude-threads logo: the letters ct laid out in one red thread" width="200">
 </p>
 
-<p align="center"><sub>Claude Code × Slack &amp; Mattermost</sub></p>
-
 <p align="center">
   <a href="https://claude-threads.run"><strong>claude-threads.run</strong></a>
 </p>
@@ -20,9 +18,9 @@
 [![Node](https://img.shields.io/node/v/claude-threads.svg)](https://nodejs.org/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/anneschuth/claude-threads/pulls)
 
-**Run Claude Code from your team's chat.** The bot lives on your machine, next to your checkout and your local tools. Sessions stream live into Slack or Mattermost threads where teammates watch and steer what Claude does. No cloud sandbox and no enterprise plan required: it works with the Claude subscription or API key you already have.
+**Work on code with Claude, together, in your team chat.** Mention Claude in a Slack or Mattermost channel and it gets to work in a thread. Your colleagues see what it does while it does it, and anyone you let in can answer its questions or change its course.
 
-> _Think of it as screen-sharing for AI pair programming, but everyone can type._
+claude-threads is free and open source. It runs on your own machine and uses the Claude subscription or API key you already have.
 
 <table>
   <tr>
@@ -37,34 +35,53 @@
 
 ## How it works
 
-1. Mention the bot in a channel: `@claude fix the flaky test in ci.yml`
-2. It spawns a real Claude Code session in a working directory on your machine.
-3. Everything streams into the thread: output, diffs, task lists, permission prompts.
-4. Steer by replying in the thread or reacting with emoji. Anyone you invite can do the same.
+1. Someone writes `@claude fix the flaky test in ci.yml` in your channel.
+2. Claude Code starts on your machine, in the project folder you picked, and works in the thread where everyone can follow.
+3. You steer by replying. Permissions and questions take an emoji.
 
-## Features
+## What you can do with it
 
-- **Live streaming** - Responses, tool calls, diffs, and a sticky task list render in the thread as the session runs
-- **Slack and Mattermost** - Connect multiple workspaces at once. Mattermost support means this also works where chat is self-hosted and cloud assistants cannot go
-- **A session per thread** - Concurrent sessions, each with its own working directory, resumed automatically after a bot restart
-- **Your machine, your setup** - Sessions use your local checkout plus whatever MCP servers and plugins you already configured
-- **Your existing subscription** - Any Claude Pro/Max account or API key works. An optional multi-account pool routes each new session to the account with the most subscription headroom and cools down rate-limited ones ([docs](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#claude-accounts-optional-multi-account-mode))
-- **Permission control by emoji** - `default` prompts the thread for every tool use (👍/✅/👎), `auto` lets Claude's classifier approve low-risk actions, `bypass` skips prompts entirely. Switch per session with `!permissions`
-- **Collaboration** - `!invite` teammates into a session; commits Claude makes get `Co-Authored-By:` trailers for everyone involved
-- **A real chat citizen** - Nine MCP tools let Claude post files, follow permalinks, react, and DM, each behind its own guardrail (see [What Claude can do in your chat](#what-claude-can-do-in-your-chat))
-- **Git worktrees** - `!worktree feature/foo` isolates Claude's changes on a branch
-- **Memory** - Channels learn over time: `!remember` saves shared team notes every session sees, sessions distill durable facts when they end, and Claude's native auto-memory keeps per-repo project knowledge — all scoped per channel ([docs](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#memory-memory-default-fully-enabled))
-- **Routines** - `!routine every weekday at 9am, summarize open threads` schedules recurring work; runs post as new threads in the channel, or resume the paused session you name ("every hour, in this thread, ..."), confirmed before saving and managed with `!routines` ([docs](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#routines-routines-default-enabled))
-- **Watches** - `!watch when someone reports an incident, triage it` reacts to matching channel messages: a free keyword prefilter plus a semantic check fire a session right in the triggering thread ([docs](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#watches-watches-default-enabled))
-- **Files both ways** - Drop any file into the chat for Claude to read, with full multimodal for images and PDFs; Claude posts screenshots, plots, or PDFs back with `send_file` (100 MB cap)
-- **Voice notes** - With `transcription:` configured (ElevenLabs Scribe), an audio clip is transcribed before Claude sees it and the transcript is echoed into the thread; see [Configuration](docs/CONFIGURATION.md#transcription-transcription)
-- **Quiet mode and verbosity dials** - `!mentions on` makes a session respond only when mentioned; session headers and the channel sticky each have `full`/`minimal`/`hidden` modes
-- **Runs on macOS, Linux, and Windows** - natively or inside WSL; on native Windows, auto-restart needs Git for Windows' bash
-- **Auto-update** - The bot watches npm for new versions; `!update now` applies one from chat
+**Let it work while everyone is asleep.** A routine starts a new thread on a schedule, or wakes a paused session that still knows what you agreed yesterday. ([Routines](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#routines-routines-default-enabled))
+
+```
+!routine every hour, in this thread, check the migration and continue or report
+```
+
+**Bring in a colleague.** Anyone you invite types along in the same session. A message from someone who isn't on the list waits until one of you lets it through, and commits credit everyone who took part.
+
+```
+!invite @karim
+```
+
+**Have it react by itself.** Set a watch, and a message that fits the description gets Claude in the thread right away. ([Watches](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#watches-watches-default-enabled))
+
+```
+!watch when someone reports a checkout problem, find the cause
+```
+
+**Tell it once.** A note you save counts for the whole channel, in every session after it. Claude also keeps its own notes per repository. ([Memory](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#memory-memory-default-fully-enabled))
+
+```
+!remember we never deploy on Fridays
+```
+
+### Also in there
+
+- Claude asks before it uses a tool, unless you choose otherwise. `!permissions auto` lets a classifier approve low-risk actions and `!permissions bypass` skips the questions.
+- For bigger work, Claude can show its plan first. You approve it with a 👍, or say what you'd change.
+- Each thread is its own session, so several can run at once. They come back with their history after a restart of the bot.
+- `!worktree` puts a thread in its own copy of the code, so sessions don't get in each other's way.
+- Images, PDFs and other files go in, and files up to 100 MB come back.
+- Send a voice note and Claude works from the transcript (needs an ElevenLabs key, see [Transcription](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#transcription-transcription)).
+- Your MCP servers, plugins and skills work without extra setup.
+- With several Claude accounts, a new session goes to the one with the most room left ([accounts](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#claude-accounts-optional-multi-account-mode)).
+- One bot can serve several Slack and Mattermost workspaces.
+- `!mentions on` keeps Claude quiet until someone mentions it. Session headers and the channel's sticky message can be made smaller or hidden.
+- It runs on macOS, Linux and Windows, natively or in WSL. On native Windows, auto-restart needs the bash that comes with Git for Windows.
 
 ## What Claude can do in your chat
 
-Each session runs its own MCP server, giving Claude tools that act on the chat platform. Every tool carries its own guardrail; nothing reaches beyond the channels the bot can already see.
+Claude gets a few tools for the chat itself. Each has its own limit, and none reaches beyond the channels the bot can already see.
 
 | Tool                   | What Claude does with it                              | Guardrail                                                     |
 | :--------------------- | :---------------------------------------------------- | :------------------------------------------------------------ |
@@ -80,7 +97,7 @@ Each session runs its own MCP server, giving Claude tools that act on the chat p
 
 The full reference, including inputs and scoping rules, is in [docs/MCP-TOOLS.md](https://github.com/anneschuth/claude-threads/blob/main/docs/MCP-TOOLS.md).
 
-## Quick Start
+## Set it up
 
 ```bash
 # Install (pick one)
@@ -92,12 +109,12 @@ cd /your/project
 claude-threads
 ```
 
-The interactive wizard configures your Slack or Mattermost bot, tests the credentials, and gets you running in minutes. For creating the bot account itself, follow the [Setup Guide](https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md).
+A wizard asks for your chat details the first time and tests them. Creating the bot account is the most work, and the [Setup Guide](https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md) walks you through it for each platform.
 
-**Prerequisites**
+**You need**
 
 - **Bun 1.2.21+** or **Node 22+** - [Install Bun](https://bun.sh/) or [Install Node](https://nodejs.org/)
-- **Claude Code CLI** - test with `claude --version` (needs a subscription or API key)
+- **Claude Code**, signed in with a subscription or an API key - check with `claude --version`
 
 Then mention the bot in your channel:
 
@@ -182,9 +199,9 @@ Restrict who can use the bot during setup, or reconfigure later with `claude-thr
 
 Who may do what (start sessions, react to permission prompts, approve guest messages) is written down in the [authorization model](https://github.com/anneschuth/claude-threads/blob/main/SECURITY.md).
 
-## How it compares
+## claude-threads and Claude Tag
 
-[Claude Tag](https://claude.com/docs/claude-tag/overview) is Anthropic's own Claude for Slack. Both remember things per channel, run on a schedule, react to messages that don't mention them, and let several people steer one thread. This is where they differ:
+[Claude Tag](https://claude.com/docs/claude-tag/overview) is Anthropic's own Claude for Slack. Both have channel memory, schedules and threads you share with colleagues. Your choice mostly comes down to this:
 
 |                        | claude-threads | Claude Tag |
 | :--------------------- | :------------- | :--------- |
@@ -192,25 +209,30 @@ Who may do what (start sessions, react to permission prompts, approve guest mess
 | Chat                   | Slack and Mattermost, several workspaces at once | Slack |
 | What you need          | Claude Code signed in with a subscription, or an API key | A Team or Enterprise plan; usage is billed to the organization, no seat needed per person |
 | Approving actions      | Asks in the thread by default; auto mode or no prompts per session | Auto mode with a checker on each action; admins set the rules beforehand |
+| Keeping it running     | You install the bot yourself, and it's off when your computer is | Nothing to host; keeps working when your computer is off |
+
+Claude Tag also has spend limits, and follows a pull request after opening it.
+
+<details>
+<summary>Code, tools, schedules and costs</summary>
+
+|                        | claude-threads | Claude Tag |
+| :--------------------- | :------------- | :--------- |
 | Code                   | Any checkout on the machine, whichever host it came from | Clones GitHub repositories and opens draft pull requests; GitLab through its API only |
 | Tools and settings     | Your own Claude Code setup: MCP servers, plugins, hooks, settings | Admins connect tools per channel, credentials stay out of the sandbox; `CLAUDE.md` and skills in the repository are read, `.mcp.json` and hooks aren't |
 | Schedules              | Follow your time zone, daylight saving time included | Fixed UTC time |
-| Computer off           | The bot is off too; sessions come back with their history when it restarts | Keeps working |
-| Upkeep                 | You install the bot and keep it running | Nothing to host |
 | Costs and control      | Allowed users and an optional audit log on your machine; no spend limits | Spend limits and central administration |
 | After the pull request | Ask in the thread, or set a routine to check on it | Follows the pull request by itself; can also publish results as a web page |
 
-The full Claude Code permission model lives in the thread: every tool use can prompt for 👍/✅/👎 approval, with three modes switchable mid-session. Sessions are multiplayer: `!invite` teammates while Claude works, messages from uninvited users are gated behind approval, and commits credit everyone involved as co-author. An optional [account pool](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#claude-accounts-optional-multi-account-mode) routes each new session to the Claude subscription with the most headroom and cools down rate-limited ones. And nothing assumes GitHub — the session works against any local checkout, whatever its host.
+</details>
 
-Checked on December 25, 2026. If something has gone stale, [open an issue](https://github.com/anneschuth/claude-threads/issues).
+Checked on December 25, 2026. If something is out of date, [open an issue](https://github.com/anneschuth/claude-threads/issues).
 
 ## Staying connected
 
-If the connection to Slack or Mattermost drops, the bot reconnects with
-exponential backoff. When those attempts run out it does **not** sit there
-alive with a dead socket — that "active but deaf" state looks healthy to a
-supervisor and looks broken to everyone in the channel. By default it waits a
-minute, resets, and keeps trying, which recovers on its own.
+If the connection to Slack or Mattermost drops, the bot reconnects, waiting
+longer after each attempt. When those attempts run out it waits a minute and
+starts over, so it recovers on its own.
 
 Running under systemd or another supervisor? Set `reconnectPolicy: exit` on
 the platform and the bot shuts down cleanly and exits non-zero instead, so
@@ -243,7 +265,7 @@ The bot checks npm for new versions on its own and offers the update in chat.
 
 ## Support the Project
 
-claude-threads is free and open source, and will stay that way. It is developed and maintained by [Axolotl Systems](https://axolotl.systems). If the bot is useful to you, consider [sponsoring on GitHub](https://github.com/sponsors/axolotl-systems) — even a small amount helps keep development going.
+claude-threads is free and open source, and will stay that way. It is developed and maintained by [Axolotl Systems](https://axolotl.systems). If the bot is useful to you, consider [sponsoring on GitHub](https://github.com/sponsors/axolotl-systems) (even a small amount helps keep development going).
 
 **Using claude-threads at work?** If your team relies on this bot day-to-day, ask whether your organization can sponsor it. Many organizations (especially in the public sector) have policies that encourage supporting the open source they depend on, and a single organizational sponsorship goes a long way. Need an invoice or a different payment route? [Open an issue](https://github.com/anneschuth/claude-threads/issues) or reach out.
 
