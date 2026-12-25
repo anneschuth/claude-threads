@@ -25,7 +25,9 @@ export class SlackFormatter implements PlatformFormatter {
   }
 
   formatCode(text: string): string {
-    return `\`${text}\``;
+    // A backtick or a line break would end the code span early, and what follows
+    // would read as text of the bot itself.
+    return `\`${text.replace(/`/g, "'").replace(/\s*[\r\n]+\s*/g, ' ')}\``;
   }
 
   formatCodeBlock(code: string, _language?: string): string {

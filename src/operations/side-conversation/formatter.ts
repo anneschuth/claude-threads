@@ -7,6 +7,7 @@
  */
 
 import type { SideConversation } from '../../session/types.js';
+import { neutralizeFileMentions } from '../../utils/untrusted-text.js';
 
 /**
  * Format side conversations as context for Claude.
@@ -36,7 +37,7 @@ export function formatSideConversationsForClaude(conversations: SideConversation
       : conv.message;
 
     // Sanitize to prevent tag injection
-    const sanitized = content.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const sanitized = neutralizeFileMentions(content).replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
     const age = formatRelativeTime(conv.timestamp);
     lines.push(`- @${conv.fromUser} to @${conv.mentionedUser} (${age}): ${sanitized}`);

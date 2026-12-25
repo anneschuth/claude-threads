@@ -15,6 +15,10 @@ env:
   # Bump in lockstep with .github/workflows/ci.yml.
   BUN_VERSION: 1.4.2
 
+# Nothing here writes to the repository; dispatch-status asks for its own scope.
+permissions:
+  contents: read
+
 jobs:
   integration:
     runs-on: ubuntu-latest

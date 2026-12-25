@@ -182,6 +182,36 @@ describe('handlePluginList', () => {
   });
 });
 
+describe('who may manage plugins', () => {
+  function guestSession(spies: SessionSpies): Session {
+    const session = makeSession(spies);
+    session.sessionAllowedUsers.add('guest');
+    session.platform.isUserAllowed = (name: string) => name === 'alice';
+    const formatter = session.platform.getFormatter();
+    session.platform.getFormatter = () => ({ ...formatter, formatUserMention: (u: string) => `@${u}` });
+    return session;
+  }
+
+  it.each([['install', handlePluginInstall], ['uninstall', handlePluginUninstall]] as const)(
+    'an invited guest may not %s one',
+    async (_name, run) => {
+      crossSpawnMock.mockClear();
+      const spies = { createdMessages: [] };
+      await run(guestSession(spies), 'some-plugin', 'guest', makeCtx());
+      expect(crossSpawnMock).not.toHaveBeenCalled();
+      expect(spies.createdMessages.join('\n')).toContain('Only @alice or allowed users can');
+    },
+  );
+
+  it('a name that reads as an option is refused', async () => {
+    crossSpawnMock.mockClear();
+    const spies = { createdMessages: [] };
+    await handlePluginInstall(guestSession(spies), '--scope=user', 'alice', makeCtx());
+    expect(crossSpawnMock).not.toHaveBeenCalled();
+    expect(spies.createdMessages.join('\n')).toContain('Invalid plugin name');
+  });
+});
+
 describe('handlePluginInstall (failure branch only)', () => {
   // The success branch calls restartClaudeSession which pulls in the real
   // Claude CLI module — covered by integration tests, skipped here.

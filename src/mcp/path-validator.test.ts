@@ -223,3 +223,34 @@ describe('validateOutboundPath', () => {
     expect(result.ok).toBe(false);
   });
 });
+
+describe('credential files under a home directory', () => {
+  let home: string;
+  const before = process.env.HOME;
+
+  beforeAll(async () => {
+    home = await realpath(await mkdtemp(join(tmpdir(), 'path-validator-home-')));
+    for (const file of ['.ssh/id_ed25519', '.config/claude-threads/config.yaml', '.claude/.credentials.json', 'notes.txt', 'proj/.npmrc']) {
+      await mkdir(join(home, file, '..'), { recursive: true });
+      await writeFile(join(home, file), 'x');
+    }
+    await symlink(join(home, '.ssh/id_ed25519'), join(home, 'harmless.txt'));
+    process.env.HOME = home;
+  });
+  afterAll(async () => {
+    process.env.HOME = before;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  it.each(['.ssh/id_ed25519', '.config/claude-threads/config.yaml', '.claude/.credentials.json', 'harmless.txt'])(
+    'refuses %s for a session that works in the home directory',
+    async (file) => {
+      const result = await validateOutboundPath(join(home, file), { allowedRoots: [home], maxBytes: MAX });
+      expect(result).toEqual({ ok: false, reason: 'refusing to upload a credential file' });
+    },
+  );
+
+  it.each(['notes.txt', 'proj/.npmrc'])('still uploads %s', async (file) => {
+    expect((await validateOutboundPath(join(home, file), { allowedRoots: [home], maxBytes: MAX })).ok).toBe(true);
+  });
+});

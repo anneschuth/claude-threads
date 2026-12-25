@@ -17,6 +17,7 @@ import { generateHelpMessage } from './help-generator.js';
 import { getReleaseNotes, formatReleaseNotes } from '../changelog.js';
 import { formatSponsorFooter } from '../sponsor.js';
 import { VERSION } from '../version.js';
+import { neutralizeFileMentions } from '../utils/untrusted-text.js';
 
 // =============================================================================
 // Command Handler Registry
@@ -639,6 +640,12 @@ const handlePlugin: CommandHandler = async (ctx, args) => {
   return { handled: true };
 };
 
+/** The arguments of an invited guest get the same treatment as their messages (see `sendFollowUp`). */
+function slashCommandText(command: string, args: string | undefined, ctx: CommandExecutorContext): string {
+  if (!args) return `/${command}`;
+  return `/${command} ${ctx.client.isUserAllowed(ctx.username) ? args : neutralizeFileMentions(args)}`;
+}
+
 /**
  * Create a passthrough handler for Claude Code slash commands. Args (if any)
  * are appended: `!model sonnet` → `/model sonnet`.
@@ -649,7 +656,7 @@ function createPassthroughHandler(slashCommand: string): CommandHandler {
       return { handled: false }; // Passthrough commands don't work in first message
     }
     if (ctx.isAllowed) {
-      const full = args ? `/${slashCommand} ${args}` : `/${slashCommand}`;
+      const full = slashCommandText(slashCommand, args, ctx);
       // Authorization was already verified upstream (ctx.isAllowed). Mark this
       // as a system follow-up so the sink's identity gate (#388) does not
       // reject it for lacking a username.
@@ -764,7 +771,7 @@ export async function handleDynamicSlashCommand(
     return { handled: false };
   }
   if (ctx.isAllowed) {
-    const fullCommand = args ? `/${command} ${args}` : `/${command}`;
+    const fullCommand = slashCommandText(command, args, ctx);
     // Authorization verified upstream (ctx.isAllowed); flag as system so the
     // sink's identity gate (#388) does not reject this username-less call.
     await ctx.sessionManager.sendFollowUp(ctx.threadId, fullCommand, undefined, undefined, undefined, { system: true });

@@ -7,13 +7,14 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach, mock } from 'bun:test';
-import { mkdtempSync, rmSync, readFileSync, readdirSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, readFileSync, readdirSync, symlinkSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { configureAuditLog, _resetAuditLog } from '../../persistence/audit-log.js';
 import {
   handleEventPreProcessing,
   handleEventPostProcessing,
+  mayClaudeMoveTo,
 } from './handler.js';
 import type { SessionContext } from '../session-context/index.js';
 import type { Session } from '../../session/types.js';
@@ -805,5 +806,48 @@ describe('following opened pull requests', () => {
 
   test('does nothing with the option off', () => {
     expect(run(false).add).not.toHaveBeenCalled();
+  });
+});
+
+describe("Claude's own !cd", () => {
+  let root: string;
+  beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'ct-cd-')); });
+  afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+
+  function setup(mode: 'default' | 'bypass') {
+    const work = join(root, 'work');
+    mkdirSync(join(work, 'sub'), { recursive: true });
+    mkdirSync(join(root, 'work-other'));
+    symlinkSync(root, join(work, 'escape'));
+    const platform = createMockPlatform() as unknown as PlatformClient;
+    (platform as any).getMcpConfig = () => ({});
+    const session = createTestSession(platform);
+    session.workingDir = work;
+    const ctx = createSessionContext();
+    (ctx.config as any).permissionMode = mode;
+    (ctx.config as any).workingDir = work;
+    return { work, session, ctx };
+  }
+
+  test('stays within the session directories while permissions are interactive', async () => {
+    const { work, session, ctx } = setup('default');
+    expect(await mayClaudeMoveTo(session, join(work, 'sub'), ctx)).toBe(true);
+    for (const dir of [root, '/', '~', join(root, 'work-other'), join(work, '..'), join(work, 'escape')]) {
+      expect(await mayClaudeMoveTo(session, dir, ctx)).toBe(false);
+    }
+  });
+
+  test('may go anywhere in bypass mode', async () => {
+    const { session, ctx } = setup('bypass');
+    expect(await mayClaudeMoveTo(session, '/', ctx)).toBe(true);
+  });
+
+  test('a refused move leaves the session where it was and says so', async () => {
+    const { work, session, ctx } = setup('default');
+    handleEventPostProcessing(session, { type: 'assistant', message: { content: [{ type: 'text', text: `!cd ${root}` }] } } as any, ctx);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(session.workingDir).toBe(work);
+    const posts = (session.platform.createPost as any).mock.calls.map((c: unknown[]) => c[0]).join('\n');
+    expect(posts).toContain('outside this session');
   });
 });

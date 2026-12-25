@@ -5,7 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.44.1] - 2026-12-25
+
+### Security
+This release follows a security review of the whole codebase. Updating is recommended, in particular when people outside `allowedUsers` can post in the bot's channel.
+- **An `@path` in text from someone outside `allowedUsers` no longer attaches that file.** This covers messages from invited guests, approved messages, earlier messages in a thread and messages that match a watch. The bot's own short model calls (titles, watches, memory) now run without tools or attachments.
+- **Installing and removing plugins is for the session owner and allowed users.** Invited guests could do it too. The update prompt is for allowed users only, since an update restarts the bot for every channel.
+- **Approval prompts show what you approve.** The prompt for a message from outside the session shows up to 3,000 characters instead of 200 and says how many are left out. Permission prompts for MCP tools and web requests include the input, and the one for a direct message includes its text.
+- **With interactive permissions, Claude can only move itself within the session's directories.** `!cd` by a person works as before.
+- **Bug reports contain less.** Messages from the thread are left out of the public issue, the title is redacted like the body, and more kinds of tokens and keys are recognized.
+- **Channel memory only learns from people who may use the session.**
+- **Smaller changes.** `send_file` refuses credential files in the home directory, the Slack token is only sent to Slack's own hosts when downloading a file, and temporary files and data directories are readable by the bot's user only.
+
+### Changed
+- **Posts made through a Mattermost webhook no longer count as posts by the person who created the webhook.** Their author is now `webhook:<creator>`. They can still trigger a watch. A webhook that started sessions needs its `webhook:<creator>` name in `allowedUsers`.
 
 ### Fixed
 - **Models with a 1M context window show their version number again.** `claude-opus-5-6[1m]` appeared in the session header as just "Opus" and now reads "Opus 5.6". The same goes for every other model with the `[1m]` suffix.

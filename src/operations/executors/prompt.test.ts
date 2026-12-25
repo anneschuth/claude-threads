@@ -727,6 +727,17 @@ describe('PromptExecutor', () => {
   // handleReaction for Update Prompt (2 tests)
   // ===========================================================================
   describe('handleReaction for Update Prompt', () => {
+    it('ignores a guest: an update restarts the bot for every channel', async () => {
+      executor.setPendingUpdatePrompt({ postId: 'update-post' });
+      ctx.platform.isUserAllowed = (name: string) => name !== 'guest';
+
+      await executor.handleReaction('update-post', '+1', 'guest', 'added', ctx);
+      expect(updatePromptCompleted).toBeNull();
+
+      await executor.handleReaction('update-post', '+1', 'admin', 'added', ctx);
+      expect(updatePromptCompleted!.decision).toBe('update_now');
+    });
+
     it('handles approval emoji for update_now', async () => {
       executor.setPendingUpdatePrompt({ postId: 'update-post' });
 

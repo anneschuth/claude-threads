@@ -422,3 +422,30 @@ describe('thread_post event', () => {
     expect(seen).toEqual([['p1', 'root-1'], ['p2', 'root-1']]);
   });
 });
+
+describe('webhook posts', () => {
+  const base = {
+    id: 'p1', create_at: 1, update_at: 1, delete_at: 0, user_id: 'u1', channel_id: 'c', root_id: '', message: '@bot !kill', type: '',
+  };
+  async function authorOf(props: Record<string, unknown>) {
+    const client = makeClient();
+    (client as any).userCache.set('u1', { id: 'u1', username: 'alice', email: '', first_name: '', last_name: '', nickname: '' });
+    const seen: Array<{ username?: string } | null> = [];
+    client.on('message', (_post, user) => seen.push(user));
+    await (client as any).processAndEmitPost({ ...base, props });
+    // The path that replays posts missed during a disconnect.
+    (client as any).lastProcessedPostId = 'p0';
+    (client as any).getChannelPostsAfter = async () => [(client as any).normalizePlatformPost({ ...base, props })];
+    await (client as any).recoverMissedMessages();
+    return seen.map((u) => u?.username);
+  }
+
+  it('do not count as the user who created the webhook', async () => {
+    expect(await authorOf({ from_webhook: 'true' })).toEqual(['webhook:alice', 'webhook:alice']);
+    expect(makeClient({ allowedUsers: ['alice'] }).isUserAllowed('webhook:alice')).toBe(false);
+  });
+
+  it('a normal post keeps its author', async () => {
+    expect(await authorOf({})).toEqual(['alice', 'alice']);
+  });
+});

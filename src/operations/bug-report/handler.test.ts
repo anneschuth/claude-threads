@@ -686,3 +686,31 @@ describe('formatIssueBody with screenshots', () => {
     expect(body).not.toContain('## Screenshots');
   });
 });
+
+describe('what a public issue may contain', () => {
+  test('the title is redacted like the body', () => {
+    expect(generateIssueTitle('fails with ghp_abcdefghijklmnopqrstuvwxyz0123456789')).not.toContain('ghp_');
+  });
+
+  test('messages from the thread are left out', () => {
+    const body = formatIssueBody({
+      version: '1', claudeCliVersion: '2', platform: 'p', platformType: 'mattermost', nodeVersion: 'v', osVersion: 'o',
+      sessionId: 's', claudeSessionId: 'c'.repeat(8), workingDir: '/w', branch: null, recentEvents: [],
+      recentLogEntries: [{ ts: 1, sessionId: 's', type: 'user_message', username: 'anne', message: 'the minister resigns tomorrow' } as never],
+    }, 'desc');
+    expect(body).not.toContain('minister');
+    expect(body).toContain('User1: message (29 chars)');
+  });
+
+  test.each([
+    'ghs_abcdefghijklmnopqrstuvwxyz0123456789',
+    'glpat-abcdefghij0123456789',
+    'npm_abcdefghijklmnopqrstuvwxyz0123456789',
+    `xoxe.xoxp-1-${'0'.repeat(16)}`,
+    '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADAN\n-----END PRIVATE KEY-----',
+    '-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADAN',
+  ])('redacts %p', (secret) => {
+    const out = sanitizeText(`value ${secret}`);
+    expect(out).not.toContain(secret.slice(-12));
+  });
+});

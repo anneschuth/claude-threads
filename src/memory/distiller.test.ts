@@ -3,7 +3,7 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -90,9 +90,31 @@ describe('distillThread', () => {
         })),
     };
     // No CLAUDE_PATH stub needed: the quickQuery call must never happen.
-    const added = await distillThread(store, 'mm', 't1', platform as never);
+    const added = await distillThread(store, 'mm', 't1', platform as never, async () => true);
     expect(added).toBe(0);
     expect(store.listChannelEntries('mm')).toHaveLength(0);
+  });
+
+  test('messages from people the session never let in do not reach the model', async () => {
+    const bin = join(root, 'fake-claude.sh');
+    const seen = join(root, 'prompt.txt');
+    writeFileSync(bin, `#!/bin/sh\ncat > '${seen}'\necho '- a fact from the team'\n`, { mode: 0o755 });
+    const before = process.env.CLAUDE_PATH;
+    process.env.CLAUDE_PATH = bin;
+    try {
+      const names = ['anne', 'bot', 'anne', 'mallory', 'bot', 'anne'];
+      const platform = {
+        getThreadHistory: async () => names.map((username, i) => ({ id: `${i}`, userId: username, username, message: `from ${username}`, createAt: i })),
+      };
+      const added = await distillThread(store, 'mm', 't1', platform as never, async (m) => m.username !== 'mallory');
+      expect(added).toBe(1);
+      const prompt = readFileSync(seen, 'utf8');
+      expect(prompt).toContain('from anne');
+      expect(prompt).not.toContain('mallory');
+    } finally {
+      if (before === undefined) delete process.env.CLAUDE_PATH;
+      else process.env.CLAUDE_PATH = before;
+    }
   });
 });
 
@@ -115,7 +137,10 @@ describe('scheduleDistillation unattended guard', () => {
       platformId: 'mm',
       threadId: 't-root',
       unattended,
+      sessionAllowedUsers: new Set(['anne']),
       platform: {
+        getBotUser: async () => ({ id: 'bot' }),
+        isUserAllowed: () => false,
         getThreadHistory: async () => {
           threadHistoryReads++;
           return [];

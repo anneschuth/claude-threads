@@ -15,6 +15,7 @@ import { NUMBER_EMOJIS, DENIAL_EMOJIS, getNumberEmojiIndex, isDenialEmoji } from
 import { withErrorHandling } from '../../utils/error-handler/index.js';
 import { updateLastMessage } from '../post-helpers/index.js';
 import { createLogger } from '../../utils/logger.js';
+import { neutralizeFileMentions } from '../../utils/untrusted-text.js';
 import { createSessionLog } from '../../utils/session-log.js';
 
 const log = createLogger('context');
@@ -323,7 +324,7 @@ export function formatContextForClaude(messages: ThreadMessage[], previousWorkSu
   if (previousWorkSummary) {
     lines.push('[Summary of previous work (before directory change):]');
     lines.push('');
-    lines.push(previousWorkSummary);
+    lines.push(neutralizeFileMentions(previousWorkSummary));
     lines.push('');
     lines.push('---');
     lines.push('');
@@ -338,7 +339,11 @@ export function formatContextForClaude(messages: ThreadMessage[], previousWorkSu
       const content = msg.message.length > 500
         ? msg.message.substring(0, 500) + '...'
         : msg.message;
-      lines.push(`@${msg.username}: ${content}`);
+      // Anyone in the thread may have written this. Continuation lines are
+      // indented so a message cannot pose as another speaker or as the
+      // `[Current request:]` line below.
+      const indented = neutralizeFileMentions(content).replace(/\r\n|\r|\n|\u2028|\u2029/g, '\n  ');
+      lines.push(`@${msg.username}: ${indented}`);
     }
 
     lines.push('');

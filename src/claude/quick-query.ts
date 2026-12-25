@@ -45,7 +45,7 @@ export interface QuickQueryResult {
 /**
  * Quick one-shot query to Claude CLI.
  *
- * Spawns `claude -p --model <model>` and waits for response.
+ * Spawns `claude -p --model <model>` without tools and waits for response.
  * Fails silently on errors (returns { success: false }).
  *
  * @example
@@ -74,7 +74,12 @@ export async function quickQuery(options: QuickQueryOptions): Promise<QuickQuery
   // the same resolution in cli.ts) don't have every haiku one-shot — routine
   // and watch parses, watch confirms, memory distillation — silently fail.
   const claudePath = getClaudePath();
-  const args = ['-p', '--model', model];
+  // These prompts carry text that anyone in the channel may have written, and
+  // the answer is always plain text. So: no built-in tools, no MCP servers, and
+  // no `@path` expansion (see utils/untrusted-text.ts). Without this the
+  // operator's own allow rules would decide what a stranger's message can run.
+  // Both flags exist on 2.0.74, the CLI floor.
+  const args = ['-p', '--model', model, '--tools', '', '--strict-mcp-config'];
 
   if (systemPrompt) {
     args.push('--system-prompt', systemPrompt);
@@ -99,7 +104,7 @@ export async function quickQuery(options: QuickQueryOptions): Promise<QuickQuery
       // Same child env as a session: keeps the account's claude.ai connectors
       // out of every one-shot (#560). A watch confirm runs on channel text
       // an outsider wrote; it must not carry 74 Gmail/Drive tool schemas.
-      env: buildClaudeChildEnv(process.env),
+      env: { ...buildClaudeChildEnv(process.env), CLAUDE_CODE_DISABLE_ATTACHMENTS: '1' },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 
