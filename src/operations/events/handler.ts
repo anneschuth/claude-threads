@@ -12,6 +12,7 @@ import { realpathSync } from 'fs';
 import { isAbsolute, relative, resolve, sep } from 'path';
 import type { Session, SessionUsageStats, ModelTokenUsage } from '../../session/types.js';
 import { getSessionStatus, markClaudeResponded } from '../../session/types.js';
+import { recordAnswer } from '../../setup/bot-status.js';
 import { expandHomeDir, type ClaudeEvent } from '../../claude/cli.js';
 import { effectivePermissionMode } from '../../config/index.js';
 import { getMainRepositoryRoot, listWorktrees } from '../../git/worktree.js';
@@ -509,6 +510,7 @@ export function handleEventPostProcessing(
     // That is the restart cutting the turn off, not the turn ending.
     const cutOffByShutdown = ctx.state.isShuttingDown && event.is_error === true;
     if (!cutOffByShutdown) session.openTurnAt = undefined;
+    if (event.subtype === 'success' && event.is_error !== true && !session.unattended) recordAnswer(session.platformId);
     ctx.ops.emitSessionUpdate(session.sessionId, { status: getSessionStatus(session) });
     updateUsageStats(session, event, ctx);
     if (recordSpend(session, event)) {

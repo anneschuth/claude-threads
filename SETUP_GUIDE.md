@@ -5,10 +5,11 @@ Once this is done, your team can work on code with Claude in a Slack or Mattermo
 ## Table of Contents
 
 1. [Quickstart](#quickstart) - The whole path at a glance
-2. [Mattermost Setup](#mattermost-setup) - Create bot account and get credentials
-3. [Slack Setup](#slack-setup) - Create Slack app with Socket Mode
-4. [Running the Onboarding](#running-the-onboarding) - Interactive wizard walkthrough
-5. [Troubleshooting](#troubleshooting) - Common issues and solutions
+2. [Commands for setup](#commands-for-setup) - The wizard, the agent route, doctor and the service
+3. [Mattermost Setup](#mattermost-setup) - Create bot account and get credentials
+4. [Slack Setup](#slack-setup) - Create Slack app with Socket Mode
+5. [Running the Onboarding](#running-the-onboarding) - Interactive wizard walkthrough
+6. [Troubleshooting](#troubleshooting) - Common issues and solutions
 
 ---
 
@@ -23,6 +24,22 @@ The whole path, for either platform:
 5. **Follow the thread**: everyone in the channel sees what Claude does, and you answer its permission requests with a 👍
 
 You need **Bun 1.2.21+** or **Node 22+**, and **Claude Code**, signed in (check with `claude --version`).
+
+---
+
+## Commands for setup
+
+| Command | What it does |
+|---------|--------------|
+| `claude-threads setup` | The setup wizard, in a terminal |
+| `claude-threads setup --json` | The same for an agent. Does what it can, then reports one next step. Run it again after each step until `status` is `ready`. `--add` adds a channel to an existing setup. |
+| `claude-threads setup tokens` | Enter the bot's tokens in your own terminal, hidden. For a server without a browser. |
+| `claude-threads doctor` | Checks Claude Code, the tokens, the channel, the running bot and the last answer, with a fix for each problem |
+| `claude-threads service install` | Starts the bot now and with your computer (macOS and Linux). `uninstall` removes it, `status` shows it. |
+
+`setup --json` never prints a token and does not accept one as an argument. It lists only you under `allowedUsers` and sets `permissionMode: auto`. Opening the channel to everyone or choosing `bypass` stays a manual change in `config.yaml`.
+
+The service gets the `PATH` of the shell that installed it, but no API keys from that shell, so sign in with `claude auth login` first. Install it again after you move Node or Claude Code. On macOS the log is `~/.claude-threads/logs/bot.log`; on Linux, use `journalctl --user -u claude-threads`.
 
 ---
 
@@ -140,6 +157,7 @@ Socket Mode allows real-time communication without exposing a public URL.
 
    **Required scopes:**
    - `channels:history` - Read messages from public channels
+   - `channels:join` - Join a public channel (used by `claude-threads setup`)
    - `channels:read` - View basic channel information
    - `chat:write` - Send messages
    - `files:read` - Access file content

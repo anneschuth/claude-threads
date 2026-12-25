@@ -1,0 +1,11 @@
+{
+  "name": "claude-threads",
+  "owner": { "name": "Anne Schuth" },
+  "plugins": [
+    {
+      "name": "claude-threads",
+      "source": "./plugin",
+      "description": "Set up claude-threads, add a channel, or find out why the bot does not answer"
+    }
+  ]
+}
