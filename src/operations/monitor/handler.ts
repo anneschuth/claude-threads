@@ -6,7 +6,7 @@
  */
 
 import { createLogger } from '../../utils/logger.js';
-import * as lifecycle from '../../session/lifecycle.js';
+import { cleanupIdleSessions } from '../../session/idle.js';
 import { noticeStalledTurns } from '../../session/stall.js';
 import type { SessionContext } from '../session-context/index.js';
 
@@ -100,7 +100,7 @@ export class SessionMonitor {
    */
   private async runCheck(): Promise<void> {
     // Check for idle sessions that need to be timed out
-    await lifecycle.cleanupIdleSessions(
+    await cleanupIdleSessions(
       this.sessionTimeoutMs,
       this.sessionWarningMs,
       this.getContext()

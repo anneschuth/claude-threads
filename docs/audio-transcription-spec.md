@@ -91,7 +91,7 @@ tests.
 - `postTranscriptFeedback(platform, threadId, transcripts)` next to
   `postSkippedFilesFeedback`, called at the same three places that post
   skipped-file feedback for a user message with files: follow-up
-  (`message-manager.ts`), session start (`lifecycle.ts`), context-prompt
+  (`message-manager.ts`), session start (`start.ts`), context-prompt
   resolution (`context-prompt/handler.ts`).
 - **Build once.** The session-start path used to build the message content
   (downloading every attachment) and then hand the *built* text plus the

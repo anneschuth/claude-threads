@@ -219,7 +219,7 @@ export function classifyClaudeVersion(version: string): ClaudeVersionStatus {
  */
 let discoveredClaudePath: string | null = null;
 
-/** Test-only: clear the discovery memo (underscore convention, cf. _inFlightSessionStarts). */
+/** Test-only: clear the discovery memo (underscore convention, cf. inFlightSessionStarts). */
 export function _resetClaudePathCache(): void {
   discoveredClaudePath = null;
 }

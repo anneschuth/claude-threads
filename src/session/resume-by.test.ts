@@ -12,7 +12,7 @@ import { handleMessage } from '../message-handler.js';
 import { handleReaction, type ReactionRouterDeps } from './reaction-router.js';
 import { mayResumeSession } from './authorization.js';
 import { resetResumeRefusalLimiter } from './refusal-limiter.js';
-import * as lifecycle from './lifecycle.js';
+import { resumePausedSession } from './resume.js';
 import * as commands from '../operations/commands/index.js';
 import { MattermostClient } from '../platform/mattermost/client.js';
 import { SlackClient } from '../platform/slack/client.js';
@@ -88,7 +88,7 @@ function makeHarness(settings: { approvals?: ApprovalsMode; resumeBy?: ResumeByM
     },
     getPersistedSession: () => persisted,
     resumePausedSession: (tid: string, message: string, files: undefined, username: string, pid: string) =>
-      lifecycle.resumePausedSession(tid, message, files, ctx, username, pid),
+      resumePausedSession(tid, message, files, ctx, username, pid),
   } as unknown as SessionManager;
 
   const routerDeps = (session?: Session): ReactionRouterDeps => ({

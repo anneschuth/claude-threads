@@ -53,7 +53,7 @@ describe('SessionStore', () => {
     it('loads a pre-#402 record that lacks respondOnlyWhenMentioned (backward compat)', () => {
       // Simulate an old sessions.json written before the field existed: the
       // key is simply absent. The store must load it without crashing; resume
-      // (lifecycle.ts) then defaults the in-memory flag to false via `?? false`.
+      // (resume.ts) then defaults the in-memory flag to false via `?? false`.
       const session = createTestSession();
       delete (session as Partial<PersistedSession>).respondOnlyWhenMentioned;
       const sessionId = `${session.platformId}:${session.threadId}`;

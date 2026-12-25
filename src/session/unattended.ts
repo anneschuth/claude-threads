@@ -26,13 +26,9 @@ import type { SessionContext } from '../operations/session-context/index.js';
 import type { PlatformClient } from '../platform/index.js';
 import type { Session } from './types.js';
 import { isAuthorizedForSession } from './authorization.js';
-import {
-  isSessionStartInFlight,
-  resumeSession,
-  reviveTombstone,
-  startSession,
-  type RoutineResumeTrigger,
-} from './lifecycle.js';
+import { resumeSession, reviveTombstone, type RoutineResumeTrigger } from './resume.js';
+import { startSession } from './start.js';
+import { isSessionStartInFlight } from './start-guard.js';
 import { isRevivable } from '../persistence/session-store.js';
 import type { RoutineFireOutcome, RoutineTarget } from '../persistence/routines-store.js';
 

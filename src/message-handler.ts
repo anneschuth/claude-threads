@@ -65,7 +65,7 @@ const STATUS_POST_PATTERNS: RegExp[] = [
   // the engine hiding it, not the problem being absent.
   /^⚠️\s+\S+? is not authorized\b/u,
   new RegExp(`^⚠️\\s+${BOLD}Too busy${BOLD} -`, 'u'),
-  // Keep in sync with cleanupIdleSessions in src/session/lifecycle.ts: a
+  // Keep in sync with cleanupIdleSessions in src/session/idle.ts: a
   // stalled or decision-blocked turn reports differently from a genuinely
   // idle one (#548), and every variant must stay invisible to other bots.
   new RegExp(`^⏱️\\s+${BOLD}Session (?:timed out|idle)${BOLD}`, 'u'),

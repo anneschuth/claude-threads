@@ -26,7 +26,7 @@ afterAll(() => { mock.module('../../claude/cli.js', () => realCli); });
 // Mock ClaudeCli with a minimal EventEmitter so .on() counts are observable.
 // Must be declared before importing handler so the module cache picks it up.
 //
-// NOTE: we deliberately do NOT mock `session/lifecycle.js`. `mock.module` in
+// NOTE: we deliberately do NOT mock `session/claude-events.js`. `mock.module` in
 // bun is process-global — stubbing `handleRateLimit` here would leak into
 // lifecycle.test.ts and break its own tests of the real handler. Since this
 // test only checks listener counts (never fires the event), the real import

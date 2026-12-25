@@ -1,5 +1,5 @@
 /**
- * The agent-proposal approval gate in _handleCreationConfirmation: Claude's
+ * The agent-proposal approval gate in handleCreationConfirmation: Claude's
  * propose_routine/propose_watch cards skip the owner gate `!routine`/`!watch`
  * apply at request time, so the SAVE must apply it at approval time — an
  * `!invite`d guest (session participant, not platform-allowlisted) passes
@@ -8,7 +8,8 @@
  */
 
 import { describe, test, expect, mock } from 'bun:test';
-import { _handleCreationConfirmation, _resumedUnattended } from './lifecycle.js';
+import { handleCreationConfirmation } from './creation-confirmation.js';
+import { _resumedUnattended } from './resume.js';
 import type { PersistedSession } from '../persistence/session-store.js';
 import type { Session } from './types.js';
 import { createMockFormatter } from '../test-utils/mock-formatter.js';
@@ -54,12 +55,12 @@ const flavor = (save: ReturnType<typeof mock>) => ({
   savedText: () => 'saved',
 });
 
-describe('_handleCreationConfirmation — agent-proposal approval gate', () => {
+describe('handleCreationConfirmation — agent-proposal approval gate', () => {
   test("an !invite'd guest (not allowlisted) cannot approve an agent proposal", async () => {
     const session = makeSession({ allowed: ['anne'] });
     const save = mock(async () => ({ ok: true as const, name: 'Daily standup', position: 1 }));
 
-    await _handleCreationConfirmation(session, payload({ decidedBy: 'guest' }), flavor(save));
+    await handleCreationConfirmation(session, payload({ decidedBy: 'guest' }), flavor(save));
 
     expect(save).not.toHaveBeenCalled();
     expect(updatesOf(session).join('\n')).toContain('nothing was saved');
@@ -69,7 +70,7 @@ describe('_handleCreationConfirmation — agent-proposal approval gate', () => {
     for (const decidedBy of ['anne', 'bob']) {
       const session = makeSession({ allowed: ['anne', 'bob'] });
       const save = mock(async () => ({ ok: true as const, name: 'Daily standup', position: 1 }));
-      await _handleCreationConfirmation(session, payload({ decidedBy }), flavor(save));
+      await handleCreationConfirmation(session, payload({ decidedBy }), flavor(save));
       expect(save).toHaveBeenCalledTimes(1);
     }
   });
@@ -77,7 +78,7 @@ describe('_handleCreationConfirmation — agent-proposal approval gate', () => {
   test('a guest 👎 (discard) needs no authorization — nothing is being saved', async () => {
     const session = makeSession({ allowed: ['anne'] });
     const save = mock(async () => ({ ok: true as const, name: 'Daily standup', position: 1 }));
-    await _handleCreationConfirmation(session, payload({ decidedBy: 'guest', approved: false }), flavor(save));
+    await handleCreationConfirmation(session, payload({ decidedBy: 'guest', approved: false }), flavor(save));
     expect(save).not.toHaveBeenCalled();
     // No unauthorized-warning either: the discard stands.
     expect(updatesOf(session)).toHaveLength(0);
@@ -88,12 +89,12 @@ describe('_handleCreationConfirmation — agent-proposal approval gate', () => {
     // decides, exactly as before this gate existed.
     const session = makeSession({ allowed: ['anne'] });
     const save = mock(async () => ({ ok: true as const, name: 'Daily standup', position: 1 }));
-    await _handleCreationConfirmation(session, payload({ decidedBy: 'guest', proposedByAgent: false }), flavor(save));
+    await handleCreationConfirmation(session, payload({ decidedBy: 'guest', proposedByAgent: false }), flavor(save));
     expect(save).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('_handleCreationConfirmation — routines that resume this session', () => {
+describe('handleCreationConfirmation — routines that resume this session', () => {
   const threadCard = (overrides: Parameters<typeof payload>[0]) => ({
     ...payload(overrides), parsed: { name: 'Watchdog', target: 'thread' as const },
   });
@@ -103,11 +104,11 @@ describe('_handleCreationConfirmation — routines that resume this session', ()
     const session = makeSession({ allowed: ['anne', 'bob'] });
     const save = mock(async () => ({ ok: true as const, name: 'Watchdog', position: 1 }));
 
-    await _handleCreationConfirmation(session, threadCard({ decidedBy: 'bob', proposedByAgent }), flavor(save));
+    await handleCreationConfirmation(session, threadCard({ decidedBy: 'bob', proposedByAgent }), flavor(save));
     expect(save).not.toHaveBeenCalled();
     expect(updatesOf(session).join('\n')).toContain('Nothing was saved');
 
-    await _handleCreationConfirmation(session, threadCard({ decidedBy: 'anne', proposedByAgent }), flavor(save));
+    await handleCreationConfirmation(session, threadCard({ decidedBy: 'anne', proposedByAgent }), flavor(save));
     expect(save).toHaveBeenCalledTimes(1);
   });
 });

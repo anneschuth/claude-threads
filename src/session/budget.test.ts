@@ -8,7 +8,9 @@ import { describe, test, expect, mock, beforeEach, afterEach } from 'bun:test';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
-import * as lifecycle from './lifecycle.js';
+import { handleExit } from './exit.js';
+import { sendFollowUp } from './follow-up.js';
+import { resumePausedSession, resumeSession } from './resume.js';
 import { remainingBudget } from './budget.js';
 import { handleEventPostProcessing } from '../operations/events/handler.js';
 import { changeDirectory, showOrSetBudget, showOrSetPausedBudget } from '../operations/commands/handler.js';
@@ -128,7 +130,7 @@ const result = (total: number, outOfBudget = false) => ({
 type Setup = ReturnType<typeof setup>;
 
 async function resumed({ ctx }: Setup, message = 'hello'): Promise<Session> {
-  await lifecycle.resumePausedSession(THREAD, message, undefined, ctx, 'anne', PLATFORM);
+  await resumePausedSession(THREAD, message, undefined, ctx, 'anne', PLATFORM);
   await received(message);
   const session = sessions.get(KEY)!;
   // Turns here end by hand; the stub CLI never answers.
@@ -161,7 +163,7 @@ describe('the budget a CLI is launched with', () => {
 
   test('a boot resume of a session that ran out does not hand it a new budget', async () => {
     const { ctx } = setup({ sessionBudgetUsd: 5 });
-    await lifecycle.resumeSession(record({ budget: { spentUsd: 5.1, exhausted: true } }), ctx);
+    await resumeSession(record({ budget: { spentUsd: 5.1, exhausted: true } }), ctx);
     expect(await budgets(1)).toEqual(['0.01']);
     expect(sessions.get(KEY)!.budget?.exhausted).toBe(true);
   });
@@ -188,7 +190,7 @@ describe('running out', () => {
     expect(notices[0]).toContain('@anne');
     expect(notices[0]).toContain('$5.20 of the $5.00');
 
-    await lifecycle.sendFollowUp(session, 'carry on', undefined, s.ctx, 'anne');
+    await sendFollowUp(session, 'carry on', undefined, s.ctx, 'anne');
     await received('carry on');
     expect(await budgets(2)).toEqual(['5', '5']);
     expect(session.budget).toMatchObject({ spentUsd: 0 });
@@ -200,8 +202,8 @@ describe('running out', () => {
     const session = await resumed(s);
     await endTurn(session, s, result(5.2, true));
     await Promise.all([
-      lifecycle.sendFollowUp(session, 'first message', undefined, s.ctx, 'anne'),
-      lifecycle.sendFollowUp(session, 'second message', undefined, s.ctx, 'anne'),
+      sendFollowUp(session, 'first message', undefined, s.ctx, 'anne'),
+      sendFollowUp(session, 'second message', undefined, s.ctx, 'anne'),
     ]);
     await received('first message');
     await received('second message');
@@ -216,9 +218,9 @@ describe('running out', () => {
     let second: Promise<void> | undefined;
     s.ctx.ops.flush = async () => {
       expect(session.claude.isRunning()).toBe(false);
-      second ??= lifecycle.sendFollowUp(session, 'second message', undefined, s.ctx, 'anne');
+      second ??= sendFollowUp(session, 'second message', undefined, s.ctx, 'anne');
     };
-    await lifecycle.sendFollowUp(session, 'first message', undefined, s.ctx, 'anne');
+    await sendFollowUp(session, 'first message', undefined, s.ctx, 'anne');
     await second;
     await received('second message');
   });
@@ -226,9 +228,9 @@ describe('running out', () => {
   test("an invited guest's @path is not expanded, the owner's is", async () => {
     const s = setup({ sessionBudgetUsd: 5 }, record({ sessionAllowedUsers: ['anne', 'guest'] }));
     const session = await resumed(s);
-    await lifecycle.sendFollowUp(session, 'guest says @/etc/hostname', undefined, s.ctx, 'guest');
+    await sendFollowUp(session, 'guest says @/etc/hostname', undefined, s.ctx, 'guest');
     await received('guest says \u200B@/etc/hostname');
-    await lifecycle.sendFollowUp(session, 'owner says @/etc/hostname', undefined, s.ctx, 'anne');
+    await sendFollowUp(session, 'owner says @/etc/hostname', undefined, s.ctx, 'anne');
     await received('owner says @/etc/hostname');
   });
 
@@ -236,7 +238,7 @@ describe('running out', () => {
     const s = setup({ sessionBudgetUsd: 5 }, record());
     const session = await resumed(s);
     await endTurn(session, s, result(5.2, true));
-    await lifecycle.sendFollowUp(session, 'keep going', undefined, s.ctx, 'stranger');
+    await sendFollowUp(session, 'keep going', undefined, s.ctx, 'stranger');
     expect(session.budget?.exhausted).toBe(true);
     expect(await budgets(1)).toEqual(['5']);
   });
@@ -262,7 +264,7 @@ describe('taking over from a routine', () => {
     const session = sessions.get(KEY)!;
     session.lifecycle.hasClaudeResponded = true;
     await endTurn(session, s, result(0.8));
-    await lifecycle.sendFollowUp(session, 'my turn', undefined, s.ctx, 'anne');
+    await sendFollowUp(session, 'my turn', undefined, s.ctx, 'anne');
     await received('my turn');
     expect(await budgets(2)).toEqual(['1', '5']);
   });
@@ -273,12 +275,12 @@ describe('taking over from a routine', () => {
     await received('do the rounds');
     const session = sessions.get(KEY)!;
     session.lifecycle.hasClaudeResponded = true;
-    await lifecycle.sendFollowUp(session, 'during the turn', undefined, s.ctx, 'anne');
+    await sendFollowUp(session, 'during the turn', undefined, s.ctx, 'anne');
     await endTurn(session, s, result(1.05, true));
     const notice = s.posts.find((p) => p.includes('Budget reached'))!;
     expect(notice).toContain('continue with no limit');
     expect(notice).not.toContain('$0.00');
-    await lifecycle.sendFollowUp(session, 'go on', undefined, s.ctx, 'anne');
+    await sendFollowUp(session, 'go on', undefined, s.ctx, 'anne');
     expect(await budgets(2)).toEqual(['1', 'none']);
   });
 
@@ -289,7 +291,7 @@ describe('taking over from a routine', () => {
     const session = sessions.get(KEY)!;
     session.lifecycle.hasClaudeResponded = true;
     await endTurn(session, s, result(0.2));
-    await lifecycle.sendFollowUp(session, 'my turn', undefined, s.ctx, 'anne');
+    await sendFollowUp(session, 'my turn', undefined, s.ctx, 'anne');
     await received('my turn');
     expect(await budgets(1)).toEqual(['1']);
   });
@@ -313,7 +315,7 @@ describe('the tally', () => {
     const exited = new Promise((r) => claude.once('exit', r));
     (claude as unknown as { process: { kill(signal: string): void } }).process.kill('SIGKILL');
     await exited;
-    await lifecycle.handleExit(KEY, 137, s.ctx, claude);
+    await handleExit(KEY, 137, s.ctx, claude);
     expect(session.budget).toMatchObject({ spentUsd: 4, lastTotalUsd: 0 });
   });
 
@@ -344,12 +346,12 @@ describe('!budget', () => {
     const session = await resumed(s);
     expect(session.openTurnAt).toBeDefined();
     await showOrSetBudget(session, 'anne', '$2.50', s.ctx);
-    await lifecycle.sendFollowUp(session, 'during the turn', undefined, s.ctx, 'anne');
+    await sendFollowUp(session, 'during the turn', undefined, s.ctx, 'anne');
     await received('during the turn');
     expect(await budgets(1)).toEqual(['none']);
 
     await endTurn(session, s, result(1));
-    await lifecycle.sendFollowUp(session, 'after the turn', undefined, s.ctx, 'anne');
+    await sendFollowUp(session, 'after the turn', undefined, s.ctx, 'anne');
     await received('after the turn');
     expect((await budgets(2))[0]).toBe('none');
     // The dollar spent since the command counts.
@@ -361,7 +363,7 @@ describe('!budget', () => {
     const session = await resumed(s);
     await endTurn(session, s, result(5.2, true));
     await showOrSetBudget(session, 'anne', 'off', s.ctx);
-    await lifecycle.sendFollowUp(session, 'go on', undefined, s.ctx, 'anne');
+    await sendFollowUp(session, 'go on', undefined, s.ctx, 'anne');
     expect(await budgets(2)).toEqual(['5', 'none']);
   });
 

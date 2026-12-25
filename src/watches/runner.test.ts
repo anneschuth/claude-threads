@@ -7,7 +7,7 @@
 
 import { describe, test, expect, afterEach } from 'bun:test';
 import { buildWatchPrompt, fireWatch } from './runner.js';
-import { _inFlightSessionStarts } from '../session/lifecycle.js';
+import { inFlightSessionStarts } from '../session/start-guard.js';
 import type { SessionContext } from '../operations/session-context/index.js';
 import type { Watch } from '../persistence/watches-store.js';
 
@@ -46,7 +46,7 @@ function makeCtx(overrides: { sessions?: Map<string, unknown>; maxSessions?: num
 
 describe('fireWatch admission', () => {
   afterEach(() => {
-    _inFlightSessionStarts.clear();
+    inFlightSessionStarts.clear();
   });
 
   test('skips when the platform is not registered', async () => {
@@ -79,7 +79,7 @@ describe('fireWatch admission', () => {
     // resolves: with the guard the skip returns without touching it; a
     // regressed guard blocks in startSession's dedup wait and fails this
     // test by timeout.
-    _inFlightSessionStarts.set('mm:p1', new Promise(() => {}));
+    inFlightSessionStarts.set('mm:p1', new Promise(() => {}));
 
     const result = await fireWatch(makeWatch(), 'mm', { id: 'p1' }, 'bob', makeCtx());
     expect(result).toBe('skipped');

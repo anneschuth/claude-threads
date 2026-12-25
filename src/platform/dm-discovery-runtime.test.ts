@@ -6,7 +6,7 @@
 
 import { describe, it, expect, spyOn, afterEach, mock } from 'bun:test';
 import { createDmDiscoveryRuntime, type DmDiscoveryDeps } from './dm-discovery-runtime.js';
-import { _inFlightSessionStarts } from '../session/lifecycle.js';
+import { inFlightSessionStarts } from '../session/start-guard.js';
 import type { MattermostPlatformConfig } from '../config/types.js';
 import type { PlatformClient, PlatformPost, PlatformUser } from './index.js';
 import type { SessionManager } from '../session/index.js';
@@ -247,7 +247,7 @@ describe('dm-discovery-runtime: connect-failure ordering', () => {
     // session registers only after the start promise resolves.
     let finishStart!: () => void;
     const startPromise = new Promise<void>((r) => { finishStart = r; });
-    _inFlightSessionStarts.set(`${DM_ID}:${THREAD_ID}`, startPromise);
+    inFlightSessionStarts.set(`${DM_ID}:${THREAD_ID}`, startPromise);
 
     rejectConnect(new Error('boom'));
     await sleep(20);
@@ -255,7 +255,7 @@ describe('dm-discovery-runtime: connect-failure ordering', () => {
 
     h.activeSessions.add(THREAD_ID);                   // start completed → session registered
     finishStart();
-    _inFlightSessionStarts.delete(`${DM_ID}:${THREAD_ID}`);
+    inFlightSessionStarts.delete(`${DM_ID}:${THREAD_ID}`);
     await sleep(20);
     expect(h.cancelled).toEqual([THREAD_ID]);          // late session was found and cancelled
     expect(h.platforms.has(DM_ID)).toBe(false);
@@ -271,7 +271,7 @@ describe('dm-discovery-runtime: connect-failure ordering', () => {
     const key = `${DM_ID}:${THREAD_ID}`;
     // Generation A: a start that will fail (no session registered).
     let finishA!: () => void;
-    _inFlightSessionStarts.set(key, new Promise<void>((r) => { finishA = r; }));
+    inFlightSessionStarts.set(key, new Promise<void>((r) => { finishA = r; }));
 
     rejectConnect(new Error('boom'));
     await sleep(15);
@@ -280,7 +280,7 @@ describe('dm-discovery-runtime: connect-failure ordering', () => {
     // A fails; a waiter immediately installs retry generation B under the
     // same key (mirrors the startSession wrapper's retry behavior).
     let finishB!: () => void;
-    _inFlightSessionStarts.set(key, new Promise<void>((r) => { finishB = r; }));
+    inFlightSessionStarts.set(key, new Promise<void>((r) => { finishB = r; }));
     finishA();
     await sleep(15);
     expect(h.cancelled.length).toBe(0);                 // must now wait on B, not proceed
@@ -288,7 +288,7 @@ describe('dm-discovery-runtime: connect-failure ordering', () => {
     // B succeeds and registers a session — cleanup must find and cancel it.
     h.activeSessions.add(THREAD_ID);
     finishB();
-    _inFlightSessionStarts.delete(key);
+    inFlightSessionStarts.delete(key);
     await sleep(20);
     expect(h.cancelled).toEqual([THREAD_ID]);
     expect(h.platforms.has(DM_ID)).toBe(false);

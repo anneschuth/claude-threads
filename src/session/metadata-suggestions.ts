@@ -2,7 +2,7 @@
  * Out-of-band session metadata suggestions (fire-and-forget): haiku-derived
  * titles and tags fetched shortly after session start, retried a couple of
  * times, and re-derived periodically as the conversation evolves. Split
- * from lifecycle.ts — this domain only calls INTO ctx.ops (persist, sticky,
+ * from the start path — this domain only calls INTO ctx.ops (persist, sticky,
  * header updates); nothing here participates in session lifecycle itself.
  */
 

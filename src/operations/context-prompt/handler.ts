@@ -114,7 +114,7 @@ function getContextPromptFilesForSession(session: Session): PlatformFile[] | und
 /**
  * Take (return and forget) the original PlatformFiles parked behind a
  * session's context prompt. The reaction-completion listener in
- * lifecycle.ts needs them: MessageManager only carries simplified refs
+ * message-wiring.ts needs them: MessageManager only carries simplified refs
  * (id, name), which cannot be downloaded or transcribed.
  */
 export function takeContextPromptFiles(session: Session): PlatformFile[] | undefined {

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **`!kill` tells every open thread, on every platform.** With more than one platform configured, the shutdown notice for all threads was sent through the platform the command came from, so threads elsewhere heard nothing.
+- **A session that fails to start leaves nothing behind.** A failed start could keep its place in `limits.maxSessions`, so the bot reported "Too busy" too early until a restart. It also kept the computer awake, and with `claudeAccounts` it could keep its account marked as in use.
 
 ## [1.45.0] - 2026-12-25
 

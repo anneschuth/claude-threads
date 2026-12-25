@@ -8,16 +8,16 @@ import type { Session } from '../../session/types.js';
 import { isDcmThreadId, resolveApprovals } from '../../platform/utils.js';
 import { transitionTo, isSessionRestarting } from '../../session/types.js';
 import type { SessionContext } from '../session-context/index.js';
-import type { ClaudeCliOptions, ClaudeEvent, RateLimitHit } from '../../claude/cli.js';
+import type { ClaudeCliOptions } from '../../claude/cli.js';
 import {
   permissionModeDisplay,
   permissionModeDescription,
   effectivePermissionMode,
 } from '../../config/index.js';
 import type { PermissionMode } from '../../config/index.js';
-import { handleRateLimit } from '../../session/lifecycle.js';
+import { bindClaudeEvents } from '../../session/claude-events.js';
+import { buildClaudeOptions } from '../../session/claude-options.js';
 import { ClaudeCli } from '../../claude/cli.js';
-import { buildRestartCliOptions } from '../../claude/restart-options.js';
 import { randomUUID } from 'crypto';
 import { resolve } from 'path';
 import { existsSync, statSync } from 'fs';
@@ -71,15 +71,12 @@ import { formatVersionString } from '../../utils/format.js';
 import { shortenPath } from '../index.js';
 import { getLogFilePath } from '../../persistence/thread-logger.js';
 import { quickQuery } from '../../claude/quick-query.js';
-import { CHAT_PLATFORM_PROMPT } from '../../session/lifecycle.js';
 import {
-  buildAppendSystemPrompt,
   formatCollaboratorListForChat,
   resolveCollaborators,
 } from '../../commands/system-prompt-generator.js';
 import { isValidGitHubNoreplyEmail } from '../../persistence/github-emails-store.js';
-import { budgetLimit, expectTotalFromZero, formatUsd, overrideBudget } from '../../session/budget.js';
-import { resolveSessionMemory, activeWorktreeRepoRoot } from '../../memory/store.js';
+import { budgetLimit, expectTotalFromZero, grantBudgetIfExhausted, formatUsd, overrideBudget } from '../../session/budget.js';
 
 const log = createLogger('commands');
 const sessionLog = createSessionLog(log);
@@ -113,41 +110,25 @@ export async function respawnClaude(
 ): Promise<boolean> {
   if (newConversation) session.claudeSessionId = randomUUID();
 
-  const memoryConfig = ctx.ops.getPlatformMemoryConfig(session.platformId);
-  const cliOptions: ClaudeCliOptions = {
-    ...buildRestartCliOptions(session, {
-      chromeEnabled: ctx.config.chromeEnabled,
-      permissionTimeoutMs: ctx.config.permissionTimeoutMs,
-      ops: ctx.ops,
-    }),
-    workingDir: session.workingDir,
+  // Claude cannot run a command once its budget is gone, so whoever caused this
+  // respawn is a person.
+  grantBudgetIfExhausted(session);
+
+  const cliOptions = await buildClaudeOptions(session, ctx, {
     permissionMode: permissionMode ?? effectivePermissionMode({
       override: session.permissionModeOverride,
       sessionHasInteractiveOverride: session.forceInteractivePermissions,
       botWideMode: ctx.config.permissionMode,
     }),
-    sessionId: session.claudeSessionId,
     // Before Claude's first response there is no conversation yet, and the CLI
     // rejects `--resume` with "No conversation found with session ID".
     resume: !newConversation && session.lifecycle.hasClaudeResponded,
-    // Per invocation: `--resume` does not bring the earlier prompt back.
-    appendSystemPrompt: await buildAppendSystemPrompt(
-      session.platform,
-      session.platformId,
-      session.workingDir,
-      session.threadId,
-      session.startedBy,
-      session.sessionAllowedUsers,
-      CHAT_PLATFORM_PROMPT,
-      ctx.state.githubEmailsStore,
-      memoryConfig.enabled && memoryConfig.channelLayer ? ctx.state.memoryStore : null,
-      { userAttribution: session.userAttribution },
-    ),
-    memory: await resolveSessionMemory(
-      ctx.state.memoryStore, memoryConfig, session.platformId, session.workingDir,
-      activeWorktreeRepoRoot(session.workingDir, session.worktreeInfo),
-    ),
-  };
+    // The session's history lives under the HOME of the account it started on.
+    account: session.claudeAccountId ? ctx.ops.getClaudeAccount(session.claudeAccountId) : undefined,
+    // The bridge is session-scoped and survives respawns: the new MCP child
+    // must reconnect to the same socket.
+    decisionBridgePath: session.decisionBridge?.path,
+  });
 
   return restartClaudeSession(session, cliOptions, ctx, actionName);
 }
@@ -203,13 +184,7 @@ export async function restartClaudeSession(
   const newClaude = new ClaudeCli(cliOptions);
   session.claude = newClaude;
 
-  // Rebind event handlers (use sessionId which is the composite key).
-  // The rate-limit listener MUST be rebound here too — without it, a !cd or
-  // !permissions interactive restart would silently drop rate-limit signals
-  // from the new Claude process and the account would never enter cooldown.
-  newClaude.on('event', (e: ClaudeEvent) => ctx.ops.handleEvent(session.sessionId, e));
-  newClaude.on('exit', (code: number) => ctx.ops.handleExit(session.sessionId, code, newClaude));
-  newClaude.on('rate-limit', (hit: RateLimitHit) => handleRateLimit(session, hit, ctx));
+  bindClaudeEvents(session, ctx);
 
   // Start the new Claude CLI
   try {
