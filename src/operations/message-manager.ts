@@ -168,11 +168,11 @@ export interface MessageManagerOptions {
    */
   flushDelayMs?: number;
   /**
-   * Per-platform tool rendering (docs/quiet-tools-spec.md). Omitted means
+   * Per-platform tool rendering (docs/DESIGN-NOTES.md). Omitted means
    * `full`: every tool inline, exactly today's behaviour.
    */
   toolActivity?: ToolActivitySettings;
-  /** End-of-turn marker for this platform (docs/turn-marker-spec.md). Omitted = off. */
+  /** End-of-turn marker for this platform (docs/DESIGN-NOTES.md). Omitted = off. */
   turnMarker?: TurnMarkerSettings;
 }
 
@@ -201,7 +201,7 @@ export class MessageManager {
    * respawn (`!cd`, a worktree switch, `!permissions interactive`): the chat
    * session is the same one, and restarting the count would emit a
    * `{session, turn}` pair the consumer has already seen. It is per-process,
-   * not persisted — see docs/turn-marker-spec.md § turn is not durable.
+   * not persisted — see docs/DESIGN-NOTES.md, Turn marker.
    */
   private turn = 0;
 
@@ -605,7 +605,7 @@ export class MessageManager {
   }
 
   /**
-   * End-of-turn marker (docs/turn-marker-spec.md): after the result flush,
+   * End-of-turn marker (docs/DESIGN-NOTES.md): after the result flush,
    * mark the turn's last reply post so integrations reading the channel know
    * the answer is complete. A turn with no reply post marks nothing. A
    * marker failure is logged and never touches the reply.

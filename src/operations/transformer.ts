@@ -480,7 +480,7 @@ function transformResult(
   }
 
   // Result event triggers a final flush; it carries the turn's outcome for
-  // the end-of-turn marker (docs/turn-marker-spec.md).
+  // the end-of-turn marker (docs/DESIGN-NOTES.md).
   operations.push(createFlushOp(ctx.sessionId, 'result', !isErrorResultEvent(event)));
 
   // Extract usage stats if available

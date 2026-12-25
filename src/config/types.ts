@@ -123,7 +123,7 @@ export interface Config {
   /**
    * Optional speech-to-text for inbound audio attachments (voice notes).
    * One provider per daemon, applied to every platform. Omitted = audio is
-   * saved and listed like any other file. See docs/audio-transcription-spec.md.
+   * saved and listed like any other file. See docs/CONFIGURATION.md.
    */
   transcription?: TranscriptionConfig;
   /**
@@ -269,7 +269,7 @@ export interface PlatformInstanceConfig {
   /**
    * End-of-turn marker on the reply's last post, for integrations that read
    * the channel: `reaction` (an emoji, any platform), `metadata` (Slack
-   * message metadata, invisible), `off` (default). See docs/turn-marker-spec.md.
+   * message metadata, invisible), `off` (default). See docs/CONFIGURATION.md.
    */
   turnMarker?: TurnMarkerMode;
   /** `turnMarker: reaction` only: the emoji name; default `checkered_flag`. */
@@ -277,7 +277,7 @@ export interface PlatformInstanceConfig {
   /**
    * How Claude's tool calls render in the reply. `full` (default) streams
    * every tool inline; `summary` shows one live line (`🔧 12 tools · 40 s`);
-   * `hidden` shows nothing. See docs/quiet-tools-spec.md.
+   * `hidden` shows nothing. See docs/CONFIGURATION.md.
    */
   toolActivity?: ToolActivityMode;
   /**

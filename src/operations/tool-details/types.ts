@@ -1,6 +1,6 @@
 /**
  * Where the full tool stream goes when the reply only shows a summary line
- * (or nothing). See docs/quiet-tools-spec.md § Details sinks.
+ * (or nothing). See docs/DESIGN-NOTES.md, Tool activity.
  */
 
 import type { ToolActivityOp } from '../types.js';

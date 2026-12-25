@@ -51,7 +51,7 @@ export interface ExecutorContext {
   threadLogger?: ThreadLogger;
   /** Debug mode */
   debug?: boolean;
-  /** Marks prompt posts as waiting / resumed (docs/turn-marker-spec.md). */
+  /** Marks prompt posts as waiting / resumed (docs/DESIGN-NOTES.md). */
   turnWaiting?: TurnWaitingTracker;
 
   /**

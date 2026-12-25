@@ -190,8 +190,8 @@ export interface PlatformOverhead {
   lifecycle: OverheadVisibility;
   /** How a new lifecycle notice is delivered. Defaults to `post`. */
   lifecycleDelivery: LifecycleDelivery;
-  /** End-of-turn marker (docs/turn-marker-spec.md). Defaults to `off`. */
+  /** End-of-turn marker (docs/CONFIGURATION.md). Defaults to `off`. */
   turnMarker: TurnMarkerSettings;
-  /** Tool rendering (docs/quiet-tools-spec.md). Defaults to `full` / `none`. */
+  /** Tool rendering (docs/CONFIGURATION.md). Defaults to `full` / `none`. */
   tools: ToolActivitySettings;
 }

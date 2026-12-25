@@ -1052,7 +1052,7 @@ describe('Event Transformer - round-3 review fixes', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Tool activity modes (docs/quiet-tools-spec.md)
+// Tool activity modes (docs/DESIGN-NOTES.md)
 // ---------------------------------------------------------------------------
 
 describe('tool activity: summary and hidden modes', () => {

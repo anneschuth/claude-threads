@@ -2503,7 +2503,7 @@ describe('session end audit causes', () => {
 });
 
 // =============================================================================
-// Attachments are built once on the start path (docs/audio-transcription-spec.md)
+// Attachments are built once on the start path (docs/DESIGN-NOTES.md)
 // =============================================================================
 
 describe('startSession builds attachments once', () => {
