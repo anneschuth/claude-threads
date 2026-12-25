@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **`!kill` tells every open thread, on every platform.** With more than one platform configured, the shutdown notice for all threads was sent through the platform the command came from, so threads elsewhere heard nothing.
+
+## [1.45.0] - 2026-12-25
+
 ### Added
-- **An agent can set up claude-threads.** `claude-threads setup --json` does what it can by itself and then reports one next step: what to ask the person, and which command to run with the answer. It finds the channel from a pasted link, lets only you use the bot, and is ready once Claude has answered you there. In Slack you paste one slash command and read back a code, and setup makes the app itself with Slack's own CLI. Where a token does have to be pasted, it goes into a page on your own computer or your own terminal, never through the agent.
+- **An agent can set up claude-threads.** `claude-threads setup --json` does what it can by itself and then reports one next step: what to ask the person, and which command to run with the answer. It finds the channel from a pasted link, lets only you use the bot, and is ready once Claude has answered you there. In Slack you paste one slash command and read back a code, and setup makes the app itself with Slack's own CLI. Where a token does have to be pasted, it goes into a page on your own computer or your own terminal, never through the agent. The Slack route is tested against a copy of Slack, not yet in a real workspace. If it gets stuck, `claude-threads setup` in a terminal still takes you through it by hand.
 - **`claude-threads doctor`** checks every link between your message and Claude's answer and names a fix for each problem. `--json` for agents.
 - **`claude-threads service install`** starts the bot with your computer: a LaunchAgent on macOS, a systemd user service on Linux.
 - The Slack app manifest asks for `channels:join`, so setup can add the bot to a public channel. Existing apps don't need it.
@@ -23,7 +28,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`--url`, `--token`, `--channel` and `--allowed-users` work without a config file**, as the documentation said. With a config file they are ignored, and the bot says so.
 - **A session keeps its Claude account when it moves to a worktree.** With `claudeAccounts` configured, creating or joining a worktree in a running session restarted Claude under the bot's default login instead of the session's own account. Rate limits hit after that move were not noticed either, so the account pool kept sending new sessions to a limited account.
 - **Moving to a worktree during a turn leaves nothing behind from that turn.** A question or plan that was still open is closed, the turn no longer counts as running, and when Claude does not start in the worktree the thread no longer says that it did.
-- **`!kill` tells every open thread, on every platform.** With more than one platform configured, the shutdown notice for all threads was sent through the platform the command came from, so threads elsewhere heard nothing.
 
 ## [1.44.1] - 2026-12-25
 

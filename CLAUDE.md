@@ -763,7 +763,7 @@ bun install          # Install dependencies
 bun run build        # Compile TypeScript to dist/
 bun run dev          # Run from source with watch mode
 bun start            # Run compiled version
-bun run test         # Run unit tests (~3000 tests)
+bun run test         # Run unit tests (~4000 tests)
 bun run test:node-e2e  # Build, then drive the built bot under Node through one session (Slack mock)
 bun run lint         # Run ESLint
 ```
