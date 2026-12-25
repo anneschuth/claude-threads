@@ -56,18 +56,6 @@ export class MessageApprovalExecutor extends BaseExecutor<MessageApprovalState> 
   }
 
   /**
-   * Hydrate state from persisted session data.
-   * Used when resuming a session after bot restart.
-   */
-  hydrateState(persisted: {
-    pendingMessageApproval?: PendingMessageApproval | null;
-  }): void {
-    this.state = {
-      pendingMessageApproval: persisted.pendingMessageApproval ?? null,
-    };
-  }
-
-  /**
    * Set pending message approval state.
    * Called when an unauthorized user sends a message that needs approval.
    */
@@ -87,13 +75,6 @@ export class MessageApprovalExecutor extends BaseExecutor<MessageApprovalState> 
    */
   hasPendingMessageApproval(): boolean {
     return this.state.pendingMessageApproval !== null;
-  }
-
-  /**
-   * Clear pending message approval state.
-   */
-  clearPendingMessageApproval(): void {
-    this.state.pendingMessageApproval = null;
   }
 
   /**

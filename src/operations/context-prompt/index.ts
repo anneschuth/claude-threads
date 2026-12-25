@@ -6,25 +6,13 @@
  */
 
 export {
-  // Constants
-  CONTEXT_PROMPT_TIMEOUT_MS,
-  CONTEXT_OPTIONS,
-
   // Functions
-  getThreadContextCount,
-  getValidContextOptions,
-  postContextPrompt,
-  getContextSelectionFromReaction,
   getThreadMessagesForContext,
   formatContextForClaude,
-  updateContextPromptPost,
-
   // High-level handlers
-  handleContextPromptTimeout,
   offerContextPrompt,
 } from './handler.js';
 
 export type {
-  PendingContextPrompt,
   ContextPromptHandler,
 } from './handler.js';

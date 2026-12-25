@@ -110,22 +110,6 @@ describe('SystemExecutor', () => {
       const postContent = Array.from(platform.posts.values())[0]?.content;
       expect(postContent).toContain('✅');
     });
-
-    it('tracks ephemeral posts', async () => {
-      const op: SystemMessageOp = {
-        type: 'system_message',
-        sessionId: 'test:session-1',
-        timestamp: Date.now(),
-        message: 'Temporary message',
-        level: 'info',
-        ephemeral: true,
-      };
-
-      await executor.execute(op, ctx);
-
-      // Ephemeral posts should be tracked for cleanup
-      expect(registeredPosts.size).toBe(1);
-    });
   });
 
   describe('Status Updates', () => {
@@ -204,97 +188,6 @@ describe('SystemExecutor', () => {
       await executor.execute(op, ctx);
 
       expect(lifecycleEvents).toContain('paused');
-    });
-  });
-
-  describe('Helper Methods', () => {
-    it('postInfo creates info message', async () => {
-      const post = await executor.postInfo('Test info message', ctx);
-
-      expect(post).toBeDefined();
-      expect(post?.message).toContain('ℹ️');
-    });
-
-    it('postWarning creates warning message', async () => {
-      const post = await executor.postWarning('Test warning message', ctx);
-
-      expect(post).toBeDefined();
-      expect(post?.message).toContain('⚠️');
-    });
-
-    it('postError creates error message', async () => {
-      const post = await executor.postError('Test error message', ctx);
-
-      expect(post).toBeDefined();
-      expect(post?.message).toContain('❌');
-    });
-
-    it('postSuccess creates success message', async () => {
-      const post = await executor.postSuccess('Test success message', ctx);
-
-      expect(post).toBeDefined();
-      expect(post?.message).toContain('✅');
-    });
-  });
-
-  describe('Ephemeral Post Cleanup', () => {
-    it('cleans up ephemeral posts', async () => {
-      // Create some ephemeral posts
-      await executor.execute({
-        type: 'system_message',
-        sessionId: 'test:session-1',
-        timestamp: Date.now(),
-        message: 'Ephemeral 1',
-        level: 'info',
-        ephemeral: true,
-      }, ctx);
-
-      await executor.execute({
-        type: 'system_message',
-        sessionId: 'test:session-1',
-        timestamp: Date.now(),
-        message: 'Ephemeral 2',
-        level: 'info',
-        ephemeral: true,
-      }, ctx);
-
-      // Also create a non-ephemeral post
-      await executor.execute({
-        type: 'system_message',
-        sessionId: 'test:session-1',
-        timestamp: Date.now(),
-        message: 'Permanent',
-        level: 'info',
-        ephemeral: false,
-      }, ctx);
-
-      const platform = ctx.platform as PlatformClient & { posts: Map<string, { content: string }> };
-      expect(platform.posts.size).toBe(3);
-
-      // Clean up ephemeral posts
-      await executor.cleanupEphemeralPosts(ctx);
-
-      // deletePost should have been called for ephemeral posts
-      expect(ctx.platform.deletePost).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  describe('State Management', () => {
-    it('resets ephemeral posts tracking', async () => {
-      await executor.execute({
-        type: 'system_message',
-        sessionId: 'test:session-1',
-        timestamp: Date.now(),
-        message: 'Ephemeral',
-        level: 'info',
-        ephemeral: true,
-      }, ctx);
-
-      executor.reset();
-
-      // After reset, cleanup should not delete anything
-      await executor.cleanupEphemeralPosts(ctx);
-      expect(ctx.platform.deletePost).not.toHaveBeenCalled();
     });
   });
 });

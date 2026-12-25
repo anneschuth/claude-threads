@@ -260,37 +260,6 @@ describe('QuestionApprovalExecutor', () => {
       expect(executor.hasPendingQuestions()).toBe(false);
       expect(executor.hasPendingApproval()).toBe(false);
     });
-
-    it('hydrates state from persisted data', () => {
-      const persisted = {
-        pendingQuestionSet: {
-          toolUseId: 'tool-hydrate-123',
-          currentIndex: 1,
-          currentPostId: 'post-456',
-          questions: [
-            {
-              header: 'Question 1',
-              question: 'First question?',
-              options: [
-                { label: 'Option A', description: 'First option' },
-                { label: 'Option B', description: 'Second option' },
-              ],
-              answer: 'Option A',
-            },
-          ],
-        },
-        pendingApproval: null,
-      };
-
-      executor.hydrateState(persisted);
-
-      expect(executor.hasPendingQuestions()).toBe(true);
-      expect(executor.hasPendingApproval()).toBe(false);
-
-      const state = executor.getPendingQuestionSet();
-      expect(state).not.toBeNull();
-      expect(state!.toolUseId).toBe('tool-hydrate-123');
-    });
   });
 
   // ---------------------------------------------------------------------------

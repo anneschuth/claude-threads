@@ -20,5 +20,3 @@ export {
   disableWorktreePrompt,
   cleanupWorktreeCommand,
 } from './handler.js';
-
-export type { CleanupResult } from './handler.js';

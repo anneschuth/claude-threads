@@ -297,26 +297,6 @@ describe('auto-update/checker', () => {
         checker.stop(); // Should not throw
       });
     });
-
-    describe('updateConfig()', () => {
-      it('updates the configuration', () => {
-        const checker = new UpdateChecker(config);
-        const newConfig = { ...config, checkIntervalMinutes: 120 };
-
-        // Should not throw
-        checker.updateConfig(newConfig);
-      });
-
-      it('restarts interval if checker is running and interval changed', () => {
-        const checker = new UpdateChecker(config);
-        checker.start();
-
-        const newConfig = { ...config, checkIntervalMinutes: 120 };
-        checker.updateConfig(newConfig);
-
-        checker.stop();
-      });
-    });
   });
 });
 

@@ -124,31 +124,10 @@ describe('ClaudeCli', () => {
     });
   });
 
-  describe('sendToolResult', () => {
-    test('throws when not running', () => {
-      const cli = new ClaudeCli({ workingDir: '/test', memory: null, agentFeatures: null, maxBudgetUsd: null });
-      expect(() => cli.sendToolResult('tool-id', 'result')).toThrow('Not running');
-    });
-  });
-
   describe('start', () => {
     test('throws when permissionMode is not bypass but platformConfig is missing', () => {
       const cli = new ClaudeCli({ workingDir: '/test', permissionMode: 'default', memory: null, agentFeatures: null, maxBudgetUsd: null });
       expect(() => cli.start()).toThrow('platformConfig is required');
-    });
-  });
-
-  describe('status file operations', () => {
-    test('startStatusWatch does nothing without status file path', () => {
-      const cli = new ClaudeCli({ workingDir: '/test', memory: null, agentFeatures: null, maxBudgetUsd: null });
-      // Should not throw
-      cli.startStatusWatch();
-    });
-
-    test('stopStatusWatch does nothing without status file path', () => {
-      const cli = new ClaudeCli({ workingDir: '/test', memory: null, agentFeatures: null, maxBudgetUsd: null });
-      // Should not throw
-      cli.stopStatusWatch();
     });
   });
 

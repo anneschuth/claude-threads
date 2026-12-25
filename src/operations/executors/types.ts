@@ -89,8 +89,6 @@ export interface ContentState {
   currentPostContent: string;
   /** Pending content waiting to be flushed */
   pendingContent: string;
-  /** Scheduled flush timer */
-  updateTimer: ReturnType<typeof setTimeout> | null;
   /** One-line header on the turn's first post (tool-activity summary), or null. */
   header: string | null;
   /** The header changed since it was last rendered. */
@@ -295,14 +293,6 @@ export interface PromptState {
 export interface BugReportState {
   /** Pending bug report for bug report submission */
   pendingBugReport: PendingBugReport | null;
-}
-
-/**
- * State managed by the system executor.
- */
-export interface SystemState {
-  /** Track ephemeral posts for potential cleanup */
-  ephemeralPosts: Set<string>;
 }
 
 /**

@@ -10,8 +10,7 @@
  * - Easy to add new event types by updating MessageManagerEventMap
  */
 
-import { bugReportsAreEnabled } from './post-helpers/index.js';
-import type { PlatformClient, PlatformPost, PlatformFile } from '../platform/index.js';
+import type { PlatformClient, PlatformFile } from '../platform/index.js';
 import type { PendingQuestionSet, Session } from '../session/types.js';
 import type { ClaudeEvent } from '../claude/cli.js';
 import { transformEvent, type TransformContext } from './transformer.js';
@@ -34,12 +33,6 @@ import {
   SubagentExecutor,
   SystemExecutor,
 } from './executors/index.js';
-import type {
-  MessageApprovalDecision,
-} from './executors/message-approval.js';
-import type {
-  ContextPromptSelection,
-} from './executors/prompt.js';
 import type {
   Executor,
   ExecutorContext,
@@ -769,40 +762,6 @@ export class MessageManager {
   // ---------------------------------------------------------------------------
 
   /**
-   * Handle a question answer reaction
-   */
-  async handleQuestionAnswer(postId: string, optionIndex: number): Promise<boolean> {
-    return this.questionApprovalExecutor.handleQuestionAnswer(postId, optionIndex, this.getExecutorContext());
-  }
-
-  /**
-   * Handle an approval response reaction
-   */
-  async handleApprovalResponse(postId: string, approved: boolean): Promise<boolean> {
-    return this.questionApprovalExecutor.handleApprovalResponse(postId, approved, this.getExecutorContext());
-  }
-
-  /**
-   * Handle a subagent toggle reaction
-   */
-  async handleSubagentToggle(postId: string, action: 'added' | 'removed'): Promise<boolean> {
-    return this.subagentExecutor.handleToggleReaction(postId, action, this.getExecutorContext());
-  }
-
-  /**
-   * Handle a task list toggle reaction
-   */
-  async handleTaskListToggle(postId: string, _action: 'added' | 'removed'): Promise<boolean> {
-    // Check if this is the task list post
-    const state = this.taskListExecutor.getState();
-    if (!state.tasksPostId || state.tasksPostId !== postId) {
-      return false;
-    }
-    await this.taskListExecutor.toggleMinimize(this.getExecutorContext());
-    return true;
-  }
-
-  /**
    * Check if there are pending questions
    */
   hasPendingQuestions(): boolean {
@@ -874,13 +833,6 @@ export class MessageManager {
     this.questionApprovalExecutor.clearPendingQuestionSet();
   }
 
-  /**
-   * Advance to the next question in the pending question set
-   */
-  advanceQuestionIndex(): void {
-    this.questionApprovalExecutor.advanceQuestionIndex();
-  }
-
   // ---------------------------------------------------------------------------
   // Message approval delegation
   // ---------------------------------------------------------------------------
@@ -898,37 +850,6 @@ export class MessageManager {
    */
   getPendingMessageApproval(): PendingMessageApproval | null {
     return this.messageApprovalExecutor.getPendingMessageApproval();
-  }
-
-  /**
-   * Check if there's a pending message approval.
-   */
-  hasPendingMessageApproval(): boolean {
-    return this.messageApprovalExecutor.hasPendingMessageApproval();
-  }
-
-  /**
-   * Clear pending message approval state.
-   */
-  clearPendingMessageApproval(): void {
-    this.messageApprovalExecutor.clearPendingMessageApproval();
-  }
-
-  /**
-   * Handle a message approval reaction.
-   * Returns true if the reaction was handled, false otherwise.
-   */
-  async handleMessageApprovalResponse(
-    postId: string,
-    decision: MessageApprovalDecision,
-    approver: string
-  ): Promise<boolean> {
-    return this.messageApprovalExecutor.handleMessageApprovalResponse(
-      postId,
-      decision,
-      approver,
-      this.getExecutorContext()
-    );
   }
 
   // ---------------------------------------------------------------------------
@@ -964,27 +885,6 @@ export class MessageManager {
     this.promptExecutor.clearPendingContextPrompt();
   }
 
-  /**
-   * Handle a context prompt response reaction.
-   * Returns true if the reaction was handled, false otherwise.
-   *
-   * @param postId - The post ID the reaction was on
-   * @param selection - The context selection (number of messages, 0 for skip, or 'timeout')
-   * @param username - Username of the responder
-   */
-  async handleContextPromptResponse(
-    postId: string,
-    selection: ContextPromptSelection,
-    username: string
-  ): Promise<boolean> {
-    return this.promptExecutor.handleContextPromptResponse(
-      postId,
-      selection,
-      username,
-      this.getExecutorContext()
-    );
-  }
-
   // ---------------------------------------------------------------------------
   // Existing worktree prompt delegation
   // ---------------------------------------------------------------------------
@@ -1011,13 +911,6 @@ export class MessageManager {
     return this.promptExecutor.hasPendingExistingWorktreePrompt();
   }
 
-  /**
-   * Clear pending existing worktree prompt state.
-   */
-  clearPendingExistingWorktreePrompt(): void {
-    this.promptExecutor.clearPendingExistingWorktreePrompt();
-  }
-
   // ---------------------------------------------------------------------------
   // Update prompt delegation
   // ---------------------------------------------------------------------------
@@ -1028,27 +921,6 @@ export class MessageManager {
    */
   setPendingUpdatePrompt(prompt: PendingUpdatePrompt): void {
     this.promptExecutor.setPendingUpdatePrompt(prompt);
-  }
-
-  /**
-   * Get pending update prompt state.
-   */
-  getPendingUpdatePrompt(): PendingUpdatePrompt | null {
-    return this.promptExecutor.getPendingUpdatePrompt();
-  }
-
-  /**
-   * Check if there's a pending update prompt.
-   */
-  hasPendingUpdatePrompt(): boolean {
-    return this.promptExecutor.hasPendingUpdatePrompt();
-  }
-
-  /**
-   * Clear pending update prompt state.
-   */
-  clearPendingUpdatePrompt(): void {
-    this.promptExecutor.clearPendingUpdatePrompt();
   }
 
   // ---------------------------------------------------------------------------
@@ -1093,13 +965,6 @@ export class MessageManager {
   }
 
   /**
-   * Check if there's a pending bug report.
-   */
-  hasPendingBugReport(): boolean {
-    return this.bugReportExecutor.hasPendingBugReport();
-  }
-
-  /**
    * Clear pending bug report state.
    */
   clearPendingBugReport(): void {
@@ -1114,13 +979,6 @@ export class MessageManager {
   isReactionAnchor(postId: string): boolean {
     const type = this.postTracker.get(postId)?.type;
     return type !== undefined && REACTION_ANCHOR_TYPES.has(type);
-  }
-
-  /**
-   * Get the current post ID being updated
-   */
-  getCurrentPostId(): string | null {
-    return this.contentExecutor.getState().currentPostId;
   }
 
   /**
@@ -1245,102 +1103,6 @@ export class MessageManager {
     }
   }
 
-  /**
-   * Hydrate interactive state from persisted session data.
-   * Called during session resume to restore pending questions/approvals.
-   */
-  hydrateInteractiveState(persisted: {
-    pendingQuestionSet?: {
-      toolUseId: string;
-      currentIndex: number;
-      currentPostId: string | null;
-      questions: Array<{
-        header: string;
-        question: string;
-        options: Array<{ label: string; description: string }>;
-        answer: string | null;
-      }>;
-    } | null;
-    pendingApproval?: {
-      postId: string;
-      type: 'plan' | 'action';
-      toolUseId: string;
-    } | null;
-    pendingMessageApproval?: PendingMessageApproval | null;
-    pendingContextPrompt?: PendingContextPrompt | null;
-    pendingExistingWorktreePrompt?: PendingExistingWorktreePrompt | null;
-    pendingUpdatePrompt?: PendingUpdatePrompt | null;
-    pendingBugReport?: PendingBugReport | null;
-  }): void {
-    // Hydrate each executor with its relevant state
-    this.questionApprovalExecutor.hydrateState({
-      pendingQuestionSet: persisted.pendingQuestionSet,
-      pendingApproval: persisted.pendingApproval,
-    });
-
-    this.messageApprovalExecutor.hydrateState({
-      pendingMessageApproval: persisted.pendingMessageApproval,
-    });
-
-    this.promptExecutor.hydrateState({
-      pendingContextPrompt: persisted.pendingContextPrompt,
-      pendingExistingWorktreePrompt: persisted.pendingExistingWorktreePrompt,
-      pendingUpdatePrompt: persisted.pendingUpdatePrompt,
-    });
-
-    this.bugReportExecutor.hydrateState({
-      pendingBugReport: persisted.pendingBugReport,
-    });
-  }
-
-  /**
-   * Post an info message
-   */
-  async postInfo(message: string): Promise<PlatformPost | undefined> {
-    return this.systemExecutor.postInfo(message, this.getExecutorContext());
-  }
-
-  /**
-   * Post a warning message
-   */
-  async postWarning(message: string): Promise<PlatformPost | undefined> {
-    return this.systemExecutor.postWarning(message, this.getExecutorContext());
-  }
-
-  /**
-   * Post an error message with bug reaction for quick error reporting.
-   * Matches the behavior of post-helpers/postError().
-   */
-  async postError(message: string, addBugReaction = true): Promise<PlatformPost | undefined> {
-    const post = await this.systemExecutor.postError(message, this.getExecutorContext());
-
-    // Add bug reaction for quick error reporting (matches post-helpers
-    // behavior, including not offering it when bug reporting is disabled).
-    if (post && addBugReaction && bugReportsAreEnabled()) {
-      try {
-        const { BUG_REPORT_EMOJI } = await import('../utils/emoji.js');
-        await this.platform.addReaction(post.id, BUG_REPORT_EMOJI);
-        // Store error context for potential bug report
-        this.session.lastError = {
-          postId: post.id,
-          message,
-          timestamp: new Date(),
-        };
-      } catch {
-        // Ignore if reaction fails - not critical
-      }
-    }
-
-    return post;
-  }
-
-  /**
-   * Post a success message
-   */
-  async postSuccess(message: string): Promise<PlatformPost | undefined> {
-    return this.systemExecutor.postSuccess(message, this.getExecutorContext());
-  }
-
   // ---------------------------------------------------------------------------
   // User message handling
   // ---------------------------------------------------------------------------
@@ -1460,13 +1222,6 @@ export class MessageManager {
 
     logger.debug('User message sent to Claude');
     return true;
-  }
-
-  /**
-   * Get the session reference (for advanced use cases).
-   */
-  getSession(): Session {
-    return this.session;
   }
 
   // ---------------------------------------------------------------------------

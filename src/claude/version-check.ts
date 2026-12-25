@@ -199,15 +199,6 @@ export function classifyClaudeVersion(version: string): ClaudeVersionStatus {
 }
 
 /**
- * Check if a version can run at all (verified or untested-but-same-major).
- * Untested versions are compatible in this sense — they start with a warning
- * rather than refusing to run; see the version policy above.
- */
-export function isVersionCompatible(version: string): boolean {
-  return classifyClaudeVersion(version) !== 'incompatible';
-}
-
-/**
  * Get the path to the Claude CLI executable.
  * Uses the same search logic as getClaudeCliVersion:
  * 1. CLAUDE_PATH environment variable

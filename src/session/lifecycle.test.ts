@@ -781,7 +781,6 @@ describe('killSession edge cases', () => {
   it('clears session timers', async () => {
     const session = createMockSession();
     // Set up timers via the new timers object
-    session.timers.updateTimer = setTimeout(() => {}, 10000) as any;
     session.timers.statusBarTimer = setInterval(() => {}, 10000) as any;
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
@@ -821,8 +820,7 @@ describe('killSession edge cases', () => {
 describe('killAllSessions edge cases', () => {
   it('handles sessions with timers', async () => {
     const session = createMockSession();
-    // Set up timer via the new timers object
-    session.timers.updateTimer = setTimeout(() => {}, 10000) as any;
+    session.timers.statusBarTimer = setInterval(() => {}, 10000) as any;
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 

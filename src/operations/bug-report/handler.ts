@@ -20,10 +20,6 @@ import { getClaudeCliVersion } from '../../claude/version-check.js';
 import { getLogFilePath, readRecentLogEntries, type LogEntry } from '../../persistence/thread-logger.js';
 import type { Session } from '../../session/types.js';
 import type { PlatformFile } from '../../platform/types.js';
-import type { PendingBugReport } from '../executors/types.js';
-
-// Re-export for external use via bug-report/index.ts
-export type { PendingBugReport };
 
 // =============================================================================
 // Screenshots

@@ -1,6 +1,5 @@
 import { describe, it, expect, mock } from 'bun:test';
 import {
-  getContextSelectionFromReaction,
   formatContextForClaude,
   getValidContextOptions,
   CONTEXT_OPTIONS,
@@ -48,51 +47,6 @@ describe('context-prompt', () => {
 
     it('returns [3, 5, 10] for 20 messages', () => {
       expect(getValidContextOptions(20)).toEqual([3, 5, 10]);
-    });
-  });
-
-  describe('getContextSelectionFromReaction', () => {
-    const standardOptions = [3, 5, 10];
-    const customOptions = [3, 5, 8]; // For 8 messages
-
-    it('returns first option for "one" emoji', () => {
-      expect(getContextSelectionFromReaction('one', standardOptions)).toBe(3);
-      expect(getContextSelectionFromReaction('one', customOptions)).toBe(3);
-    });
-
-    it('returns second option for "two" emoji', () => {
-      expect(getContextSelectionFromReaction('two', standardOptions)).toBe(5);
-      expect(getContextSelectionFromReaction('two', customOptions)).toBe(5);
-    });
-
-    it('returns third option for "three" emoji', () => {
-      expect(getContextSelectionFromReaction('three', standardOptions)).toBe(10);
-      expect(getContextSelectionFromReaction('three', customOptions)).toBe(8); // "All 8 messages"
-    });
-
-    it('returns 0 (no context) for denial emojis', () => {
-      expect(getContextSelectionFromReaction('-1', standardOptions)).toBe(0);
-      expect(getContextSelectionFromReaction('thumbsdown', standardOptions)).toBe(0);
-    });
-
-    it('returns 0 (no context) for "x" emoji', () => {
-      expect(getContextSelectionFromReaction('x', standardOptions)).toBe(0);
-    });
-
-    it('returns null for invalid emojis', () => {
-      expect(getContextSelectionFromReaction('heart', standardOptions)).toBe(null);
-      expect(getContextSelectionFromReaction('+1', standardOptions)).toBe(null);
-    });
-
-    it('returns null for out-of-range number emojis', () => {
-      const twoOptions = [3, 5];
-      expect(getContextSelectionFromReaction('three', twoOptions)).toBe(null);
-    });
-
-    it('handles unicode number emojis', () => {
-      expect(getContextSelectionFromReaction('1️⃣', standardOptions)).toBe(3);
-      expect(getContextSelectionFromReaction('2️⃣', standardOptions)).toBe(5);
-      expect(getContextSelectionFromReaction('3️⃣', standardOptions)).toBe(10);
     });
   });
 

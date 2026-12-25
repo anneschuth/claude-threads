@@ -32,10 +32,6 @@ export { updateLastMessage };
 const log = createLogger('helpers');
 const sessionLog = createSessionLog(log);
 
-// =============================================================================
-// Post Type Configuration
-// =============================================================================
-
 /**
  * Mapping of post types to their emoji prefixes.
  * Empty string means no prefix.
@@ -83,10 +79,6 @@ export async function post(
   return createPostAndTrack(session, content);
 }
 
-// =============================================================================
-// Internal Helper
-// =============================================================================
-
 /**
  * Create a post and automatically track it as the last message for jump-to-bottom links.
  * This is the core helper used by all post functions to ensure consistent tracking.
@@ -98,10 +90,6 @@ async function createPostAndTrack(session: Session, message: string): Promise<Pl
   return post;
 }
 
-// =============================================================================
-// Error Post Helper (with bug reaction behavior)
-// =============================================================================
-
 /**
  * Whether error posts offer the 🐛 quick-report reaction. Module-level for the
  * same reason `configureAuditLog` is: `postError` has 25 call sites and no
@@ -112,11 +100,6 @@ let bugReportsEnabled = true;
 /** Set from the top-level `bugReports` config at startup. */
 export function configureBugReports(enabled: boolean): void {
   bugReportsEnabled = enabled;
-}
-
-/** Read by the other error-post path in MessageManager. */
-export function bugReportsAreEnabled(): boolean {
-  return bugReportsEnabled;
 }
 
 /**
@@ -160,10 +143,6 @@ export async function postError(
   return result;
 }
 
-// =============================================================================
-// Post with Reactions
-// =============================================================================
-
 /**
  * Post a message and add reaction options.
  * Used for approval/denial prompts, questions, etc.
@@ -191,7 +170,6 @@ async function postWithReactions(
   }
   return post;
 }
-
 
 /**
  * Create an interactive post using platform's native interactive post functionality.
@@ -264,10 +242,6 @@ export async function postInteractiveAndRegister(
   );
 }
 
-// =============================================================================
-// Update Post Functions
-// =============================================================================
-
 /**
  * Update an existing post with new content.
  * Wraps platform.updatePost with consistent error handling.
@@ -332,10 +306,6 @@ export async function updatePostCancelled(
   await updatePost(session, postId, `🚫 ${message}`);
 }
 
-// =============================================================================
-// Reaction Functions
-// =============================================================================
-
 /**
  * Remove a reaction from a post.
  * Wraps platform.removeReaction with consistent error handling.
@@ -385,10 +355,6 @@ export function resetSessionActivity(session: Session): void {
     void updateWorktreeActivity(session.worktreeInfo.worktreePath, session.sessionId);
   }
 }
-
-// =============================================================================
-// Bold/Formatted Message Helpers
-// =============================================================================
 
 /**
  * Format a message with bold label using platform-specific formatting.

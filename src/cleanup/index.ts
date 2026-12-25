@@ -5,4 +5,3 @@
  */
 
 export { CleanupScheduler } from './scheduler.js';
-export type { CleanupSchedulerOptions, CleanupStats } from './scheduler.js';

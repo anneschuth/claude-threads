@@ -506,7 +506,6 @@ Each executor owns a specific piece of interactive state:
 | `src/operations/executors/message-approval.ts` | Unauthorized message approval |
 | `src/operations/executors/bug-report.ts` | Bug report flow |
 | `src/operations/executors/system.ts` | System messages |
-| `src/operations/executors/worktree-prompt.ts` | Worktree prompts |
 
 **Design Pattern**: MessageManager delegates to executors. Each executor owns its state and handles its reactions. This keeps Session minimal while centralizing all message operations.
 

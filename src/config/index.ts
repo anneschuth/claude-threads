@@ -6,45 +6,23 @@ import yaml from 'js-yaml';
 // Re-export all types from types.ts
 export type {
   WorktreeMode,
-  ThreadLogsConfig,
   LimitsConfig,
   ResolvedLimits,
-  StickyMessageCustomization,
   ClaudeAccount,
   UsageConfig,
   Config,
   PlatformInstanceConfig,
   MattermostPlatformConfig,
   SlackPlatformConfig,
-  AutoUpdateConfig,
-  AutoRestartMode,
-  ScheduledWindow,
   PermissionMode,
   OverheadVisibility,
-  LifecycleDelivery,
-  PresentationMode,
   PlatformOverhead,
-  ToolActivityMode,
-  ToolDetailsMode,
-  ToolActivitySettings,
-  TurnMarkerMode,
-  TurnMarkerSettings,
-  MemoryOption,
   ResolvedMemoryConfig,
-  McpServerConfig,
-  McpStdioServerConfig,
-  McpRemoteServerConfig,
 } from './types.js';
 export {
   DEFAULT_MEMORY_CONFIG,
   MEMORY_DISABLED,
   resolveMemoryConfig,
-  resolveMcpServers,
-  resolveStrictMcpConfig,
-  resolveClaudeAiConnectors,
-  isRemoteMcpServer,
-  validateMcpServers,
-  BOT_MCP_SERVER_NAME,
   resolveRoutinesEnabled,
   resolveTranscriptionEnabled,
   resolveWatchesEnabled,
@@ -65,15 +43,11 @@ export {
   resolveOverheadVisibility,
   DEFAULT_TOOL_ACTIVITY,
   resolveToolActivity,
-  PRESENTATION_MODE_VALUES,
-  isPresentationMode,
-  resolvePresentationMode,
   resolvePresentationOverhead,
   resolveLifecycleDelivery,
   presentationOverridesAgainstPreset,
   DEFAULT_TURN_MARKER,
   DEFAULT_LIFECYCLE_DELIVERY,
-  TURN_COMPLETE_EVENT_TYPE,
   resolveTurnMarker,
   resolveReconnectPolicy,
 } from './types.js';
@@ -169,5 +143,4 @@ export interface CliArgs {
    */
   stickyMessage?: OverheadVisibility;
 }
-export { managedMcpConfigPath, managedMcpConfigPresent, MANAGED_MCP_CONFIG_PATHS } from './managed-mcp.js';
 export { resolvePlatformMcpPosture } from './mcp-posture.js';

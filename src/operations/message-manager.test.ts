@@ -166,37 +166,6 @@ describe('MessageManager', () => {
     });
   });
 
-  describe('System Messages', () => {
-    it('posts info message', async () => {
-      const post = await manager.postInfo('Test info message');
-
-      expect(post).toBeDefined();
-      expect(post?.message).toContain('ℹ️');
-      expect(post?.message).toContain('Test info message');
-    });
-
-    it('posts warning message', async () => {
-      const post = await manager.postWarning('Test warning message');
-
-      expect(post).toBeDefined();
-      expect(post?.message).toContain('⚠️');
-    });
-
-    it('posts error message', async () => {
-      const post = await manager.postError('Test error message');
-
-      expect(post).toBeDefined();
-      expect(post?.message).toContain('❌');
-    });
-
-    it('posts success message', async () => {
-      const post = await manager.postSuccess('Test success message');
-
-      expect(post).toBeDefined();
-      expect(post?.message).toContain('✅');
-    });
-  });
-
   describe('Worktree Info', () => {
     it('sets worktree info', () => {
       manager.setWorktreeInfo('/path/to/worktree', 'feature-branch');
@@ -337,79 +306,6 @@ describe('MessageManager', () => {
       expect(state.content).toBe('📋 Tasks (1/2)');
       expect(state.isCompleted).toBe(false);
       expect(state.isMinimized).toBe(true);
-    });
-
-    it('hydrates interactive state with pending questions', () => {
-      manager.hydrateInteractiveState({
-        pendingQuestionSet: {
-          toolUseId: 'tool-123',
-          currentIndex: 1,
-          currentPostId: 'question-post-456',
-          questions: [
-            {
-              header: 'Q1',
-              question: 'First?',
-              options: [{ label: 'A', description: 'desc' }],
-              answer: 'A',
-            },
-            {
-              header: 'Q2',
-              question: 'Second?',
-              options: [{ label: 'B', description: 'desc' }],
-              answer: null,
-            },
-          ],
-        },
-        pendingApproval: null,
-      });
-
-      expect(manager.hasPendingQuestions()).toBe(true);
-      expect(manager.hasPendingApproval()).toBe(false);
-
-      const questionSet = manager.getPendingQuestionSet();
-      expect(questionSet).not.toBeNull();
-      expect(questionSet!.toolUseId).toBe('tool-123');
-      expect(questionSet!.currentIndex).toBe(1);
-    });
-
-    it('hydrates interactive state with pending approval', () => {
-      manager.hydrateInteractiveState({
-        pendingQuestionSet: null,
-        pendingApproval: {
-          postId: 'approval-post-789',
-          type: 'plan',
-          toolUseId: 'tool-456',
-        },
-      });
-
-      expect(manager.hasPendingQuestions()).toBe(false);
-      expect(manager.hasPendingApproval()).toBe(true);
-
-      const approval = manager.getPendingApproval();
-      expect(approval).not.toBeNull();
-      expect(approval!.postId).toBe('approval-post-789');
-      expect(approval!.type).toBe('plan');
-    });
-
-    it('hydrates empty interactive state', () => {
-      // First set some state
-      manager.hydrateInteractiveState({
-        pendingQuestionSet: {
-          toolUseId: 'tool-123',
-          currentIndex: 0,
-          currentPostId: 'post-1',
-          questions: [],
-        },
-        pendingApproval: null,
-      });
-
-      expect(manager.hasPendingQuestions()).toBe(true);
-
-      // Now hydrate with empty state
-      manager.hydrateInteractiveState({});
-
-      expect(manager.hasPendingQuestions()).toBe(false);
-      expect(manager.hasPendingApproval()).toBe(false);
     });
   });
 
@@ -1867,24 +1763,19 @@ describe('MessageManager turn_waiting marker (#660)', () => {
     ]);
   });
 
-  it('a session that ends for good lifts everything, also a question from before a bot restart', async () => {
+  it('a session that ends for good lifts everything', async () => {
     const m = withMarker();
-    m.hydrateInteractiveState({
-      pendingQuestionSet: {
-        toolUseId: 'q', currentIndex: 0, currentPostId: 'old-post',
-        questions: [{ header: 'H', question: 'Which?', options: [{ label: 'A', description: '' }], answer: null }],
-      },
-      pendingApproval: { postId: 'old-plan', type: 'plan', toolUseId: 'p' },
-    });
+    await m.handleEvent(question('Which'));
+    await m.handleEvent(plan);
     m.handlePromptNotice(opened());
     m.cancelWaitingMarkers();
     m.dispose();
     await settle();
     const lifted = markers().filter((x) => x.type === 'turn_resumed');
-    expect(lifted.map((x) => [x.postId, x.outcome]).sort()).toEqual([
-      ['old-plan', 'cancelled'], ['old-post', 'cancelled'], ['perm-1', 'cancelled'],
+    expect(lifted.map((x) => [x.kind, x.outcome]).sort()).toEqual([
+      ['permission', 'cancelled'], ['plan', 'cancelled'], ['question', 'cancelled'],
     ]);
-    expect(lifted.find((x) => x.postId === 'old-post')?.text).toContain('Which?');
+    expect(lifted.find((x) => x.kind === 'question')?.text).toContain('Which?');
   });
 
   it('turn matches the turn_complete that follows', async () => {

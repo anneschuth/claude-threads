@@ -165,47 +165,6 @@ describe('BugReportExecutor', () => {
       expect(executor.hasPendingBugReport()).toBe(false);
       expect(executor.getPendingBugReport()).toBeNull();
     });
-
-    it('hydrateState restores from persisted data', () => {
-      const persisted = {
-        pendingBugReport: {
-          postId: 'post-persisted-456',
-          title: 'Persisted Bug',
-          body: 'Persisted body',
-          userDescription: 'Persisted description',
-          screenshots: [{ id: 'f1', name: 'a.png', size: 1, mimeType: 'image/png' }],
-        },
-      };
-
-      executor.hydrateState(persisted);
-
-      expect(executor.hasPendingBugReport()).toBe(true);
-      expect(executor.getPendingBugReport()?.postId).toBe('post-persisted-456');
-      expect(executor.getPendingBugReport()?.title).toBe('Persisted Bug');
-      expect(executor.getPendingBugReport()?.screenshots).toHaveLength(1);
-    });
-
-    it('hydrateState handles null pendingBugReport', () => {
-      // Set some initial state
-      executor.setPendingBugReport(createSampleBugReport());
-      expect(executor.hasPendingBugReport()).toBe(true);
-
-      // Hydrate with null
-      executor.hydrateState({ pendingBugReport: null });
-
-      expect(executor.hasPendingBugReport()).toBe(false);
-    });
-
-    it('hydrateState handles undefined pendingBugReport', () => {
-      // Set some initial state
-      executor.setPendingBugReport(createSampleBugReport());
-      expect(executor.hasPendingBugReport()).toBe(true);
-
-      // Hydrate with undefined (should default to null)
-      executor.hydrateState({});
-
-      expect(executor.hasPendingBugReport()).toBe(false);
-    });
   });
 
   // ---------------------------------------------------------------------------

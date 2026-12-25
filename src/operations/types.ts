@@ -181,8 +181,6 @@ export interface SystemMessageOp extends BaseOperation {
   readonly message: string;
   /** Severity level */
   readonly level: SystemMessageLevel;
-  /** Whether this is an ephemeral message (may be deleted later) */
-  readonly ephemeral?: boolean;
 }
 
 // ---------------------------------------------------------------------------
