@@ -35,6 +35,7 @@ describe('buildRestartCliOptions', () => {
       getPlatformMemoryConfig: () => ({ enabled: true, repoLayer: true, channelLayer: true, distillation: true }),
       isRoutinesEnabled: () => true,
       isWatchesEnabled: () => true,
+      getSpendLimits: () => ({ sessionBudgetUsd: 0, unattendedBudgetUsd: 0, unattendedMaxUsagePercent: 0 }),
     },
   };
 
@@ -76,6 +77,7 @@ describe('buildRestartCliOptions — DCM approvals scoping', () => {
       getPlatformMemoryConfig: () => ({ enabled: true, repoLayer: true, channelLayer: true, distillation: true }),
       isRoutinesEnabled: () => true,
       isWatchesEnabled: () => true,
+      getSpendLimits: () => ({ sessionBudgetUsd: 0, unattendedBudgetUsd: 0, unattendedMaxUsagePercent: 0 }),
     },
   };
 

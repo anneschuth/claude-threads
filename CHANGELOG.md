@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Spend limits, so a session or a routine cannot run on unnoticed.** All of them are off by default.
+  - `limits.sessionBudgetUsd` stops Claude once a session has used that much, even in the middle of a turn. The bot tells the session owner in the thread, and the next message continues with the same amount again. `limits.unattendedBudgetUsd` sets a separate amount for each routine run and watch fire. Amounts are in dollars at API prices, which on a subscription is a measure of work rather than a bill.
+  - `limits.unattendedMaxUsagePercent` skips routine runs and watch fires while the Claude account has used that share of a subscription limit, so scheduled work leaves the rest to people. `!routines` and `!watches` show the reason of a skipped run.
+  - `!budget` shows what a session has used, `!budget <amount>` and `!budget off` change its limit.
 - **A thread follows the pull requests its session opens.** When Claude runs `gh pr create`, the bot reports in the thread when the checks fail or pass, when somebody reviews or comments, when a conflict with the base branch appears, and when it is merged or closed. On a post with something to fix, a 👍 hands it to Claude in the same session, which is resumed first if it had timed out. Claude does not start on its own, so a comment on a public pull request cannot set it to work. `!pr` lists what a thread follows, `!pr follow <url>` adds one, `!pr unfollow <number>` stops it. Needs the `gh` CLI, signed in, on the bot's machine, and covers github.com only. On by default, turn it off per platform with `pullRequests: false`. See [Pull requests](docs/CONFIGURATION.md#pull-requests-pullrequests-default-enabled).
 
 ### Changed

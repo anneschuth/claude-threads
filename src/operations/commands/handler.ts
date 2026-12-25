@@ -42,12 +42,17 @@ import {
   type ErrorContext,
 } from '../bug-report/index.js';
 import type { PlatformFile } from '../../platform/types.js';
+import type { PlatformClient, PlatformFormatter } from '../../platform/index.js';
+import type { PersistedSession } from '../../persistence/session-store.js';
+import { sessionAllowedUserSet } from '../../session/authorization.js';
+import type { SpendLimits } from '../../config/types.js';
 import { formatBatteryStatus } from '../../utils/battery.js';
 import { formatUptime } from '../../utils/uptime.js';
 import { keepAlive } from '../../utils/keep-alive.js';
 import { auditLog } from '../../persistence/audit-log.js';
 import { logAndNotify } from '../../utils/error-handler/index.js';
 import {
+  POST_TYPES,
   post,
   postError,
   resetSessionActivity,
@@ -57,7 +62,7 @@ import {
   updatePostError,
   updatePostCancelled,
 } from '../post-helpers/index.js';
-import { auditCommand, requireSessionOwner } from './guards.js';
+import { auditCommand, requireSessionOwner, sessionOwnerRefusal } from './guards.js';
 import { createLogger } from '../../utils/logger.js';
 import { createSessionLog } from '../../utils/session-log.js';
 import { formatPullRequestLink } from '../../utils/pr-detector.js';
@@ -73,6 +78,7 @@ import {
   resolveCollaborators,
 } from '../../commands/system-prompt-generator.js';
 import { isValidGitHubNoreplyEmail } from '../../persistence/github-emails-store.js';
+import { budgetLimit, expectTotalFromZero, formatUsd, overrideBudget } from '../../session/budget.js';
 import { resolveSessionMemory, activeWorktreeRepoRoot } from '../../memory/store.js';
 
 const log = createLogger('commands');
@@ -102,7 +108,7 @@ function sessionAccountOption(
 function commonRestartCliOptions(
   session: Session,
   ctx: SessionContext,
-): Partial<ClaudeCliOptions> & Pick<ClaudeCliOptions, 'agentFeatures'> {
+): Partial<ClaudeCliOptions> & Pick<ClaudeCliOptions, 'agentFeatures' | 'maxBudgetUsd'> {
   return buildRestartCliOptions(session, {
     chromeEnabled: ctx.config.chromeEnabled,
     permissionTimeoutMs: ctx.config.permissionTimeoutMs,
@@ -153,6 +159,10 @@ export async function restartClaudeSession(
   if (!cliOptions.resume) {
     session.messageManager?.clearClaudeSessionState();
   }
+  if (!cliOptions.resume || session.claude.wasSigkilled) expectTotalFromZero(session);
+
+  // `cliOptions` was built from the current limit.
+  if (session.budget) session.budget.respawnNeeded = undefined;
 
   // Create new Claude CLI
   const newClaude = new ClaudeCli(cliOptions);
@@ -854,6 +864,170 @@ export async function setGitHubEmail(
 // Permission management
 // ---------------------------------------------------------------------------
 
+/** Respawn Claude in the same directory and conversation, with fresh options. */
+async function respawnInPlace(
+  session: Session,
+  permissionMode: PermissionMode,
+  ctx: SessionContext,
+  actionName: string,
+): Promise<boolean> {
+  // If Claude has never responded (a command before the first turn), there is
+  // nothing to resume — Claude CLI will reject `--resume <uuid>` with "No
+  // conversation found with session ID". In that case we start fresh under the
+  // same UUID so the chat thread continuity is preserved (it lives in the
+  // platform, not Claude).
+  const canResume = session.lifecycle.hasClaudeResponded;
+
+  // Rebuild the append-system-prompt for the respawn. commonRestartCliOptions
+  // does NOT carry it, and --append-system-prompt is a per-invocation flag that
+  // --resume does not re-apply — so omitting it here would strip the platform
+  // context, command list, co-author rules, and the [@username]: attribution
+  // note from the new process. Mirrors the !cd path (changeDirectory).
+  const memoryConfig = ctx.ops.getPlatformMemoryConfig(session.platformId);
+  const appendSystemPrompt = await buildAppendSystemPrompt(
+    session.platform,
+    session.platformId,
+    session.workingDir,
+    session.threadId,
+    session.startedBy,
+    session.sessionAllowedUsers,
+    CHAT_PLATFORM_PROMPT,
+    ctx.state.githubEmailsStore,
+    memoryConfig.enabled && memoryConfig.channelLayer ? ctx.state.memoryStore : null,
+    { userAttribution: session.userAttribution },
+  );
+
+  const cliOptions: ClaudeCliOptions = {
+    ...commonRestartCliOptions(session, ctx),
+    workingDir: session.workingDir,
+    permissionMode,
+    sessionId: session.claudeSessionId,
+    resume: canResume,
+    appendSystemPrompt,
+    memory: await resolveSessionMemory(
+      ctx.state.memoryStore, memoryConfig, session.platformId, session.workingDir,
+      activeWorktreeRepoRoot(session.workingDir, session.worktreeInfo),
+    ),
+  };
+
+  return restartClaudeSession(session, cliOptions, ctx, actionName);
+}
+
+/**
+ * Call before a person's message reaches Claude: when the budget ran out, or
+ * `!budget` changed it, the running CLI has the wrong one and only a respawn
+ * can replace it. Never during an open turn, because that would kill the work.
+ */
+export async function renewBudgetForMessage(session: Session, ctx: SessionContext): Promise<void> {
+  if (session.budgetRespawn) return session.budgetRespawn;
+  if (session.openTurnAt || !(session.budget?.exhausted || session.budget?.respawnNeeded)) return;
+
+  const permissionMode = effectivePermissionMode({
+    override: session.permissionModeOverride,
+    sessionHasInteractiveOverride: session.forceInteractivePermissions,
+    botWideMode: ctx.config.permissionMode,
+  });
+  const respawn = respawnInPlace(session, permissionMode, ctx, 'Renew budget').then(() => {});
+  session.budgetRespawn = respawn;
+  try {
+    await respawn;
+  } finally {
+    session.budgetRespawn = undefined;
+  }
+}
+
+type BudgetReply = { type: 'info' | 'success' | 'warning'; text: string };
+
+function describeBudget(holder: Session | PersistedSession, limits: SpendLimits, f: PlatformFormatter): BudgetReply {
+  const limit = budgetLimit(holder, limits);
+  const spent = formatUsd(holder.budget?.spentUsd ?? 0);
+  return {
+    type: 'info',
+    text: limit > 0
+      ? `${f.formatBold('Budget')} - ${spent} of ${formatUsd(limit)} used, at API prices. When it runs out Claude stops until someone sends a message.`
+      : `${f.formatBold('Budget')} - no limit on this session. Set one with ${f.formatCode('!budget <amount>')}, in dollars at API prices.`,
+  };
+}
+
+/** Apply `!budget <amount>` or `!budget off`. `changed` is false when the argument made no sense. */
+function changeBudget(holder: Session | PersistedSession, arg: string, f: PlatformFormatter): BudgetReply & { changed: boolean } {
+  const off = arg.toLowerCase() === 'off';
+  const limit = off ? 0 : Number(arg.replace(/^\$/, ''));
+  if (!off && !(limit > 0)) {
+    return { changed: false, type: 'warning', text: `Use an amount above 0, or ${f.formatCode('!budget off')} for no limit.` };
+  }
+  overrideBudget(holder, limit);
+  return {
+    changed: true,
+    type: 'success',
+    text: limit > 0 ? `Budget set to ${formatUsd(limit)} at API prices, counting from now.` : 'No budget limit on this session.',
+  };
+}
+
+/** `!budget`: show the limit. `!budget <amount>` or `off`: set it for this session. */
+export async function showOrSetBudget(
+  session: Session,
+  username: string,
+  arg: string | undefined,
+  ctx: SessionContext,
+): Promise<void> {
+  const f = session.platform.getFormatter();
+  if (!arg) {
+    const { type, text } = describeBudget(session, ctx.ops.getSpendLimits(), f);
+    await post(session, type, text);
+    return;
+  }
+
+  if (!await requireSessionOwner(session, username, 'change the budget')) return;
+
+  const { changed, type, text } = changeBudget(session, arg, f);
+  if (changed) {
+    ctx.ops.persistSession(session);
+    auditCommand(session, 'budget', arg, username);
+    session.threadLogger?.logCommand('budget', arg, username);
+    sessionLog(session).info(`💰 Budget set to ${arg} by @${username}`);
+  }
+  const when = changed && session.openTurnAt ? ' It applies from the first message after the current turn.' : '';
+  await post(session, type, text + when);
+}
+
+/**
+ * `!budget` in a thread whose session is paused. The "budget reached" notice
+ * points at the command, and by the time someone reads it the idle timeout has
+ * usually paused the session. Works on the record; the resume picks it up.
+ */
+export async function showOrSetPausedBudget(
+  state: PersistedSession,
+  platform: PlatformClient,
+  username: string,
+  arg: string | undefined,
+  ctx: SessionContext,
+): Promise<void> {
+  const f = platform.getFormatter();
+  const reply = ({ type, text }: BudgetReply) => platform.createPost(`${POST_TYPES[type]} ${text}`, state.threadId);
+  if (!arg) {
+    await reply(describeBudget(state, ctx.ops.getSpendLimits(), f));
+    return;
+  }
+
+  const refusal = sessionOwnerRefusal(
+    { platform, threadId: state.threadId, startedBy: state.startedBy, sessionAllowedUsers: sessionAllowedUserSet(state) },
+    username,
+    'change the budget',
+  );
+  if (refusal) {
+    await reply({ type: 'warning', text: refusal });
+    return;
+  }
+
+  const { changed, ...result } = changeBudget(state, arg, f);
+  if (changed) {
+    ctx.state.sessionStore.save(ctx.ops.getSessionId(state.platformId, state.threadId), state);
+    auditLog(state.platformId, { threadId: state.threadId, actor: username, kind: 'command', tool: 'budget', detail: arg });
+  }
+  await reply(result);
+}
+
 /**
  * Change the effective permission mode for a single session.
  *
@@ -888,48 +1062,7 @@ export async function setSessionPermissionMode(
   auditCommand(session, 'permissions', mode, username);
   session.threadLogger?.logCommand('permissions', mode, username);
 
-  // If Claude has never responded (user ran `!permissions` before the first
-  // turn), there is nothing to resume — Claude CLI will reject `--resume
-  // <uuid>` with "No conversation found with session ID". In that case we
-  // start fresh under the same UUID so the chat thread continuity is
-  // preserved (it lives in the platform, not Claude).
-  const canResume = session.lifecycle.hasClaudeResponded;
-
-  // Rebuild the append-system-prompt for the respawn. commonRestartCliOptions
-  // does NOT carry it, and --append-system-prompt is a per-invocation flag that
-  // --resume does not re-apply — so omitting it here would strip the platform
-  // context, command list, co-author rules, and the [@username]: attribution
-  // note from the new process. Mirrors the !cd path (changeDirectory).
-  const memoryConfig = ctx.ops.getPlatformMemoryConfig(session.platformId);
-  const appendSystemPrompt = await buildAppendSystemPrompt(
-    session.platform,
-    session.platformId,
-    session.workingDir,
-    session.threadId,
-    session.startedBy,
-    session.sessionAllowedUsers,
-    CHAT_PLATFORM_PROMPT,
-    ctx.state.githubEmailsStore,
-    memoryConfig.enabled && memoryConfig.channelLayer ? ctx.state.memoryStore : null,
-    { userAttribution: session.userAttribution },
-  );
-
-  const cliOptions: ClaudeCliOptions = {
-    ...commonRestartCliOptions(session, ctx),
-    workingDir: session.workingDir,
-    permissionMode: mode,
-    sessionId: session.claudeSessionId,
-    resume: canResume,
-    appendSystemPrompt,
-    memory: await resolveSessionMemory(
-      ctx.state.memoryStore, memoryConfig, session.platformId, session.workingDir,
-      activeWorktreeRepoRoot(session.workingDir, session.worktreeInfo),
-    ),
-  };
-
-  const success = await restartClaudeSession(
-    session, cliOptions, ctx, `Set permission mode to ${mode}`,
-  );
+  const success = await respawnInPlace(session, mode, ctx, `Set permission mode to ${mode}`);
   if (!success) return;
 
   await updateSessionHeader(session, ctx);

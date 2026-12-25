@@ -37,7 +37,10 @@ function makeCtx(overrides: { sessions?: Map<string, unknown>; maxSessions?: num
       sessions: overrides.sessions ?? new Map(),
     },
     config: { maxSessions: overrides.maxSessions ?? 5 },
-    ops: { getSessionId: (platformId: string, threadId: string) => `${platformId}:${threadId}` },
+    ops: {
+      getSessionId: (platformId: string, threadId: string) => `${platformId}:${threadId}`,
+      getSpendLimits: () => ({ sessionBudgetUsd: 0, unattendedBudgetUsd: 0, unattendedMaxUsagePercent: 0 }),
+    },
   } as unknown as SessionContext;
 }
 

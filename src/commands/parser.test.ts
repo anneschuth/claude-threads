@@ -106,6 +106,15 @@ describe('parseCommand', () => {
     });
   });
 
+  describe('budget command', () => {
+    test('parses an amount, off and the bare form', () => {
+      expect(parseCommand('!budget 7.50')?.args).toBe('7.50');
+      expect(parseCommand('!budget $5')?.args).toBe('$5');
+      expect(parseCommand('!budget off')?.args).toBe('off');
+      expect(parseCommand('!budget')).toMatchObject({ command: 'budget', args: undefined });
+    });
+  });
+
   describe('mentions (quiet mode) command', () => {
     test('parses !mentions on', () => {
       const result = parseCommand('!mentions on');

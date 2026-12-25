@@ -20,6 +20,8 @@ export {
   kickUser,
   setGitHubEmail,
   setRespondOnlyWhenMentioned,
+  showOrSetBudget,
+  showOrSetPausedBudget,
 
   // Permission management
   setSessionPermissionMode,

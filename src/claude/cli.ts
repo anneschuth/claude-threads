@@ -211,6 +211,14 @@ export interface ClaudeCliOptions {
     /** True for direct-channel-mode sessions: suppresses propose_*. */
     dcm: boolean;
   } | null;
+  /**
+   * What this process may spend in USD, null for no limit. The CLI stops the
+   * turn itself when it is reached (`error_max_budget_usd`).
+   *
+   * REQUIRED like `memory`: a respawn that forgot it would lift the limit.
+   * Compute it with `remainingBudget` (session/budget.ts).
+   */
+  maxBudgetUsd: number | null;
 }
 
 /** Minimal subset of ClaudeAccount that `ClaudeCli` needs. */
@@ -688,6 +696,11 @@ export class ClaudeCli extends EventEmitter {
   private process: ChildProcess | null = null;
   private options: ClaudeCliOptions;
   private buffer = '';
+  /**
+   * The process ended on SIGKILL (ours, or the out-of-memory killer's), so it
+   * could not save its cost total for `--resume`.
+   */
+  wasSigkilled = false;
   public debug = process.env.DEBUG === '1' || process.argv.includes('--debug');
   private statusFilePath: string | null = null;
   private lastStatusData: StatusLineData | null = null;
@@ -808,6 +821,10 @@ export class ClaudeCli extends EventEmitter {
       }
     }
 
+    if (this.options.maxBudgetUsd !== null) {
+      args.push('--max-budget-usd', String(this.options.maxBudgetUsd));
+    }
+
     // Resolve the effective permission mode. New `permissionMode` wins; legacy
     // `skipPermissions` is honored when `permissionMode` is unset. Default is
     // 'default' (prompt user) — the safe choice when config is ambiguous.
@@ -919,7 +936,8 @@ export class ClaudeCli extends EventEmitter {
       this.emit('error', err);
     });
 
-    this.process.on('exit', (code) => {
+    this.process.on('exit', (code, signal) => {
+      if (signal === 'SIGKILL') this.wasSigkilled = true;
       this.log.debug(`Exited ${code}`);
       this.process = null;
       this.buffer = '';
@@ -1202,6 +1220,8 @@ export class ClaudeCli extends EventEmitter {
         try {
           this.log.warn('Claude process did not exit after SIGTERM — sending SIGKILL');
           proc.kill('SIGKILL');
+          // Callers go on below without waiting for the exit.
+          this.wasSigkilled = true;
         } catch {
           // Process may have already exited
         }

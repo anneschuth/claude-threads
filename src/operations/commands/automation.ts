@@ -500,7 +500,8 @@ export async function manageWatches(
     describe: (w, formatter) => {
       const status = w.enabled ? '' : ' — ⏸️ paused';
       const last = w.lastFiredAt ? ` · last fired ${formatIsoMinute(w.lastFiredAt)} (${w.lastFireStatus})` : '';
-      return `${formatter.formatBold(w.name)} — fires when ${w.condition} · by ${formatter.formatCode('@' + w.createdBy)}${postureMarker(w)}${status}${last}`;
+      const skipped = w.lastSkipReason ? ` · ⚠️ last match skipped (${w.lastSkipReason})` : '';
+      return `${formatter.formatBold(w.name)} — fires when ${w.condition} · by ${formatter.formatCode('@' + w.createdBy)}${postureMarker(w)}${status}${last}${skipped}`;
     },
     list: () => ctx.state.watchesStore.list(platformId),
     update: (id, patch) => ctx.state.watchesStore.update(platformId, id, patch),

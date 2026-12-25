@@ -253,6 +253,29 @@ describe('resolveLimits — flushDelayMs tunable', () => {
   });
 });
 
+describe('resolveLimits — spend limits', () => {
+  it('has no spend limits by default', () => {
+    expect(resolveLimits({})).toMatchObject({ sessionBudgetUsd: 0, unattendedBudgetUsd: 0, unattendedMaxUsagePercent: 0 });
+  });
+
+  it('gives unattended runs the session budget unless they have their own', () => {
+    expect(resolveLimits({ sessionBudgetUsd: 5 }).unattendedBudgetUsd).toBe(5);
+    expect(resolveLimits({ sessionBudgetUsd: 5, unattendedBudgetUsd: 1 }).unattendedBudgetUsd).toBe(1);
+    expect(resolveLimits({ sessionBudgetUsd: 5, unattendedBudgetUsd: 0 }).unattendedBudgetUsd).toBe(0);
+  });
+
+  it('refuses a value it cannot read instead of running without a limit', () => {
+    for (const bad of ['5 dollars', '5', -1, NaN]) {
+      expect(() => resolveLimits({ sessionBudgetUsd: bad as number })).toThrow('limits.sessionBudgetUsd');
+    }
+  });
+
+  it('refuses a percentage no account can reach', () => {
+    expect(resolveLimits({ unattendedMaxUsagePercent: 100 }).unattendedMaxUsagePercent).toBe(100);
+    expect(() => resolveLimits({ unattendedMaxUsagePercent: 800 })).toThrow('limits.unattendedMaxUsagePercent');
+  });
+});
+
 describe('resolvePermissionMode', () => {
   it('returns permissionMode verbatim when set', () => {
     expect(resolvePermissionMode({ permissionMode: 'auto' })).toBe('auto');

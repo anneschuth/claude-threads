@@ -22,6 +22,8 @@ import { isDcmThreadId, resolveApprovals } from '../platform/utils.js';
 import type { Session } from '../session/types.js';
 import { getSessionUploadDir } from '../operations/streaming/index.js';
 import type { ResolvedMemoryConfig } from '../config/index.js';
+import type { SpendLimits } from '../config/types.js';
+import { grantBudgetIfExhausted, remainingBudget } from '../session/budget.js';
 
 export interface RestartContext {
   chromeEnabled: boolean;
@@ -33,7 +35,12 @@ export interface RestartContext {
    * the MCP child's agent-tool gates. REQUIRED so a respawn can't silently
    * drop the gating — the same hazard class this module exists for.
    */
-  ops: AgentFeatureOps;
+  ops: AgentFeatureOps & SpendLimitOps;
+}
+
+/** The SessionContext.ops subset that yields the budget for a respawn. */
+export interface SpendLimitOps {
+  getSpendLimits(): SpendLimits;
 }
 
 /** The SessionContext.ops subset sessionAgentFeatures needs. */
@@ -83,8 +90,11 @@ export function scopedMcpConfig(session: Session): ReturnType<Session['platform'
 export function buildRestartCliOptions(
   session: Session,
   ctx: RestartContext,
-): Partial<ClaudeCliOptions> & Pick<ClaudeCliOptions, 'agentFeatures'> {
+): Partial<ClaudeCliOptions> & Pick<ClaudeCliOptions, 'agentFeatures' | 'maxBudgetUsd'> {
   const platformMcpConfig = scopedMcpConfig(session);
+  // Claude cannot run a command once its budget is gone, so whoever caused this
+  // respawn is a person.
+  grantBudgetIfExhausted(session);
   return {
     threadId: session.threadId,
     chrome: ctx.chromeEnabled,
@@ -99,5 +109,6 @@ export function buildRestartCliOptions(
     // must reconnect to the same socket.
     decisionBridgePath: session.decisionBridge?.path,
     agentFeatures: sessionAgentFeatures(session, ctx.ops),
+    maxBudgetUsd: remainingBudget(session, ctx.ops.getSpendLimits()),
   };
 }

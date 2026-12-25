@@ -75,6 +75,27 @@ function admit(opts: AdmissionRequest): { platform: PlatformClient } | { refused
   return { platform };
 }
 
+/**
+ * The subscription gate: leave the rest of the quota to people. Costs one free
+ * `/usage` probe, so it runs after the gates that need no I/O. An unknown
+ * percentage lets the run through; an API key has none, and a failing probe
+ * should not silently stop every routine.
+ */
+export async function unattendedUsageReason(ctx: SessionContext, accountId?: string): Promise<string | null> {
+  const max = ctx.ops.getSpendLimits().unattendedMaxUsagePercent;
+  if (max <= 0) return null;
+  const used = await ctx.ops.getAccountUsagePercent(accountId);
+  if (used === null || used < max) return null;
+  return `Claude usage was at ${used}%, over the ${max}% limit for unattended runs`;
+}
+
+async function overUsageLimit(opts: AdmissionRequest, accountId?: string): Promise<RoutineFireOutcome | null> {
+  const reason = await unattendedUsageReason(opts.ctx, accountId);
+  if (!reason) return null;
+  opts.log.warn(`${opts.label}: ${reason} — skipping this run`);
+  return { status: 'skipped', reason };
+}
+
 export async function runUnattendedSession(opts: AdmissionRequest & {
   /**
    * Resolve the thread to anchor the session on — may post a root message
@@ -99,6 +120,8 @@ export async function runUnattendedSession(opts: AdmissionRequest & {
 
   const admission = admit(opts);
   if ('refused' in admission) return admission.refused;
+  const overLimit = await overUsageLimit(opts);
+  if (overLimit) return overLimit;
 
   const threadRoot = await opts.resolveAnchor(admission.platform);
   if (!threadRoot) return { status: 'skipped', reason: 'there was no thread to run in' };
@@ -174,6 +197,15 @@ export async function resumeUnattendedSession(opts: AdmissionRequest & {
 
   const admission = admit(opts);
   if ('refused' in admission) return admission.refused;
+
+  if (ctx.ops.getSpendLimits().unattendedMaxUsagePercent > 0) {
+    // Ahead of the checks on the record, which have to hold at the moment of
+    // the resume: the probe takes long enough for someone to step in.
+    const accountId = ctx.state.sessionStore.findByThreadIdAnyState(target.threadId, platformId)?.claudeAccountId;
+    const overLimit = await overUsageLimit(opts, accountId);
+    if (overLimit) return overLimit;
+    if (sessions.has(sessionKey) || isSessionStartInFlight(sessionKey)) return skip('the session was active');
+  }
 
   const state = ctx.state.sessionStore.findByThreadIdAnyState(target.threadId, platformId);
   if (!state) return skip('the session no longer exists');

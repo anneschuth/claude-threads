@@ -13,8 +13,15 @@
  * through the full SessionContext, which is covered by the handleRateLimit
  * tests in lifecycle.test.ts.
  */
-import { describe, it, expect, mock } from 'bun:test';
+import { afterAll, describe, it, expect, mock } from 'bun:test';
 import { EventEmitter } from 'events';
+import * as cliModule from '../../claude/cli.js';
+
+// `mock.module` below is process-global: put the real CLI back, or every test
+// file that runs after this one gets the fake. Copied, because the namespace
+// object itself changes along with the mock.
+const realCli = { ...cliModule };
+afterAll(() => { mock.module('../../claude/cli.js', () => realCli); });
 
 // Mock ClaudeCli with a minimal EventEmitter so .on() counts are observable.
 // Must be declared before importing handler so the module cache picks it up.
@@ -153,6 +160,7 @@ function makePermCtx(): SessionContext {
       getPlatformMemoryConfig: mock(() => ({ enabled: false, repoLayer: false, channelLayer: false, distillation: false })),
       isRoutinesEnabled: mock(() => true),
       isWatchesEnabled: mock(() => true),
+      getSpendLimits: () => ({ sessionBudgetUsd: 0, unattendedBudgetUsd: 0, unattendedMaxUsagePercent: 0 }),
     } as unknown as SessionContext['ops'],
   };
 }

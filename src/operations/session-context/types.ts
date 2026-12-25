@@ -18,6 +18,7 @@ import type { SessionStore } from '../../persistence/session-store.js';
 import type { GitHubEmailsStore } from '../../persistence/github-emails-store.js';
 import type { SessionInfo } from '../../ui/types.js';
 import type { BuiltMessageContent } from '../streaming/handler.js';
+import type { SpendLimits } from '../../config/types.js';
 import type { ClaudeAccount, PermissionMode, PlatformOverhead, ResolvedMemoryConfig } from '../../config/index.js';
 import type { AccountPoolStatus, AcquireOptions } from '../../claude/account-pool.js';
 import type { MemoryStore } from '../../memory/store.js';
@@ -330,6 +331,15 @@ export interface SessionOperations {
    * when the pool has fewer than two accounts.
    */
   refreshClaudeAccountUsage(): Promise<void>;
+
+  /** The configured spend limits (`limits.*Budget*`, `limits.unattendedMaxUsagePercent`). */
+  getSpendLimits(): SpendLimits;
+
+  /**
+   * Highest used percentage of a subscription limit on the given account, or on
+   * the account a new session would get. Null when it cannot be determined.
+   */
+  getAccountUsagePercent(accountId?: string): Promise<number | null>;
 
   /**
    * Look up the Claude account metadata for a session that already holds one.

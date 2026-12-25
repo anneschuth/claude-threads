@@ -31,11 +31,22 @@ export async function requireSessionOwner(
   username: string,
   action: string
 ): Promise<boolean> {
+  const refusal = sessionOwnerRefusal(session, username, action);
+  if (!refusal) return true;
+  await post(session, 'warning', refusal);
+  sessionLog(session).warn(`Unauthorized: @${username} tried to ${action}`);
+  return false;
+}
+
+/** The rule behind `requireSessionOwner`, for a session that may not be running. Null when allowed. */
+export function sessionOwnerRefusal(
+  session: Pick<Session, 'platform' | 'threadId' | 'startedBy' | 'sessionAllowedUsers'>,
+  username: string,
+  action: string,
+): string | null {
   const formatter = session.platform.getFormatter();
   if (session.startedBy !== username && !session.platform.isUserAllowed(username)) {
-    await post(session, 'warning', `Only ${formatter.formatUserMention(session.startedBy)} or allowed users can ${action}`);
-    sessionLog(session).warn(`Unauthorized: @${username} tried to ${action}`);
-    return false;
+    return `Only ${formatter.formatUserMention(session.startedBy)} or allowed users can ${action}`;
   }
   // SECURITY: under effective approvals mode `owner`, owner-gated commands
   // additionally require being a session participant. Without this, any
@@ -44,9 +55,7 @@ export async function requireSessionOwner(
   const ownerScoped =
     resolveApprovals(session.platform.approvals, isDcmThreadId(session.threadId)) === 'owner';
   if (ownerScoped && !session.sessionAllowedUsers.has(username)) {
-    await post(session, 'warning', `Only session participants can ${action} in this session`);
-    sessionLog(session).warn(`Unauthorized: non-participant @${username} tried to ${action} (approvals: owner)`);
-    return false;
+    return `Only session participants can ${action} in this session`;
   }
-  return true;
+  return null;
 }

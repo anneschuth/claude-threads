@@ -314,7 +314,8 @@ starting a session. Invariants:
   a reason (`consecutiveSkips` / `lastSkipReason`), never a fresh start.
 - `Session.routineResume` (persisted) marks a session a routine is driving.
   Every path that hands a human message to Claude must call
-  `releaseRoutineResume` (`src/session/routine-resume.ts`) after its
+  `handOverToPerson` (`src/session/budget.ts`, around `releaseRoutineResume` in
+  `src/session/routine-resume.ts`) after its
   authorization gate. That file explains why the release restores distillation
   here and never for watches.
 - The posture is per run and never written to `forceInteractivePermissions`.
@@ -326,6 +327,25 @@ Commands: `!routine <natural language>` (owner-gated create), `!routines`
 Config: per-platform `routines: false` disables; `limits.maxRoutines` caps
 (default 10). `createRoutine` takes an injectable `parse` fn — other test
 files module-mock quick-query.js, so tests inject rather than stub the CLI.
+
+## Spend limits
+
+`src/session/budget.ts` holds the state (`Session.budget`, persisted) and explains
+the CLI behavior it is built on. `limits.sessionBudgetUsd` / `unattendedBudgetUsd`
+become `--max-budget-usd`; `limits.unattendedMaxUsagePercent` is a gate in
+`src/session/unattended.ts`.
+
+Invariants:
+- `ClaudeCliOptions.maxBudgetUsd` is REQUIRED (like `memory`). The flag counts per
+  process, so pass `remainingBudget(...)`, never the configured limit.
+- Every path that hands a human message to Claude calls `renewBudgetForMessage`
+  after its authorization gate, after `handOverToPerson` (which wraps
+  `releaseRoutineResume` and switches to the session's own limit). Nothing else
+  grants a new budget, except a new routine run and a command that respawns an
+  exhausted session.
+- A respawn with `resume: false` calls `expectTotalFromZero`; the CLI's cost total
+  starts over there and `recordSpend` cannot always tell.
+- A limit that cannot be parsed is a startup error, not "no limit".
 
 ## Watches (event triggers)
 
@@ -442,6 +462,7 @@ Session is a thin container; most logic lives in `src/operations/`:
 | `src/session/registry.ts` | Session lookup and registration |
 | `src/session/timer-manager.ts` | Per-session timer management |
 | `src/session/unattended.ts` | Admission and start/resume of unattended runs (routines, watches) |
+| `src/session/budget.ts` | Spend limits: tally, remaining budget per CLI process, the "budget reached" notice |
 | `src/session/routine-resume.ts` | Posture of a session a routine resumed, and its release by a human message |
 | `src/session/metadata-suggestions.ts` | Out-of-band haiku title/tag suggestions + periodic reclassification |
 | `src/session/index.ts` | Public exports |

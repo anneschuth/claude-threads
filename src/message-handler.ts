@@ -412,6 +412,11 @@ export async function handleMessage(
           return;
         }
 
+        if (pausedParsed.command === 'budget') {
+          await session.handlePausedBudgetCommand(threadRoot, platformId, username, pausedParsed.args);
+          return;
+        }
+
         // Belongs to the thread, not to the session: a pull request is often
         // still followed when its session has timed out. Not in the set below,
         // because it is no first-message command.
