@@ -40,15 +40,11 @@ async function buildPluginRestartCliOptions(
   session: Session,
   ctx: SessionContext,
 ): Promise<ClaudeCliOptions> {
-  const account = session.claudeAccountId
-    ? ctx.ops.getClaudeAccount(session.claudeAccountId)
-    : undefined;
   const memoryConfig = ctx.ops.getPlatformMemoryConfig(session.platformId);
   return {
     ...buildRestartCliOptions(session, {
       chromeEnabled: ctx.config.chromeEnabled,
       permissionTimeoutMs: ctx.config.permissionTimeoutMs,
-      account: account ? { id: account.id, home: account.home, apiKey: account.apiKey } : undefined,
       ops: ctx.ops,
     }),
     workingDir: session.workingDir,

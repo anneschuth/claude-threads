@@ -88,23 +88,6 @@ const sessionLog = createSessionLog(log);
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Build the `account` option for a Claude CLI restart.
- *
- * Sessions that already run under a pooled Claude account must keep using the
- * same credentials when Claude is respawned (e.g. !cd, !permissions interactive).
- * Returns undefined for sessions started in single-account mode.
- */
-function sessionAccountOption(
-  session: Session,
-  ctx: SessionContext
-): ClaudeCliOptions['account'] {
-  if (!session.claudeAccountId) return undefined;
-  const account = ctx.ops.getClaudeAccount(session.claudeAccountId);
-  if (!account) return undefined;
-  return { id: account.id, home: account.home, apiKey: account.apiKey };
-}
-
 function commonRestartCliOptions(
   session: Session,
   ctx: SessionContext,
@@ -112,7 +95,6 @@ function commonRestartCliOptions(
   return buildRestartCliOptions(session, {
     chromeEnabled: ctx.config.chromeEnabled,
     permissionTimeoutMs: ctx.config.permissionTimeoutMs,
-    account: sessionAccountOption(session, ctx),
     ops: ctx.ops,
   });
 }
