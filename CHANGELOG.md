@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.45.0] - 2026-12-25
 
 ### Added
 - **An agent can set up claude-threads.** `claude-threads setup --json` does what it can by itself and then reports one next step: what to ask the person, and which command to run with the answer. It finds the channel from a pasted link, lets only you use the bot, and is ready once Claude has answered you there. In Slack you paste one slash command and read back a code, and setup makes the app itself with Slack's own CLI. Where a token does have to be pasted, it goes into a page on your own computer or your own terminal, never through the agent.
