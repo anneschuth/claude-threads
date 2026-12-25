@@ -100,31 +100,6 @@ describe('auto-update/scheduler', () => {
       });
     });
 
-    describe('cancelSchedule()', () => {
-      it('cancels a scheduled update', async () => {
-        config.autoRestartMode = 'idle';
-        config.idleTimeoutMinutes = 10; // Long timeout
-
-        const scheduler = createScheduler();
-        const updateInfo = createUpdateInfo();
-
-        let readyEmitted = false;
-        scheduler.on('ready', () => {
-          readyEmitted = true;
-        });
-
-        scheduler.scheduleUpdate(updateInfo);
-        scheduler.cancelSchedule();
-
-        // Wait to ensure no events
-        await new Promise((resolve) => setTimeout(resolve, 50));
-        scheduler.stop();
-
-        expect(readyEmitted).toBe(false);
-        expect(scheduler.getPendingUpdate()).toBeNull();
-      });
-    });
-
     describe('deferUpdate()', () => {
       it('defers update and emits deferred event', (done) => {
         config.autoRestartMode = 'idle';
@@ -153,19 +128,6 @@ describe('auto-update/scheduler', () => {
         const expectedTime = Date.now() + 60 * 60 * 1000;
         expect(deferUntil.getTime()).toBeGreaterThan(expectedTime - 5000);
         expect(deferUntil.getTime()).toBeLessThan(expectedTime + 5000);
-
-        scheduler.stop();
-      });
-    });
-
-    describe('recordAskResponse()', () => {
-      it('records approval responses', () => {
-        config.autoRestartMode = 'ask';
-        const scheduler = createScheduler();
-
-        // Should not throw
-        scheduler.recordAskResponse('thread-1', true);
-        scheduler.recordAskResponse('thread-2', false);
 
         scheduler.stop();
       });
@@ -200,17 +162,6 @@ describe('auto-update/scheduler', () => {
         scheduler.scheduleUpdate(updateInfo);
 
         expect(scheduler.getPendingUpdate()).toEqual(updateInfo);
-        scheduler.stop();
-      });
-    });
-
-    describe('updateConfig()', () => {
-      it('updates the configuration', () => {
-        const scheduler = createScheduler();
-        const newConfig = { ...config, autoRestartMode: 'immediate' as const };
-
-        // Should not throw
-        scheduler.updateConfig(newConfig);
         scheduler.stop();
       });
     });
@@ -296,15 +247,13 @@ describe('auto-update/scheduler', () => {
 
       it('does not restart a running countdown when triggered again', () => {
         config.autoRestartMode = 'ask';
-        mockGetThreadIds = () => ['thread-a'];
         const scheduler = createScheduler();
         let ready = 0;
         scheduler.on('ready', () => ready++);
 
-        scheduler.scheduleUpdate(createUpdateInfo()); // posts the ask
-        scheduler.recordAskResponse('thread-a', true); // starts countdown
+        scheduler.scheduleUpdate(createUpdateInfo()); // no threads: starts countdown
         advance(20 * 1000);
-        scheduler.recordAskResponse('thread-a', true); // re-trigger mid-countdown
+        scheduler.scheduleUpdate(createUpdateInfo()); // re-trigger mid-countdown
         advance(10 * 60 * 1000);
 
         expect(ready).toBe(1);
@@ -337,7 +286,7 @@ describe('auto-update/scheduler', () => {
         scheduler.stop();
       });
 
-      it('a deferral is not undone by a late ask vote', () => {
+      it('a deferral is not undone by the ask timeout', () => {
         config.autoRestartMode = 'ask';
         mockGetThreadIds = () => ['thread-a'];
         const scheduler = createScheduler();
@@ -345,21 +294,9 @@ describe('auto-update/scheduler', () => {
         scheduler.on('ready', () => ready++);
         scheduler.scheduleUpdate(createUpdateInfo());
         scheduler.deferUpdate(30);
-        scheduler.recordAskResponse('thread-a', true);
 
         advance(10 * 60 * 1000);
         expect(ready).toBe(0);
-        scheduler.stop();
-      });
-
-      it('cancelSchedule() stops the running countdown', () => {
-        const { scheduler, ready } = startCountdown();
-        advance(20 * 1000);
-        scheduler.cancelSchedule();
-
-        advance(10 * 60 * 1000);
-        expect(ready()).toBe(0);
-        expect(intervals.filter((i) => i.live)).toHaveLength(0);
         scheduler.stop();
       });
     });

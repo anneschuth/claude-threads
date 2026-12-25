@@ -225,17 +225,6 @@ describe('auto-update/manager', () => {
       });
     });
 
-    describe('recordAskResponse()', () => {
-      it('records response for ask mode', () => {
-        const manager = new AutoUpdateManager({ autoRestartMode: 'ask' }, callbacks);
-
-        // Should not throw
-        manager.recordAskResponse('thread-1', true);
-        manager.recordAskResponse('thread-2', false);
-        manager.stop();
-      });
-    });
-
     describe('event emissions', () => {
       it('emits update:status event', async () => {
         globalThis.fetch = mockFetch(() =>

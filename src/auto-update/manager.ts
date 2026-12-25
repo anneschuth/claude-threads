@@ -180,13 +180,6 @@ export class AutoUpdateManager extends EventEmitter {
   }
 
   /**
-   * Record an ask mode response from a thread.
-   */
-  recordAskResponse(threadId: string, approved: boolean): void {
-    this.scheduler.recordAskResponse(threadId, approved);
-  }
-
-  /**
    * Check if updates are enabled.
    */
   isEnabled(): boolean {

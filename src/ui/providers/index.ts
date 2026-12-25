@@ -5,8 +5,6 @@
  * implementations of the UIProvider interface.
  */
 export * from './types.js';
-export { InkProvider } from './ink-provider.js';
-export { HeadlessProvider } from './headless-provider.js';
 
 import type { UIProvider, StartUIOptions } from './types.js';
 import { InkProvider } from './ink-provider.js';

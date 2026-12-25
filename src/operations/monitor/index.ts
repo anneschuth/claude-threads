@@ -6,4 +6,3 @@
  */
 
 export { SessionMonitor } from './handler.js';
-export type { SessionMonitorOptions } from './handler.js';

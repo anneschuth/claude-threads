@@ -56,18 +56,6 @@ export class BugReportExecutor extends BaseExecutor<BugReportState> {
   }
 
   /**
-   * Hydrate state from persisted session data.
-   * Used when resuming a session after bot restart.
-   */
-  hydrateState(persisted: {
-    pendingBugReport?: PendingBugReport | null;
-  }): void {
-    this.state = {
-      pendingBugReport: persisted.pendingBugReport ?? null,
-    };
-  }
-
-  /**
    * Set pending bug report state.
    * Called when a bug report is ready for user approval before submission.
    */

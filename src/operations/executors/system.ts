@@ -10,9 +10,9 @@
  * Events are emitted for status updates and lifecycle changes.
  */
 
-import type { PlatformFormatter, PlatformPost } from '../../platform/index.js';
+import type { PlatformFormatter } from '../../platform/index.js';
 import type { SystemMessageOp, StatusUpdateOp, LifecycleOp, SystemMessageLevel } from '../types.js';
-import type { ExecutorContext, SystemState } from './types.js';
+import type { ExecutorContext } from './types.js';
 import { BaseExecutor, type ExecutorOptions } from './base.js';
 
 // ---------------------------------------------------------------------------
@@ -22,27 +22,13 @@ import { BaseExecutor, type ExecutorOptions } from './base.js';
 /**
  * Executor for system messages and status updates.
  */
-export class SystemExecutor extends BaseExecutor<SystemState> {
+export class SystemExecutor extends BaseExecutor<Record<string, never>> {
   constructor(options: ExecutorOptions) {
-    super(options, SystemExecutor.createInitialState());
+    super(options, {});
   }
 
-  private static createInitialState(): SystemState {
-    return {
-      ephemeralPosts: new Set(),
-    };
-  }
-
-  protected getInitialState(): SystemState {
-    return SystemExecutor.createInitialState();
-  }
-
-  /**
-   * Reset state (for session restart).
-   * Override to use clear() on Set instead of recreating.
-   */
-  override reset(): void {
-    this.state.ephemeralPosts.clear();
+  protected getInitialState(): Record<string, never> {
+    return {};
   }
 
   /**
@@ -66,17 +52,11 @@ export class SystemExecutor extends BaseExecutor<SystemState> {
    * Handle a system message operation.
    */
   private async handleSystemMessage(op: SystemMessageOp, ctx: ExecutorContext): Promise<void> {
-    
     // Format message with level indicator
     const formattedMessage = this.formatSystemMessage(op.message, op.level, ctx.formatter);
 
     try {
-      const post = await ctx.createPost(formattedMessage, { type: 'system' });
-
-      // Track ephemeral posts
-      if (op.ephemeral) {
-        this.state.ephemeralPosts.add(post.id);
-      }
+      await ctx.createPost(formattedMessage, { type: 'system' });
 
       ctx.logger.debug(`Posted ${op.level} message`);
     } catch (err) {
@@ -88,7 +68,6 @@ export class SystemExecutor extends BaseExecutor<SystemState> {
    * Handle a status update operation.
    */
   private async handleStatusUpdate(op: StatusUpdateOp, ctx: ExecutorContext): Promise<void> {
-    
     // Emit status update event (typically updates session header)
     if (this.events) {
       this.events.emit('status:update', {
@@ -107,56 +86,12 @@ export class SystemExecutor extends BaseExecutor<SystemState> {
    * Handle a lifecycle operation.
    */
   private async handleLifecycle(op: LifecycleOp, ctx: ExecutorContext): Promise<void> {
-    
     // Emit lifecycle event
     if (this.events) {
       this.events.emit('lifecycle:event', { event: op.event });
     }
 
     ctx.logger.debug(`Lifecycle event: ${op.event}`);
-  }
-
-  /** Post a system message at the given level; the four public wrappers below are the API. */
-  private async postLevel(level: 'info' | 'warning' | 'error' | 'success', message: string, ctx: ExecutorContext): Promise<PlatformPost | undefined> {
-    const formattedMessage = this.formatSystemMessage(message, level, ctx.formatter);
-    try {
-      return await ctx.createPost(formattedMessage, { type: 'system' });
-    } catch (err) {
-      ctx.logger.error(`Failed to post ${level} message: ${err}`);
-      return undefined;
-    }
-  }
-
-  async postInfo(message: string, ctx: ExecutorContext): Promise<PlatformPost | undefined> {
-    return this.postLevel('info', message, ctx);
-  }
-
-  async postWarning(message: string, ctx: ExecutorContext): Promise<PlatformPost | undefined> {
-    return this.postLevel('warning', message, ctx);
-  }
-
-  async postError(message: string, ctx: ExecutorContext): Promise<PlatformPost | undefined> {
-    return this.postLevel('error', message, ctx);
-  }
-
-  async postSuccess(message: string, ctx: ExecutorContext): Promise<PlatformPost | undefined> {
-    return this.postLevel('success', message, ctx);
-  }
-
-  /**
-   * Clean up ephemeral posts.
-   */
-  async cleanupEphemeralPosts(ctx: ExecutorContext): Promise<void> {
-    
-    for (const postId of this.state.ephemeralPosts) {
-      try {
-        await ctx.platform.deletePost(postId);
-      } catch (err) {
-        ctx.logger.debug(`Failed to delete ephemeral post ${postId}: ${err}`);
-      }
-    }
-
-    this.state.ephemeralPosts.clear();
   }
 
   /**

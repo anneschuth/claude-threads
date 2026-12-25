@@ -197,21 +197,6 @@ describe('PromptExecutor', () => {
     it('hasPendingExistingWorktreePrompt returns false when no prompt', () => {
       expect(executor.hasPendingExistingWorktreePrompt()).toBe(false);
     });
-
-    it('clearPendingExistingWorktreePrompt clears state', () => {
-      executor.setPendingExistingWorktreePrompt({
-        postId: 'post-wt',
-        branch: 'develop',
-        worktreePath: '/path',
-        username: 'user',
-      });
-
-      expect(executor.hasPendingExistingWorktreePrompt()).toBe(true);
-
-      executor.clearPendingExistingWorktreePrompt();
-
-      expect(executor.hasPendingExistingWorktreePrompt()).toBe(false);
-    });
   });
 
   // ===========================================================================
@@ -248,16 +233,6 @@ describe('PromptExecutor', () => {
     });
 
     it('hasPendingUpdatePrompt returns false when no prompt', () => {
-      expect(executor.hasPendingUpdatePrompt()).toBe(false);
-    });
-
-    it('clearPendingUpdatePrompt clears state', () => {
-      executor.setPendingUpdatePrompt({ postId: 'post-update' });
-
-      expect(executor.hasPendingUpdatePrompt()).toBe(true);
-
-      executor.clearPendingUpdatePrompt();
-
       expect(executor.hasPendingUpdatePrompt()).toBe(false);
     });
   });
@@ -328,34 +303,6 @@ describe('PromptExecutor', () => {
       expect(state.pendingContextPrompt).toBeNull();
       expect(state.pendingExistingWorktreePrompt).toBeNull();
       expect(state.pendingUpdatePrompt).toBeNull();
-    });
-
-    it('hydrateState restores all prompts', () => {
-      const persisted = {
-        pendingContextPrompt: {
-          postId: 'ctx-post',
-          queuedPrompt: 'hydrated prompt',
-          threadMessageCount: 10,
-          createdAt: 1234567890,
-          availableOptions: [1, 5, 10],
-        },
-        pendingExistingWorktreePrompt: {
-          postId: 'wt-post',
-          branch: 'feature',
-          worktreePath: '/hydrated/path',
-          username: 'hydrateduser',
-        },
-        pendingUpdatePrompt: {
-          postId: 'update-post',
-        },
-      };
-
-      executor.hydrateState(persisted);
-
-      const state = executor.getState();
-      expect(state.pendingContextPrompt?.queuedPrompt).toBe('hydrated prompt');
-      expect(state.pendingExistingWorktreePrompt?.branch).toBe('feature');
-      expect(state.pendingUpdatePrompt?.postId).toBe('update-post');
     });
   });
 
@@ -791,22 +738,6 @@ describe('PromptExecutor', () => {
       expect(executor.hasPendingExistingWorktreePrompt()).toBe(false);
     });
 
-    it('worktree prompt does not affect update prompt', () => {
-      executor.setPendingExistingWorktreePrompt({
-        postId: 'wt-post',
-        branch: 'main',
-        worktreePath: '/path',
-        username: 'user',
-      });
-
-      expect(executor.hasPendingExistingWorktreePrompt()).toBe(true);
-      expect(executor.hasPendingUpdatePrompt()).toBe(false);
-
-      executor.clearPendingExistingWorktreePrompt();
-
-      expect(executor.hasPendingUpdatePrompt()).toBe(false);
-    });
-
     it('can have all three prompts pending simultaneously', () => {
       executor.setPendingContextPrompt({
         postId: 'ctx-post',
@@ -989,35 +920,6 @@ describe('PromptExecutor', () => {
 
   // ===========================================================================
   // Hydration Edge Cases (2 tests)
-  // ===========================================================================
-  describe('Hydration Edge Cases', () => {
-    it('handles partial hydration data', () => {
-      executor.hydrateState({
-        pendingContextPrompt: {
-          postId: 'ctx-only',
-          queuedPrompt: 'partial',
-          threadMessageCount: 2,
-          createdAt: Date.now(),
-          availableOptions: [2],
-        },
-        // Missing pendingExistingWorktreePrompt and pendingUpdatePrompt
-      });
-
-      const state = executor.getState();
-      expect(state.pendingContextPrompt).not.toBeNull();
-      expect(state.pendingExistingWorktreePrompt).toBeNull();
-      expect(state.pendingUpdatePrompt).toBeNull();
-    });
-
-    it('handles empty hydration data', () => {
-      executor.hydrateState({});
-
-      const state = executor.getState();
-      expect(state.pendingContextPrompt).toBeNull();
-      expect(state.pendingExistingWorktreePrompt).toBeNull();
-      expect(state.pendingUpdatePrompt).toBeNull();
-    });
-  });
 });
 
 describe('PromptExecutor — routine-creation confirmation', () => {
@@ -1065,12 +967,6 @@ describe('PromptExecutor — routine-creation confirmation', () => {
     expect(await executor.handleReaction('post-r1', '+1', 'anne', 'removed', ctx)).toBe(false);
     expect(completions).toHaveLength(0);
     expect(executor.hasPendingRoutinePrompt()).toBe(true);
-  });
-
-  it('routine prompts are transient: hydrateState never restores one', () => {
-    const { executor } = setup();
-    executor.hydrateState({});
-    expect(executor.hasPendingRoutinePrompt()).toBe(false);
   });
 });
 
@@ -1302,11 +1198,5 @@ describe('PromptExecutor — watch-creation confirmation', () => {
     expect(await executor.handleReaction('other-post', '+1', 'anne', 'added', ctx)).toBe(false);
     expect(completions).toHaveLength(0);
     expect(executor.hasPendingWatchPrompt()).toBe(true);
-  });
-
-  it('watch prompts are transient: hydrateState never restores one', () => {
-    const { executor } = setup();
-    executor.hydrateState({});
-    expect(executor.hasPendingWatchPrompt()).toBe(false);
   });
 });

@@ -51,7 +51,6 @@ export class ContentExecutor extends BaseExecutor<ContentState> {
       currentPostId: null,
       currentPostContent: '',
       pendingContent: '',
-      updateTimer: null,
       header: null,
       headerDirty: false,
       headerPostId: null,
@@ -159,17 +158,6 @@ export class ContentExecutor extends BaseExecutor<ContentState> {
 
   protected getInitialState(): ContentState {
     return ContentExecutor.createInitialState();
-  }
-
-  /**
-   * Reset state (for session restart).
-   * Override to clear timer before resetting state.
-   */
-  override reset(): void {
-    if (this.state.updateTimer) {
-      clearTimeout(this.state.updateTimer);
-    }
-    this.state = this.getInitialState();
   }
 
   /**
@@ -281,18 +269,6 @@ export class ContentExecutor extends BaseExecutor<ContentState> {
    */
   async executeFlush(op: FlushOp, ctx: ExecutorContext): Promise<void> {
     await this.flush(ctx, op.reason);
-  }
-
-  /**
-   * Schedule a delayed flush.
-   */
-  scheduleFlush(ctx: ExecutorContext, delayMs: number = 500): void {
-    if (this.state.updateTimer) return;
-
-    this.state.updateTimer = setTimeout(() => {
-      this.state.updateTimer = null;
-      this.flush(ctx, 'soft_threshold');
-    }, delayMs);
   }
 
   /**

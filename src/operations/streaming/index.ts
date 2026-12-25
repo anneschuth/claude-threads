@@ -8,7 +8,6 @@
 export {
   buildMessageContent,
   transcribeForEvaluation,
-  cleanupSessionUploads,
   getSessionUploadDir,
   startTyping,
   stopTyping,

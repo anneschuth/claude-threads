@@ -99,20 +99,6 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
   }
 
   /**
-   * Hydrate state from persisted session data.
-   * Used when resuming a session after bot restart.
-   */
-  hydrateState(persisted: {
-    pendingQuestionSet?: QuestionApprovalState['pendingQuestionSet'];
-    pendingApproval?: QuestionApprovalState['pendingApproval'];
-  }): void {
-    this.state = {
-      pendingQuestionSet: persisted.pendingQuestionSet ?? null,
-      pendingApproval: persisted.pendingApproval ?? null,
-    };
-  }
-
-  /**
    * Check if there are pending questions.
    */
   hasPendingQuestions(): boolean {
@@ -441,15 +427,6 @@ export class QuestionApprovalExecutor extends BaseExecutor<QuestionApprovalState
    */
   clearPendingQuestionSet(): void {
     this.state.pendingQuestionSet = null;
-  }
-
-  /**
-   * Advance to the next question in the pending question set.
-   */
-  advanceQuestionIndex(): void {
-    if (this.state.pendingQuestionSet) {
-      this.state.pendingQuestionSet.currentIndex++;
-    }
   }
 
   // ---------------------------------------------------------------------------

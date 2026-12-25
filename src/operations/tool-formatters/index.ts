@@ -20,11 +20,7 @@
 
 // Export types
 export type {
-  ToolFormatOptions,
-  ToolFormatResult,
   ToolInput,
-  ToolFormatter,
-  ToolFormatterRegistryInterface,
   WorktreeContext,
 } from './types.js';
 
@@ -35,8 +31,6 @@ export {
   escapeRegExp,
   escapeCodeBlockContent,
 } from './utils.js';
-
-export type { McpToolParts } from './utils.js';
 
 // Export registry class and instance
 export { ToolFormatterRegistry, toolFormatterRegistry } from './registry.js';
@@ -53,10 +47,6 @@ export { notebookToolsFormatter } from './notebook-tools.js';
 export { playwrightToolsFormatter } from './playwright-tools.js';
 export { figmaToolsFormatter } from './figma-tools.js';
 export { context7ToolsFormatter } from './context7-tools.js';
-
-// ---------------------------------------------------------------------------
-// Register all built-in formatters
-// ---------------------------------------------------------------------------
 
 import { toolFormatterRegistry } from './registry.js';
 import { fileToolsFormatter } from './file-tools.js';
@@ -83,10 +73,6 @@ toolFormatterRegistry.register(notebookToolsFormatter);
 toolFormatterRegistry.register(playwrightToolsFormatter);
 toolFormatterRegistry.register(figmaToolsFormatter);
 toolFormatterRegistry.register(context7ToolsFormatter);
-
-// ---------------------------------------------------------------------------
-// Convenience Functions
-// ---------------------------------------------------------------------------
 
 import type { PlatformFormatter } from '../../platform/formatter.js';
 import { escapeCodeBlockContent } from './utils.js';

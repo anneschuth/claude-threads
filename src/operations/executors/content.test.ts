@@ -110,7 +110,6 @@ describe('ContentExecutor', () => {
       expect(state.currentPostId).toBeNull();
       expect(state.currentPostContent).toBe('');
       expect(state.pendingContent).toBe('');
-      expect(state.updateTimer).toBeNull();
     });
 
     it('resets state correctly', async () => {
@@ -681,39 +680,6 @@ describe('ContentExecutor', () => {
 
     it('an in-place update of the open block failing does not start a post per flush', async () => {
       expectIntact(await streamWithOneFailedUpdate((content) => content.length > 3000 && content.length < 6000));
-    });
-  });
-
-  describe('Schedule Flush', () => {
-    it('schedules delayed flush', async () => {
-      const ctx = getContext();
-      await executor.executeAppend(createAppendContentOp('test', 'Hello'), ctx);
-      executor.scheduleFlush(ctx, 10);
-
-      expect(executor.getState().updateTimer).not.toBeNull();
-
-      // Wait for timer
-      await new Promise(resolve => setTimeout(resolve, 50));
-
-      expect(executor.getState().updateTimer).toBeNull();
-      expect(platform.createPost).toHaveBeenCalled();
-    });
-
-    it('does not double-schedule', async () => {
-      const ctx = getContext();
-      await executor.executeAppend(createAppendContentOp('test', 'Hello'), ctx);
-
-      executor.scheduleFlush(ctx, 100);
-      const timer1 = executor.getState().updateTimer;
-
-      executor.scheduleFlush(ctx, 100);
-      const timer2 = executor.getState().updateTimer;
-
-      // Same timer reference
-      expect(timer1).toBe(timer2);
-
-      // Cleanup
-      executor.reset();
     });
   });
 

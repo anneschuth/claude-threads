@@ -250,18 +250,4 @@ export class UpdateChecker extends EventEmitter {
   getLastCheckTime(): Date | null {
     return this.lastCheck;
   }
-
-  /**
-   * Update the configuration (e.g., after config reload).
-   */
-  updateConfig(config: AutoUpdateConfig): void {
-    const oldInterval = this.config.checkIntervalMinutes;
-    this.config = config;
-
-    // Restart interval if it changed
-    if (config.checkIntervalMinutes !== oldInterval && this.checkInterval) {
-      this.stop();
-      this.start();
-    }
-  }
 }
