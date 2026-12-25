@@ -21,6 +21,7 @@ import { createSessionLog } from '../../utils/session-log.js';
 import { extractPullRequestUrl } from '../../utils/pr-detector.js';
 import { changeDirectory, reportBug } from '../commands/index.js';
 import { buildWorktreeListMessage } from '../worktree/index.js';
+import { postBudgetReached, recordSpend } from '../../session/budget.js';
 import { clearStallNotice, trackOpenToolUses } from '../../session/stall.js';
 import { trackEvent } from '../bug-report/index.js';
 import { parseClaudeCommand, removeCommandFromText, isClaudeAllowedCommand } from '../../commands/index.js';
@@ -417,6 +418,12 @@ export function handleEventPostProcessing(
     if (!cutOffByShutdown) session.openTurnAt = undefined;
     ctx.ops.emitSessionUpdate(session.sessionId, { status: getSessionStatus(session) });
     updateUsageStats(session, event, ctx);
+    if (recordSpend(session, event)) {
+      // After the main handling, so the notice lands below the last output.
+      void (mainHandling ?? Promise.resolve())
+        .catch(() => {})
+        .then(() => postBudgetReached(session, ctx.ops.getSpendLimits()));
+    }
     // Persist at every turn end so the incremental task-tracker snapshot
     // (and usage/cost state) survives a bot restart. The CLI only runs while
     // the bot runs, so turn-end persistence can't go stale. Cost note: each

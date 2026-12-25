@@ -326,6 +326,22 @@ Config: per-platform `routines: false` disables; `limits.maxRoutines` caps
 (default 10). `createRoutine` takes an injectable `parse` fn — other test
 files module-mock quick-query.js, so tests inject rather than stub the CLI.
 
+## Spend limits
+
+`src/session/budget.ts` holds the state (`Session.budget`, persisted) and explains
+the CLI behavior it is built on. `limits.sessionBudgetUsd` / `unattendedBudgetUsd`
+become `--max-budget-usd`; `limits.unattendedMaxUsagePercent` is a gate in
+`src/session/unattended.ts`.
+
+Invariants:
+- `ClaudeCliOptions.maxBudgetUsd` is REQUIRED (like `memory`). The flag counts per
+  process, so pass `remainingBudget(...)`, never the configured limit.
+- Every path that hands a human message to Claude calls `renewBudgetForMessage`
+  after its authorization gate, next to `releaseRoutineResume`. Nothing else
+  grants a new budget, except a new routine run and a command that respawns an
+  exhausted session.
+- A limit that cannot be parsed is a startup error, not "no limit".
+
 ## Watches (event triggers)
 
 The proactive counterpart to routines, scoped per platform instance. A watch
@@ -415,6 +431,7 @@ Session is a thin container; most logic lives in `src/operations/`:
 | `src/session/registry.ts` | Session lookup and registration |
 | `src/session/timer-manager.ts` | Per-session timer management |
 | `src/session/unattended.ts` | Admission and start/resume of unattended runs (routines, watches) |
+| `src/session/budget.ts` | Spend limits: tally, remaining budget per CLI process, the "budget reached" notice |
 | `src/session/routine-resume.ts` | Posture of a session a routine resumed, and its release by a human message |
 | `src/session/metadata-suggestions.ts` | Out-of-band haiku title/tag suggestions + periodic reclassification |
 | `src/session/index.ts` | Public exports |

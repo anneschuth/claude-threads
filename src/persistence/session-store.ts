@@ -8,6 +8,7 @@ import type { PersistedTrackedTask } from '../operations/task-tracker.js';
 import type { ContextPromptFile } from '../operations/executors/types.js';
 import type { OverheadVisibility } from '../config/types.js';
 import type { LifecycleNotice } from '../session/lifecycle-delivery.js';
+import type { BudgetState } from '../session/budget.js';
 import type { RoutineResumeState } from '../session/routine-resume.js';
 import { stateHome } from '../utils/state-home.js';
 
@@ -177,6 +178,8 @@ export interface PersistedSession {
    * and on sessions no routine has resumed.
    */
   routineResume?: RoutineResumeState;
+  /** Spend limit state (session/budget.ts). Absent on older data: nothing spent, configured limit. */
+  budget?: BudgetState;
 }
 
 /**

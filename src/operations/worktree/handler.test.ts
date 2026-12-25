@@ -1,4 +1,6 @@
-import { describe, it, expect, mock, beforeEach } from 'bun:test';
+import { afterAll, describe, it, expect, mock, beforeEach } from 'bun:test';
+import * as cliModule from '../../claude/cli.js';
+import * as gitWorktreeModule from '../../git/worktree.js';
 import * as worktree from './handler.js';
 import type { Session } from '../../session/types.js';
 import { createSessionTimers, createSessionLifecycle } from '../../session/types.js';
@@ -8,6 +10,16 @@ import { MemoryStore } from '../../memory/store.js';
 import { MEMORY_DISABLED } from '../../config/index.js';
 import { tmpdir } from 'os';
 import { join } from 'path';
+
+// `mock.module` is process-global: put the real modules back afterwards, or
+// every test file that runs after this one gets the fakes. Copied, because the
+// namespace objects themselves change along with the mock.
+const realCli = { ...cliModule };
+const realGitWorktree = { ...gitWorktreeModule };
+afterAll(() => {
+  mock.module('../../claude/cli.js', () => realCli);
+  mock.module('../../git/worktree.js', () => realGitWorktree);
+});
 
 // Mock the git/worktree module
 const mockIsGitRepository = mock(() => Promise.resolve(true));
@@ -198,6 +210,7 @@ function createMockOptions() {
     getPlatformMemoryConfig: mock(() => MEMORY_DISABLED),
     isRoutinesEnabled: mock(() => true),
     isWatchesEnabled: mock(() => true),
+    getSpendLimits: mock(() => ({ sessionBudgetUsd: 0, unattendedBudgetUsd: 0, unattendedMaxUsagePercent: 0 })),
   };
 }
 

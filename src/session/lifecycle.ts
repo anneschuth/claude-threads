@@ -22,6 +22,7 @@ import { clearAllTimers } from './timer-manager.js';
 import { isDcmThreadId, resolveApprovals } from '../platform/utils.js';
 import { isAuthorizedForSession, sessionAllowedUserSet } from './authorization.js';
 import { releaseRoutineResume } from './routine-resume.js';
+import { grantBudget, grantBudgetIfExhausted, remainingBudget } from './budget.js';
 import type { PlatformClient, PlatformFile } from '../platform/index.js';
 import type { ClaudeCliOptions, ClaudeEvent, RateLimitHit } from '../claude/cli.js';
 import { DecisionBridgeServer, BridgeUnavailableError } from '../mcp/decision-bridge.js';
@@ -42,7 +43,7 @@ import { logAndNotify, withErrorHandling } from '../utils/error-handler/index.js
 import { createLogger } from '../utils/logger.js';
 import { createSessionLog } from '../utils/session-log.js';
 import { post, postError, updateLastMessage } from '../operations/post-helpers/index.js';
-import { postResumeCoAuthorOnboarding } from '../operations/commands/handler.js';
+import { postResumeCoAuthorOnboarding, renewBudgetForMessage } from '../operations/commands/handler.js';
 import type { SessionContext } from '../operations/session-context/index.js';
 import { fireMetadataSuggestions, maybeInjectMetadataReminder } from './metadata-suggestions.js';
 import { MessageManager, PostTracker } from '../operations/index.js';
@@ -600,7 +601,10 @@ function createMessageManager(
   });
 
   messageManager.events.on('message-approval:complete', async ({ decision, fromUser, originalMessage, approvedBy }) => {
-    if (decision !== 'deny') releaseRoutineResume(session);
+    if (decision !== 'deny') {
+      releaseRoutineResume(session);
+      await renewBudgetForMessage(session, ctx);
+    }
     if (decision === 'allow') {
       // Allow this single message - format with source attribution
       const formattedMessage = formatApprovedMessage(originalMessage, fromUser, approvedBy);
@@ -1163,6 +1167,7 @@ async function startSessionImpl(
       { platformId, threadId: actualThreadId, unattended: options.unattended },
       ctx.ops,
     ),
+    maxBudgetUsd: remainingBudget({ unattended: options.unattended }, ctx.ops.getSpendLimits()),
   };
   let claude: ClaudeCli;
   try {
@@ -1182,6 +1187,7 @@ async function startSessionImpl(
     claudeSessionId,
     claudeAccountId: claudeAccount?.id,
     unattended: options.unattended || undefined,
+    budget: { lastTotalUsd: 0 },
     startedBy: username,
     startedByDisplayName: displayName,
     startedAt: new Date(),
@@ -1530,6 +1536,8 @@ async function resumeSessionImpl(
   // gates at spawn, so a flag set afterwards would withhold nothing.
   const unattended = routineTrigger !== undefined || _resumedUnattended(state);
   const routineForcesInteractive = routineResume?.forceInteractive === true;
+  // Each scheduled run has its own budget, like one that starts a session.
+  if (routineTrigger) grantBudget(state);
   const resumePermissionMode: PermissionMode =
     state.forceInteractivePermissions || routineForcesInteractive ? 'default' : ctx.config.permissionMode;
   const userAttribution = state.userAttribution ?? false;
@@ -1604,6 +1612,7 @@ async function resumeSessionImpl(
       { platformId: state.platformId, threadId: state.threadId, unattended },
       ctx.ops,
     ),
+    maxBudgetUsd: remainingBudget({ unattended, budget: state.budget }, ctx.ops.getSpendLimits()),
   };
   let claude: ClaudeCli;
   try {
@@ -1625,6 +1634,7 @@ async function resumeSessionImpl(
     // An explicit false is kept: see releaseRoutineResume.
     unattended: unattended || state.unattended,
     routineResume,
+    budget: state.budget && { ...state.budget, respawnNeeded: undefined },
     startedBy: state.startedBy,
     startedByDisplayName: state.startedByDisplayName,
     startedAt: new Date(state.startedAt),
@@ -1927,6 +1937,9 @@ export async function sendFollowUp(
   displayName?: string,
   options?: { system?: boolean }
 ): Promise<void> {
+  // Another message is already renewing the budget; Claude is down meanwhile.
+  await session.budgetRespawn;
+
   // The session is registered before its Claude process finishes starting.
   // A message landing in that window must not be dropped — but only wait
   // when a start for this exact key is actually in flight; a genuinely dead
@@ -1961,6 +1974,8 @@ export async function sendFollowUp(
 
   // A person is talking to the session again, so it stops being a routine's.
   if (!options?.system) releaseRoutineResume(session);
+  // System follow-ups are commands someone typed, so they count as well.
+  await renewBudgetForMessage(session, ctx);
 
   // Check if we need to offer context prompt (e.g., after !cd)
   // This must happen BEFORE MessageManager handles the message
@@ -2076,6 +2091,7 @@ export async function resumePausedSession(
 
   // Released before the respawn, so the new process starts attended.
   releaseRoutineResume(state);
+  grantBudgetIfExhausted(state);
 
   log.info(`🔄 Resuming paused session ${shortId}... for new message`);
 
@@ -2098,6 +2114,7 @@ export async function resumePausedSession(
     // Again on the live session: when a routine's resume was already in
     // flight, resumeSession above waited for that one instead of ours.
     releaseRoutineResume(session);
+    await renewBudgetForMessage(session, ctx);
     // Increment message counter and delegate to MessageManager
     session.messageCount++;
     await session.messageManager.handleUserMessage(message, files, username);

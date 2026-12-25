@@ -28,7 +28,7 @@ import { fireWatch } from '../watches/runner.js';
 import { RoutineScheduler } from '../routines/scheduler.js';
 import { fireRoutine } from '../routines/runner.js';
 import { AccountPool } from '../claude/account-pool.js';
-import { probeAccountUsage } from '../claude/usage-probe.js';
+import { probeAccountUsage, usageLoadScore } from '../claude/usage-probe.js';
 import { probeClaudeAiConnectors } from '../claude/connector-probe.js';
 import type { SessionInfo } from '../ui/types.js';
 import { CleanupScheduler } from '../cleanup/index.js';
@@ -512,6 +512,8 @@ export class SessionManager extends EventEmitter {
       acquireClaudeAccount: (preferredId, threadId, opts) =>
         this.accountPool.acquire(preferredId, threadId, opts),
       refreshClaudeAccountUsage: () => this.refreshAccountUsage(),
+      getSpendLimits: () => this.limits,
+      getAccountUsagePercent: (id) => this.accountUsagePercent(id),
       getClaudeAccount: (id) => this.accountPool.get(id),
       releaseClaudeAccount: (id) => this.accountPool.release(id),
       markClaudeAccountCooling: (id, untilMs) => this.accountPool.markCooling(id, untilMs),
@@ -873,6 +875,7 @@ export class SessionManager extends EventEmitter {
       sessionHeaderMode: session.sessionHeaderMode,
       unattended: session.unattended,
       routineResume: session.routineResume,
+      budget: session.budget,
     };
     this.sessionStore.save(session.sessionId, state);
   }
@@ -1208,6 +1211,31 @@ export class SessionManager extends EventEmitter {
       this.usageRefreshInFlight,
       new Promise<void>((resolve) => setTimeout(resolve, USAGE_REFRESH_DEADLINE_MS)),
     ]);
+  }
+
+  /**
+   * How full the account a run would land on is, or null when it is not known
+   * (API key, logged out, probe failed). Without an id this is the least loaded
+   * account that is not cooling, which is the one `acquire` would pick.
+   */
+  private async accountUsagePercent(accountId?: string): Promise<number | null> {
+    if (this.accountPool.all.length >= 2) {
+      await this.refreshAccountUsage();
+    } else {
+      const only = this.accountPool.all[0];
+      const usage = await probeAccountUsage(only ?? { id: 'default' }, { timeoutMs: USAGE_PROBE_TIMEOUT_MS });
+      if (!only) return usage ? usageLoadScore(usage) : null;
+      this.accountPool.setUsage(only.id, usage);
+    }
+
+    const pool = this.accountPool.status();
+    const bound = pool.filter((a) => a.id === accountId);
+    const candidates = bound.length > 0 ? bound : pool;
+    const available = candidates.filter((a) => a.coolingUntil === null);
+    // A cooldown means a limit was hit, whatever the last probe said.
+    if (available.length === 0) return 100;
+    const known = available.map((a) => a.usagePercent).filter((p) => p !== null);
+    return known.length > 0 ? Math.min(...known) : null;
   }
 
   /** Probe every account in parallel, writing each result (or "unknown") to the pool. */
@@ -1591,6 +1619,11 @@ export class SessionManager extends EventEmitter {
     await commands.setRespondOnlyWhenMentioned(session, username, arg, this.getContext());
   }
 
+  /** `!budget`: show or set the spend limit of an active session. */
+  async handleBudgetCommand(threadId: string, username: string, arg: string | undefined): Promise<void> {
+    await this.withSession(threadId, (session) => commands.showOrSetBudget(session, username, arg, this.getContext()));
+  }
+
   /**
    * Change the permission mode of an active session. Respawns Claude with the
    * new mode. Session owner or a globally-allowed user only.
@@ -1779,6 +1812,7 @@ export class SessionManager extends EventEmitter {
       getPlatformMemoryConfig: (pid) => this.platformMemory.get(pid) ?? DEFAULT_MEMORY_CONFIG,
       isRoutinesEnabled: (pid) => this.platformRoutines.get(pid) ?? true,
       isWatchesEnabled: (pid) => this.platformWatches.get(pid) ?? true,
+      getSpendLimits: () => this.limits,
       registerPost: (postId, tid) => this.registerPost(postId, tid),
       updateStickyMessage: () => this.updateStickyMessage(),
       registerWorktreeUser: (path, sid) => this.registerWorktreeUser(path, sid),

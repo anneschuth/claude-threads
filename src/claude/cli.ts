@@ -211,6 +211,14 @@ export interface ClaudeCliOptions {
     /** True for direct-channel-mode sessions: suppresses propose_*. */
     dcm: boolean;
   } | null;
+  /**
+   * What this process may spend in USD, null for no limit. The CLI stops the
+   * turn itself when it is reached (`error_max_budget_usd`).
+   *
+   * REQUIRED like `memory`: a respawn that forgot it would lift the limit.
+   * Compute it with `remainingBudget` (session/budget.ts).
+   */
+  maxBudgetUsd: number | null;
 }
 
 /** Minimal subset of ClaudeAccount that `ClaudeCli` needs. */
@@ -806,6 +814,10 @@ export class ClaudeCli extends EventEmitter {
       } else {
         args.push('--session-id', this.options.sessionId);
       }
+    }
+
+    if (this.options.maxBudgetUsd !== null) {
+      args.push('--max-budget-usd', String(this.options.maxBudgetUsd));
     }
 
     // Resolve the effective permission mode. New `permissionMode` wins; legacy

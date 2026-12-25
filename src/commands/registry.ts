@@ -235,6 +235,14 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     claudeNotes: 'User decisions, not yours',
   },
   {
+    command: 'budget',
+    description: 'Show or set how much this session may use before Claude stops and waits for a message',
+    args: '[<dollars> | off]',
+    category: 'settings',
+    audience: 'user',
+    claudeNotes: 'User decisions, not yours',
+  },
+  {
     command: 'remember',
     description: "Save a note to this channel's shared memory (visible to all future sessions here)",
     args: '<text>',

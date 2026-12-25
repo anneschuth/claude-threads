@@ -78,6 +78,9 @@ limits:
   flushDelayMs: 500
   stallNoticeMinutes: 10
   shutdownDrainSeconds: 0
+  sessionBudgetUsd: 0
+  unattendedBudgetUsd: 0
+  unattendedMaxUsagePercent: 0
 ```
 
 | Setting | Description | Default |
@@ -92,12 +95,52 @@ limits:
 | `flushDelayMs` | Delay before flushing batched output to the platform. Lower is snappier with more API calls; higher posts less often with coarser streaming. | `500` |
 | `stallNoticeMinutes` | Post a notice when a turn is open but nothing has arrived for this long, for example after a dropped API connection. Stays quiet while a tool is running or while Claude waits for a reaction or an answer. The post is corrected when output resumes. `0` turns it off, and so does `lifecycle: hidden`. | `10` |
 | `shutdownDrainSeconds` | On shutdown or an update restart, wait up to this many seconds for open turns to finish before stopping Claude (see below) | `0` (stop right away) |
+| `sessionBudgetUsd` | Stop Claude once a session has used this much, in dollars at API prices, until someone sends a message (see [Spend limits](#spend-limits)) | `0` (no limit) |
+| `unattendedBudgetUsd` | The same for each routine run and watch fire | the value of `sessionBudgetUsd` |
+| `unattendedMaxUsagePercent` | Skip routine runs and watch fires while the Claude account has used this percentage of a subscription limit | `0` (never skip) |
 
 The legacy env vars `MAX_SESSIONS` and `SESSION_TIMEOUT_MS` still work as fallbacks when `limits.maxSessions` / `limits.sessionTimeoutMinutes` are unset. See [Environment Variables](#environment-variables).
 
 **Waiting for open turns (`shutdownDrainSeconds`).** A turn that is stopped halfway may have pushed a commit or called an API without that being recorded. With a value above `0`, the bot first gives the turns that are open at that moment time to finish. It does not wait for a turn that is itself waiting for a permission, a plan approval or an answer, nor for turns that start during the wait. A second Ctrl+C or signal skips the rest of the wait. Whatever is still open after that is reported in its thread after the restart.
 
 Your supervisor has to allow it. Under systemd set `KillMode=mixed`, because the default signals the Claude processes at the same moment as the bot, and set `TimeoutStopSec` to at least the drain time plus 30 seconds. Under PM2 raise `kill_timeout` in the same way.
+
+#### Spend limits
+
+```yaml
+limits:
+  sessionBudgetUsd: 10            # stop and wait after $10 in one session
+  unattendedBudgetUsd: 2          # a routine run or watch fire gets $2
+  unattendedMaxUsagePercent: 80   # and none start while the account is at 80%
+```
+
+**On a subscription, start with `unattendedMaxUsagePercent`.** It uses the
+percentages that `!usage` shows (the five-hour window, the week, and the week
+per model, whichever is highest) and keeps the rest of the quota for people. The
+bot asks for them right before a run, which costs nothing. With an account pool
+it looks at the account the run would get, and for a routine that resumes a
+session at the account of that session. When the percentage is unknown, as with
+an API key, the run goes ahead. `!routines` shows the reason of a skipped run.
+
+**The two budgets are checkpoints.** Claude Code checks before every request to
+the API and stops when the budget is used up, also in the middle of a turn. The
+last request can go slightly over. The bot then mentions the session owner in the
+thread, whatever `lifecycle` is set to. A message from anyone who may talk to the
+session continues it with the same budget again. A routine that resumes a session
+starts with a new budget as well, but a bot restart does not grant one.
+
+Dollar amounts are what the tokens cost at API prices. On a subscription you do
+not pay them, but they still measure how much work was done.
+
+- `!budget` shows what this session has used. `!budget 5` sets a limit for this
+  session, counting from that moment, and `!budget off` removes it. Changing it
+  is up to the session owner and users on `allowedUsers`. It applies from the
+  first message after the current turn.
+- Continuing after a stop restarts the Claude process with the conversation
+  intact. Something it left running in the background ends there.
+- With a budget set, Claude Code tells Claude how much is left.
+- The small one-off calls the bot makes itself, for titles, memory and matching
+  watches, do not count towards a budget.
 
 ### Thread Logs (`threadLogs`)
 

@@ -13,6 +13,7 @@ import type { MessageManager } from '../operations/message-manager.js';
 import type { DecisionBridgeServer } from '../mcp/decision-bridge.js';
 import type { QuestionOption } from '../operations/types.js';
 import type { LifecycleNotice } from './lifecycle-delivery.js';
+import type { BudgetState } from './budget.js';
 import type { RoutineResumeState } from './routine-resume.js';
 import type { SessionTimers } from './timer-manager.js';
 import { checkTransition } from './lifecycle-fsm.js';
@@ -434,6 +435,11 @@ export interface Session {
 
   /** Set once an open turn was found quiet, until output resumes. In-memory only (see stall.ts). */
   stallNotice?: { quietSince: number; postId?: string };
+
+  /** Spend limit state (see budget.ts). */
+  budget?: BudgetState;
+  /** A respawn that grants a new budget is under way; messages wait for it. In-memory only. */
+  budgetRespawn?: Promise<void>;
 
   // Usage stats from Claude CLI (updated on each result event)
   usageStats?: SessionUsageStats;

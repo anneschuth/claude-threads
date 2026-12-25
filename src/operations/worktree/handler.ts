@@ -30,6 +30,7 @@ import {
 } from '../../git/worktree.js';
 import type { ClaudeCliOptions, ClaudeEvent } from '../../claude/cli.js';
 import { ClaudeCli } from '../../claude/cli.js';
+import type { SpendLimits } from '../../config/types.js';
 import { buildRestartCliOptions } from '../../claude/restart-options.js';
 import { buildAppendSystemPrompt } from '../../commands/system-prompt-generator.js';
 import { postSkippedFilesFeedback, type BuiltMessageContent } from '../streaming/handler.js';
@@ -451,6 +452,7 @@ export async function createAndSwitchToWorktree(
     getPlatformMemoryConfig: (platformId: string) => ResolvedMemoryConfig;
     isRoutinesEnabled: (platformId: string) => boolean;
     isWatchesEnabled: (platformId: string) => boolean;
+    getSpendLimits: () => SpendLimits;
     registerPost: (postId: string, threadId: string) => void;
     updateStickyMessage: () => Promise<void>;
     registerWorktreeUser?: (worktreePath: string, sessionId: string) => void;

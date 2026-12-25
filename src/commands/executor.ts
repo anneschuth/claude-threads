@@ -444,6 +444,19 @@ const handleMentions: CommandHandler = async (ctx, args) => {
 };
 
 /**
+ * Handle !budget command: show or set this session's spend limit.
+ */
+const handleBudget: CommandHandler = async (ctx, args) => {
+  if (ctx.commandContext === 'first-message') {
+    return { handled: false }; // !budget needs an existing session
+  }
+  if (ctx.isAllowed) {
+    await ctx.sessionManager.handleBudgetCommand(ctx.threadId, ctx.username, args);
+  }
+  return { handled: true };
+};
+
+/**
  * Handle !worktree command (unified handling for subcommands and branch creation).
  */
 const handleWorktree: CommandHandler = async (ctx, args) => {
@@ -654,6 +667,7 @@ handlers.set('watches', handleWatches);
 handlers.set('cd', handleCd);
 handlers.set('permissions', handlePermissions);
 handlers.set('mentions', handleMentions);
+handlers.set('budget', handleBudget);
 handlers.set('worktree', handleWorktree);
 handlers.set('bug', handleBug);
 handlers.set('plugin', handlePlugin);

@@ -71,6 +71,9 @@ const COMMAND_PATTERNS: Array<[string, RegExp]> = [
   // optional on/off makes it idempotent.
   ['mentions', /^!mentions(?:\s+(on|off))?\s*$/i],
 
+  // Spend limit for this session: bare shows it.
+  ['budget', /^!budget(?:\s+(off|\$?\d+(?:\.\d+)?))?\s*$/i],
+
   // Channel memory — !remember <text> saves a note; !memory shows/forgets.
   ['remember', /^!remember\s+([\s\S]+)$/i],
   ['memory', /^!memory(?:\s+([\s\S]+))?$/i],

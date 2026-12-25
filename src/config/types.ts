@@ -765,7 +765,22 @@ export interface LimitsConfig {
    * turns to finish (default: 0, stop right away).
    */
   shutdownDrainSeconds?: number;
+  /**
+   * Stop Claude once a session has used this much, in USD at API prices, until
+   * someone writes in the thread (default: 0, no limit). See session/budget.ts.
+   */
+  sessionBudgetUsd?: number;
+  /** The same for each routine run or watch fire (default: `sessionBudgetUsd`). */
+  unattendedBudgetUsd?: number;
+  /**
+   * Skip routine runs and watch fires while the Claude account has used at
+   * least this percentage of a subscription limit (default: 0, never skip).
+   */
+  unattendedMaxUsagePercent?: number;
 }
+
+/** The limits on what sessions may spend; 0 turns one off. */
+export type SpendLimits = Pick<ResolvedLimits, 'sessionBudgetUsd' | 'unattendedBudgetUsd' | 'unattendedMaxUsagePercent'>;
 
 /**
  * Resolved limits. Every field is non-optional so downstream code doesn't
@@ -786,6 +801,9 @@ export interface ResolvedLimits {
   watchDailyCap: number;
   stallNoticeMinutes: number;
   shutdownDrainSeconds: number;
+  sessionBudgetUsd: number;
+  unattendedBudgetUsd: number;
+  unattendedMaxUsagePercent: number;
 }
 
 /**
@@ -806,7 +824,23 @@ export const LIMITS_DEFAULTS: ResolvedLimits = {
   watchDailyCap: 20,
   stallNoticeMinutes: 10,
   shutdownDrainSeconds: 0,
+  sessionBudgetUsd: 0,
+  unattendedBudgetUsd: 0,
+  unattendedMaxUsagePercent: 0,
 };
+
+/**
+ * Read a spend limit. A typo here is an error, not a fallback: the fallback is
+ * "no limit", and nobody would notice until the money or the quota was gone.
+ */
+function spendLimit(limits: LimitsConfig | undefined, key: keyof SpendLimits, fallback: number): number {
+  const value: unknown = limits?.[key];
+  if (value === undefined || value === null) return fallback;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new Error(`Invalid limits.${key}: expected a number of 0 or more, got ${JSON.stringify(value)}`);
+  }
+  return value;
+}
 
 /**
  * Resolve limits config with defaults, supporting env var fallback for backward compatibility
@@ -817,6 +851,8 @@ export function resolveLimits(limits?: LimitsConfig): ResolvedLimits {
   const envSessionTimeout = process.env.SESSION_TIMEOUT_MS
     ? Math.round(parseInt(process.env.SESSION_TIMEOUT_MS, 10) / 60000) // Convert ms to minutes
     : undefined;
+
+  const sessionBudgetUsd = spendLimit(limits, 'sessionBudgetUsd', LIMITS_DEFAULTS.sessionBudgetUsd);
 
   return {
     maxSessions: limits?.maxSessions ?? envMaxSessions ?? LIMITS_DEFAULTS.maxSessions,
@@ -833,6 +869,9 @@ export function resolveLimits(limits?: LimitsConfig): ResolvedLimits {
     watchDailyCap: limits?.watchDailyCap ?? LIMITS_DEFAULTS.watchDailyCap,
     stallNoticeMinutes: limits?.stallNoticeMinutes ?? LIMITS_DEFAULTS.stallNoticeMinutes,
     shutdownDrainSeconds: limits?.shutdownDrainSeconds ?? LIMITS_DEFAULTS.shutdownDrainSeconds,
+    sessionBudgetUsd,
+    unattendedBudgetUsd: spendLimit(limits, 'unattendedBudgetUsd', sessionBudgetUsd),
+    unattendedMaxUsagePercent: spendLimit(limits, 'unattendedMaxUsagePercent', LIMITS_DEFAULTS.unattendedMaxUsagePercent),
   };
 }
 
