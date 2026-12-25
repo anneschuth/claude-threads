@@ -17,7 +17,7 @@ import { changeDirectory, showOrSetBudget, showOrSetPausedBudget } from '../oper
 import { fireRoutine } from '../routines/runner.js';
 import { detectRateLimit } from '../claude/rate-limit-detector.js';
 import type { ClaudeEvent } from '../claude/cli.js';
-import type { SpendLimits } from '../config/types.js';
+import type { SpendLimits } from '../config/limits.js';
 import type { Routine } from '../persistence/routines-store.js';
 import type { PersistedSession } from '../persistence/session-store.js';
 import type { PlatformClient } from '../platform/index.js';

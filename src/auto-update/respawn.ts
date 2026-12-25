@@ -6,7 +6,8 @@
  * nothing to bring it back. The bash daemon (bin/claude-threads-daemon)
  * solves this for unattended deployments by catching exit code 42 and
  * re-execing, but that daemon strips the TTY from the child, so it is
- * deliberately skipped for interactive users (src/index.ts:154).
+ * deliberately skipped for interactive users (`shouldUseDaemon` in
+ * src/startup/daemon.ts).
  *
  * The fix: have the bot respawn itself. Spawning the new `claude-threads`
  * binary with `{ detached: true, stdio: 'inherit' }`, then `unref()` and

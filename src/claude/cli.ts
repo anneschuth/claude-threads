@@ -1,5 +1,5 @@
 import { ChildProcess } from 'child_process';
-import { BOT_MCP_SERVER_NAME, isRemoteMcpServer, type McpServerConfig } from '../config/types.js';
+import { BOT_MCP_SERVER_NAME, isRemoteMcpServer, type McpServerConfig } from '../config/mcp-servers.js';
 import { crossSpawn } from '../utils/spawn.js';
 import { EventEmitter } from 'events';
 import { randomUUID } from 'crypto';
@@ -14,7 +14,7 @@ import { getClaudePath } from './version-check.js';
 import { OUTBOUND_ENV } from '../mcp/outbound-env.js';
 import { AGENT_FEATURES_ENV } from '../mcp/agent-features-env.js';
 import { detectRateLimit, cooldownDeadline, parseRateLimitEvent, type RateLimitHit } from './rate-limit-detector.js';
-import type { PermissionMode } from '../config/types.js';
+import type { PermissionMode } from '../config/permission-mode.js';
 
 const log = createLogger('claude');
 

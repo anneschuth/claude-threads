@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { resolveReconnectPolicy } from './types.js';
+import { resolveReconnectPolicy } from './reconnect-policy.js';
 
 describe('resolveReconnectPolicy', () => {
   test('defaults to retry, which needs no supervisor to recover', () => {

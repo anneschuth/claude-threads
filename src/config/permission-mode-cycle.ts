@@ -7,7 +7,7 @@
  * can be unit-tested without importing the Ink UI tree.
  */
 
-import type { PermissionMode } from './types.js';
+import type { PermissionMode } from './permission-mode.js';
 
 /** Order in which the keyboard toggle cycles. */
 export const PERMISSION_MODE_CYCLE: readonly PermissionMode[] = [

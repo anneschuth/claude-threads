@@ -9,7 +9,7 @@ import {
   resolveMcpServers,
   resolveStrictMcpConfig,
   validateMcpServers,
-} from './types.js';
+} from './mcp-servers.js';
 
 describe('validateMcpServers', () => {
   it('treats an absent map as no servers', () => {

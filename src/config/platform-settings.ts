@@ -6,24 +6,22 @@
  */
 
 import {
-  DEFAULT_LIFECYCLE_DELIVERY,
-  DEFAULT_MEMORY_CONFIG,
-  DEFAULT_OVERHEAD_VISIBILITY,
-  DEFAULT_TOOL_ACTIVITY,
-  DEFAULT_TURN_MARKER,
-  resolveLifecycleDelivery,
-  resolveMemoryConfig,
-  resolvePresentationOverhead,
   resolvePullRequestsEnabled,
   resolveRoutinesEnabled,
-  resolveToolActivity,
   resolveTranscriptionEnabled,
-  resolveTurnMarker,
   resolveWatchesEnabled,
-  type PlatformInstanceConfig,
+} from './feature-toggles.js';
+import { DEFAULT_MEMORY_CONFIG, resolveMemoryConfig, type ResolvedMemoryConfig } from './memory.js';
+import {
+  DEFAULT_LIFECYCLE_DELIVERY,
+  DEFAULT_OVERHEAD_VISIBILITY,
+  resolveLifecycleDelivery,
+  resolvePresentationOverhead,
   type PlatformOverhead,
-  type ResolvedMemoryConfig,
-} from './types.js';
+} from './presentation.js';
+import { DEFAULT_TOOL_ACTIVITY, resolveToolActivity } from './tool-activity.js';
+import { DEFAULT_TURN_MARKER, resolveTurnMarker } from './turn-marker.js';
+import { type PlatformInstanceConfig } from './types.js';
 
 export interface PlatformSettings {
   overhead: PlatformOverhead;

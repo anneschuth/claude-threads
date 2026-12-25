@@ -35,7 +35,7 @@
  * emoji instead of editing.
  */
 
-import type { LifecycleDelivery } from '../config/types.js';
+import type { LifecycleDelivery } from '../config/presentation.js';
 import type { PlatformPost } from '../platform/index.js';
 import { removeReaction } from '../operations/post-helpers/index.js';
 import { createLogger } from '../utils/logger.js';

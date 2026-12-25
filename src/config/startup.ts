@@ -1,7 +1,8 @@
 /**
  * Startup-time resolution of the settings that decide where the bot works and
  * who may use it. Pure (the directory probe is injected), so the rules are
- * unit-testable; `src/index.ts` owns the exit and the logging.
+ * unit-testable; `src/startup/load-config.ts` owns the exit and the
+ * logging.
  */
 import { resolve } from 'path';
 import { expandHomeDir } from '../claude/cli.js';

@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { resolveTranscriptionEnabled } from '../config/types.js';
+import { resolveTranscriptionEnabled } from '../config/feature-toggles.js';
 
 describe('resolveTranscriptionEnabled', () => {
   it('defaults to enabled, so a configured provider applies everywhere', () => {

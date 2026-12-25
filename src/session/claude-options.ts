@@ -8,7 +8,8 @@
 
 import type { ClaudeCliAccount, ClaudeCliOptions } from '../claude/cli.js';
 import { buildAppendSystemPrompt, generateChatPlatformPrompt } from '../commands/index.js';
-import type { ClaudeAccount, PermissionMode } from '../config/types.js';
+import type { PermissionMode } from '../config/permission-mode.js';
+import type { ClaudeAccount } from '../config/types.js';
 import { activeWorktreeRepoRoot, resolveSessionMemory } from '../memory/store.js';
 import type { SessionContext } from '../operations/session-context/index.js';
 import { getSessionUploadDir } from '../operations/streaming/index.js';

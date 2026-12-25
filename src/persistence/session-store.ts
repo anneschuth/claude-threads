@@ -6,7 +6,7 @@ import { milestoneReached } from '../sponsor.js';
 import type { PlatformFile } from '../platform/types.js';
 import type { PersistedTrackedTask } from '../operations/task-tracker.js';
 import type { ContextPromptFile } from '../operations/executors/types.js';
-import type { OverheadVisibility } from '../config/types.js';
+import type { OverheadVisibility } from '../config/presentation.js';
 import type { LifecycleNotice } from '../session/lifecycle-delivery.js';
 import type { BudgetState } from '../session/budget.js';
 import type { RoutineResumeState } from '../session/routine-resume.js';

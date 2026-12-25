@@ -17,7 +17,7 @@ import {
   TURN_COMPLETE_PAYLOAD_VERSION,
   TURN_RESUMED_EVENT_TYPE,
   TURN_WAITING_EVENT_TYPE,
-} from '../config/types.js';
+} from '../config/turn-marker.js';
 import type { PromptKind, PromptOption, PromptOutcome } from '../mcp/decision-bridge.js';
 import type { PlatformClient } from '../platform/index.js';
 import type { PostMetadata } from '../platform/types.js';

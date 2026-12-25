@@ -1,7 +1,7 @@
 /** Starts a session: a person or a routine/watch gives Claude its first message. */
 
 import { randomUUID } from 'crypto';
-import { existsSync, statSync } from 'fs';
+import { existsSync } from 'fs';
 import { resolve } from 'path';
 import { resolveChannelWorkingDir } from '../claude/cli.js';
 import type { OverheadVisibility, PermissionMode } from '../config/index.js';
@@ -19,6 +19,7 @@ import { createThreadLogger } from '../persistence/thread-logger.js';
 import type { PlatformClient, PlatformFile } from '../platform/index.js';
 import { isDcmThreadId } from '../platform/utils.js';
 import { logAndNotify, withErrorHandling } from '../utils/error-handler/index.js';
+import { isDirectory } from '../utils/is-directory.js';
 import { createLogger } from '../utils/logger.js';
 import { createSessionLog } from '../utils/session-log.js';
 import { isAuthorizedForSession } from './authorization.js';
@@ -34,14 +35,6 @@ import { createSessionLifecycle, createSessionTimers } from './types.js';
 
 const log = createLogger('lifecycle');
 const sessionLog = createSessionLog(log);
-
-function isExistingDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Starts that passed the maxSessions check but are not in the sessions map yet.
@@ -302,13 +295,13 @@ async function startInSlot(
       return refuse(`❌ Directory does not exist: ${formatter.formatCode(initialOptions.workingDir)}`);
     }
 
-    if (!isExistingDirectory(resolvedDir)) {
+    if (!isDirectory(resolvedDir)) {
       return refuse(`❌ Not a directory: ${formatter.formatCode(initialOptions.workingDir)}`);
     }
 
     workingDir = resolvedDir;
     log.info(`Starting session in directory: ${workingDir} (from !cd command)`);
-  } else if (workingDir !== ctx.config.workingDir && !isExistingDirectory(workingDir)) {
+  } else if (workingDir !== ctx.config.workingDir && !isDirectory(workingDir)) {
     // The channel's own `workingDir` from config.yaml. Spawning Claude in a
     // directory that is not there fails with an ENOENT that reads like a
     // missing `claude` binary, so say what is actually wrong.

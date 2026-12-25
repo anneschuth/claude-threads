@@ -19,7 +19,7 @@ import type { SessionStore } from '../../persistence/session-store.js';
 import type { GitHubEmailsStore } from '../../persistence/github-emails-store.js';
 import type { SessionInfo } from '../../ui/types.js';
 import type { BuiltMessageContent } from '../streaming/handler.js';
-import type { SpendLimits } from '../../config/types.js';
+import type { SpendLimits } from '../../config/limits.js';
 import type { ClaudeAccount, PermissionMode, PlatformOverhead, ResolvedMemoryConfig } from '../../config/index.js';
 import type { AccountPoolStatus, AcquireOptions } from '../../claude/account-pool.js';
 import type { MemoryStore } from '../../memory/store.js';

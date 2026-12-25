@@ -45,7 +45,7 @@ import type { PlatformFile } from '../../platform/types.js';
 import type { PlatformClient, PlatformFormatter } from '../../platform/index.js';
 import type { PersistedSession } from '../../persistence/session-store.js';
 import { sessionAllowedUserSet } from '../../session/authorization.js';
-import type { SpendLimits } from '../../config/types.js';
+import type { SpendLimits } from '../../config/limits.js';
 import { formatBatteryStatus } from '../../utils/battery.js';
 import { formatUptime } from '../../utils/uptime.js';
 import { keepAlive } from '../../utils/keep-alive.js';

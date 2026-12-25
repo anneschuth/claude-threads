@@ -21,7 +21,7 @@
 
 import { post } from '../operations/post-helpers/index.js';
 import type { ClaudeEvent } from '../claude/cli.js';
-import type { SpendLimits } from '../config/types.js';
+import type { SpendLimits } from '../config/limits.js';
 import type { PlatformFormatter } from '../platform/formatter.js';
 import { createLogger } from '../utils/logger.js';
 import { withErrorHandling } from '../utils/error-handler/index.js';

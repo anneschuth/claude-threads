@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import type { McpServerConfig } from '../config/types.js';
+import type { McpServerConfig } from '../config/mcp-servers.js';
 import type { ResolvedDirectChannelMode, ApprovalsMode, ResumeByMode } from './utils.js';
 import type {
   PlatformUser,

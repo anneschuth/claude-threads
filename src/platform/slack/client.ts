@@ -1,8 +1,8 @@
 import { WebSocket, countPingsAsActivity } from '../../utils/websocket.js';
-import type { McpServerConfig } from '../../config/types.js';
+import type { McpServerConfig } from '../../config/mcp-servers.js';
 import type { SlackPlatformConfig } from '../../config/index.js';
 import { resolveReconnectPolicy } from '../../config/index.js';
-import { resolveAllowAllReaction } from '../../config/types.js';
+import { resolveAllowAllReaction } from '../../config/feature-toggles.js';
 import { wsLogger, createLogger } from '../../utils/logger.js';
 import { truncateMessageSafely, escapeRegExp, getEmojiName, formatWebSocketError, resolvePostThreadId, isDcmThreadId, normalizeAckReaction, resolveDirectChannelMode, resolveResumeBy, type ResolvedDirectChannelMode, type ApprovalsMode, type ResumeByMode } from '../utils.js';
 import { BasePlatformClient } from '../base-client.js';

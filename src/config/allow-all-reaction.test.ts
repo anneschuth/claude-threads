@@ -1,5 +1,5 @@
 import { describe, it, expect, spyOn } from 'bun:test';
-import { resolveAllowAllReaction } from './types.js';
+import { resolveAllowAllReaction } from './feature-toggles.js';
 
 describe('resolveAllowAllReaction', () => {
   it('keeps the allow-all reaction when the field is unset or true', () => {

@@ -127,7 +127,7 @@ export interface StartBotOptions {
    */
   directChannelMode?: import('../../../src/platform/utils.js').DirectChannelModeConfig;
   /** End-of-turn / waiting marker on the bot's platform entry. Default: off. */
-  turnMarker?: import('../../../src/config/types.js').TurnMarkerSettings;
+  turnMarker?: import('../../../src/config/turn-marker.js').TurnMarkerSettings;
   /** Platform-level approvals mode (owner | all_users). Default: unset. */
   approvals?: import('../../../src/platform/utils.js').ApprovalsMode;
   /** Enable Mattermost DM auto-discovery on the bot's platform entry. */

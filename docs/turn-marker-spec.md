@@ -43,7 +43,7 @@ pauses the turn). The daemon knows the truth to the millisecond.
 
 ## How
 
-- **Config** (`src/config/types.ts`): `turnMarker?: 'reaction' | 'metadata' | 'off'`,
+- **Config** (`src/config/turn-marker.ts`): `turnMarker?: 'reaction' | 'metadata' | 'off'`,
   `turnMarkerEmoji?: string` on `PlatformInstanceConfig`; resolved with the
   other per-platform dials into `PlatformOverhead.turnMarker: { mode, emoji }`
   (`resolveTurnMarker(mode, emoji, platformType, path)`; `metadata` on a

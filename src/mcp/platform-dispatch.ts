@@ -8,7 +8,7 @@
  * scope predicate (bot's channel ∪ public channels on the same instance)
  * is enforced inside each platform's resolver — so they live here as one
  * strategy object per platform: adding a platform means implementing this
- * interface once, not finding every conditional in mcp-server.ts.
+ * interface once, not finding every conditional in the tools.
  */
 
 import type { McpPlatformApi } from '../platform/mcp-platform-api.js';

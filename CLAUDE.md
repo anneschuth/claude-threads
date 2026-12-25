@@ -301,7 +301,7 @@ channels). It also passes `buildAppendSystemPrompt` the `channelMemory` reader,
 or `null` when that layer is off.
 
 Config: per-platform `memory:` option (`resolveMemoryConfig` in
-`src/config/types.ts`), default fully enabled. Docs: `docs/CONFIGURATION.md`
+`src/config/memory.ts`), default fully enabled. Docs: `docs/CONFIGURATION.md`
 § Memory.
 
 ## Routines
@@ -460,10 +460,12 @@ Invariants:
 ### Core
 | File | Purpose |
 |------|---------|
-| `src/index.ts` | Entry point. CLI parsing, bot startup, UI rendering |
+| `src/index.ts` | Entry point: the startup steps in order |
+| `src/startup/` | Those steps: command line, daemon, config loading, checks, runtime settings, platforms, terminal toggles, auto-update UI, shutdown |
 | `src/message-handler.ts` | Message routing logic (extracted for testability) |
 | `src/config/index.ts` | YAML config loading (`config.yaml`), re-exports of the config types and resolvers |
-| `src/config/types.ts` | Config types plus the per-platform resolvers (memory, routines, watches, audit log, MCP servers, `strictMcpConfig`, `claudeAiConnectors`) |
+| `src/config/types.ts` | The shape of `config.yaml` |
+| `src/config/{presentation,turn-marker,tool-activity,memory,feature-toggles,bug-reports,mcp-servers,limits,permission-mode,reconnect-policy}.ts` | One setting (or group) each: its values, default and `resolve…` function |
 | `src/config/mcp-posture.ts` | Startup resolution of each platform's MCP posture; downgrades `strictMcpConfig` when an enterprise managed MCP config is present |
 | `src/config/managed-mcp.ts` | Detection of the CLI's enterprise `managed-mcp.json` paths |
 | `src/onboarding.ts` | Interactive setup wizard for multi-platform config |
@@ -580,7 +582,11 @@ Each executor owns a specific piece of interactive state:
 | `src/utils/battery.ts` | Battery status monitoring |
 | `src/utils/uptime.ts` | Session uptime tracking |
 | `src/utils/pr-detector.ts` | Detect PR URLs in Claude output |
-| `src/mcp/mcp-server.ts` | MCP server: permission prompts, send_file, read_post (platform-agnostic) |
+| `src/mcp/mcp-server.ts` | MCP server entry point: registers the tools |
+| `src/mcp/permission-prompt.ts` | `permission_prompt`, including which tools skip it and the hand-off to the decision bridge |
+| `src/mcp/reaction-prompt.ts` | Waiting for an authorized reaction on a prompt post; shared by `permission_prompt` and `send_dm` |
+| `src/mcp/server-env.ts` | What the bot passed to the MCP server at spawn |
+| `src/mcp/tools/` | One file per tool Claude can call (`send_file`, `read_post`, `send_dm`, ...) plus the agent feature tools |
 | `src/mcp/decision-bridge.ts` | Per-session local socket between bot and MCP permission server; routes ExitPlanMode approvals and AskUserQuestion answers through the bot's reaction UI |
 | `src/platform/mcp-platform-api-factory.ts` | Factory for platform-specific MCP platform APIs |
 | `src/platform/mcp-platform-api.ts` | McpPlatformApi interface |

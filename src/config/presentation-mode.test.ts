@@ -3,7 +3,7 @@ import {
   resolvePresentationMode,
   resolvePresentationOverhead,
   presentationOverridesAgainstPreset,
-} from './types.js';
+} from './presentation.js';
 
 describe('resolvePresentationMode', () => {
   test('defaults to full, so an existing config is untouched', () => {
