@@ -710,6 +710,11 @@ describe('handleEventPostProcessing', () => {
         // swallow the date (review round caught "Sonnet 4.20250514")
         ['claude-sonnet-4-20250514', 'Sonnet 4'],
         ['claude-opus-4-20250514', 'Opus 4'],
+        // The CLI marks the 1M context variant with a suffix on the id
+        ['claude-opus-5-6[1m]', 'Opus 5.6'],
+        ['claude-sonnet-5[1m]', 'Sonnet 5'],
+        ['claude-sonnet-4-5-20250929[1m]', 'Sonnet 4.5'],
+        ['claude-fable-5-2[1m]', 'Fable 5.2'],
         // Legacy version-first ids keep their family-only rendering
         ['claude-3-7-sonnet-20250219', 'Sonnet'],
       ];
