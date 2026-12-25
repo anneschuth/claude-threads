@@ -1,10 +1,10 @@
 import { afterAll, describe, it, expect, mock, beforeEach } from 'bun:test';
+import { createMockMessageManager, createMockSession as createSharedMockSession } from '../../test-utils/mock-session.js';
+import { createMockPlatform as createSharedMockPlatform } from '../../test-utils/mock-platform.js';
 import * as gitWorktreeModule from '../../git/worktree.js';
 import * as worktree from './handler.js';
 import type { Session } from '../../session/types.js';
-import { createSessionTimers, createSessionLifecycle } from '../../session/types.js';
 import type { PlatformClient } from '../../platform/index.js';
-import { createMockFormatter } from '../../test-utils/mock-formatter.js';
 
 // `mock.module` is process-global: put the real modules back afterwards, or
 // every test file that runs after this one gets the fakes. Copied, because the
@@ -66,101 +66,30 @@ const mockFormatContextForClaude = mock((messages: unknown[], summary?: string) 
 // =============================================================================
 
 function createMockPlatform(overrides?: Partial<PlatformClient>): PlatformClient {
-  return {
-    platformId: 'test-platform',
-    platformType: 'mattermost',
-    displayName: 'Test Platform',
-    createPost: mock(() => Promise.resolve({ id: 'post-1', message: '', userId: 'bot' })),
-    updatePost: mock(() => Promise.resolve({ id: 'post-1', message: '', userId: 'bot' })),
-    deletePost: mock(() => Promise.resolve()),
-    addReaction: mock(() => Promise.resolve()),
-    removeReaction: mock(() => Promise.resolve()),
-    getBotUser: mock(() => Promise.resolve({ id: 'bot', username: 'testbot' })),
-    getUser: mock(() => Promise.resolve({ id: 'user-1', username: 'testuser' })),
-    isUserAllowed: mock(() => true),
-    connect: mock(() => Promise.resolve()),
-    disconnect: mock(() => Promise.resolve()),
-    onMessage: mock(() => {}),
-    onReaction: mock(() => {}),
-    getMcpConfig: mock(() => ({})),
-    createInteractivePost: mock(() => Promise.resolve({ id: 'interactive-post-1', message: '', userId: 'bot' })),
-    getChannelId: mock(() => 'channel-1'),
-    getThreadHistory: mock(() => Promise.resolve([])),
-    pinPost: mock(() => Promise.resolve()),
-    unpinPost: mock(() => Promise.resolve()),
-    getPinnedPosts: mock(() => Promise.resolve([])),
-    getPost: mock(() => Promise.resolve(null)),
-    getFormatter: mock(() => createMockFormatter()),
-    getThreadLink: mock((threadId: string) => `https://test.example.com/_redirect/pl/${threadId}`),
+  return createSharedMockPlatform({
+    createInteractivePost: mock(() => Promise.resolve({ id: 'interactive-post-1', message: '', userId: 'bot' })) as any,
     ...overrides,
-  } as unknown as PlatformClient;
+  });
 }
 
 // Create mock message manager with state tracking
-function createMockMessageManager() {
-  // Internal state for testing
-  let pendingExistingWorktreePrompt: { postId: string; branch: string; worktreePath: string } | null = null;
-
-  return {
-    clearClaudeSessionState: mock(() => {}),
-    setPendingExistingWorktreePrompt: mock((prompt: { postId: string; branch: string; worktreePath: string } | null) => {
-      pendingExistingWorktreePrompt = prompt;
-    }),
-    getPendingExistingWorktreePrompt: mock(() => pendingExistingWorktreePrompt),
-    hasPendingExistingWorktreePrompt: mock(() => pendingExistingWorktreePrompt !== null),
-    clearPendingExistingWorktreePrompt: mock(() => { pendingExistingWorktreePrompt = null; }),
-    // Other methods that might be called
-    handleEvent: mock(() => Promise.resolve()),
-    flush: mock(() => Promise.resolve()),
-    handleReaction: mock(() => Promise.resolve(false)),
-    setWorktreeInfo: mock(() => {}),
-    clearWorktreeInfo: mock(() => {}),
-  } as any;
+/** A MessageManager that keeps the prompt about an existing worktree. */
+function worktreeMessageManager() {
+  let pending: { postId: string; branch: string; worktreePath: string } | null = null;
+  return createMockMessageManager({
+    setPendingExistingWorktreePrompt: mock((prompt: typeof pending) => { pending = prompt; }),
+    getPendingExistingWorktreePrompt: mock(() => pending),
+    hasPendingExistingWorktreePrompt: mock(() => pending !== null),
+  });
 }
 
 function createMockSession(overrides?: Partial<Session>): Session {
-  return {
-    sessionId: 'test-platform:thread-123',
-    threadId: 'thread-123',
+  return createSharedMockSession({
     platform: createMockPlatform(),
-    claude: {
-      isRunning: mock(() => true),
-      kill: mock(() => Promise.resolve()),
-      start: mock(() => {}),
-      sendMessage: mock(() => {}),
-      on: mock(() => {}),
-      interrupt: mock(() => {}),
-    } as any,
-    claudeSessionId: 'claude-session-1',
-    owner: 'testuser',
-    startedBy: 'testuser',
-    startedAt: new Date(),
-    lastActivityAt: new Date(),
-    buffer: '',
-    taskListPostId: null,
-    taskListBuffer: '',
-    sessionAllowedUsers: new Set(['testuser']),
     workingDir: '/test/repo',
-    sessionStartPostId: 'start-post-id',
-    currentPostContent: '',
-    pendingContent: '',
-    timeoutWarningPosted: false,
-    tasksCompleted: false,
-    tasksMinimized: false,
-    lastTasksContent: '',
-    tasksPostId: null,
-    skipPermissions: true,
-    forceInteractivePermissions: false,
-    respondOnlyWhenMentioned: false,
-    userAttribution: false,
-    platformId: 'test-platform',
-    currentPostId: null,
-    messageCount: 0,
-    messageManager: createMockMessageManager(),
-    timers: createSessionTimers(),
-    lifecycle: createSessionLifecycle(),
+    messageManager: worktreeMessageManager(),
     ...overrides,
-  } as Session;
+  });
 }
 
 function createMockOptions() {

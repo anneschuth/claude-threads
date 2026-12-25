@@ -3,67 +3,18 @@
  */
 
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
+import { createMockPlatform, mockFormatter } from '../../test-utils/executor-harness.js';
 import { TaskListExecutor } from './task-list.js';
 import type { ExecutorContext, RegisterPostCallback, UpdateLastMessageCallback } from './types.js';
-import type { PlatformClient, PlatformFormatter, PlatformPost } from '../../platform/index.js';
+import type { PlatformClient, PlatformPost } from '../../platform/index.js';
 import { PostTracker, type RegisterPostOptions } from '../post-tracker.js';
 import { DefaultContentBreaker } from '../content-breaker.js';
 import { createTaskListOp, type TaskItem } from '../types.js';
 import { MINIMIZE_TOGGLE_EMOJIS } from '../../utils/emoji.js';
 
 // Mock formatter
-const mockFormatter: PlatformFormatter = {
-  formatBold: (text: string) => `**${text}**`,
-  formatItalic: (text: string) => `_${text}_`,
-  formatCode: (text: string) => `\`${text}\``,
-  formatCodeBlock: (text: string, lang?: string) =>
-    lang ? `\`\`\`${lang}\n${text}\n\`\`\`` : `\`\`\`\n${text}\n\`\`\``,
-  formatLink: (text: string, url: string) => `[${text}](${url})`,
-  formatStrikethrough: (text: string) => `~~${text}~~`,
-  formatMarkdown: (text: string) => text,
-  formatUserMention: (userId: string) => `@${userId}`,
-  formatHorizontalRule: () => '---',
-  formatBlockquote: (text: string) => `> ${text}`,
-  formatListItem: (text: string) => `- ${text}`,
-  formatNumberedListItem: (n: number, text: string) => `${n}. ${text}`,
-  formatHeading: (text: string, level: number) => `${'#'.repeat(level)} ${text}`,
-  escapeText: (text: string) => text,
-  formatTable: (_headers: string[], _rows: string[][]) => '',
-  formatKeyValueList: (_items: [string, string, string][]) => '',
-};
 
 // Create mock platform
-function createMockPlatform(): PlatformClient {
-  const posts = new Map<string, { content: string }>();
-  let postIdCounter = 0;
-
-  return {
-    getFormatter: () => mockFormatter,
-    createPost: mock(async (content: string, _threadId: string): Promise<PlatformPost> => {
-      const id = `post_${++postIdCounter}`;
-      posts.set(id, { content });
-      return { id, platformId: 'test', channelId: 'channel-1', message: content, createAt: Date.now(), userId: 'bot' };
-    }),
-    createInteractivePost: mock(async (content: string, _reactions: string[], _threadId?: string): Promise<PlatformPost> => {
-      const id = `post_${++postIdCounter}`;
-      posts.set(id, { content });
-      return { id, platformId: 'test', channelId: 'channel-1', message: content, createAt: Date.now(), userId: 'bot' };
-    }),
-    updatePost: mock(async (postId: string, content: string): Promise<PlatformPost> => {
-      const post = posts.get(postId);
-      if (post) {
-        post.content = content;
-      }
-      return { id: postId, platformId: 'test', channelId: 'channel-1', message: content, createAt: Date.now(), userId: 'bot' };
-    }),
-    deletePost: mock(async (_postId: string): Promise<void> => {}),
-    pinPost: mock(async (_postId: string): Promise<void> => {}),
-    unpinPost: mock(async (_postId: string): Promise<void> => {}),
-    addReaction: mock(async (_postId: string, _emoji: string): Promise<void> => {}),
-    removeReaction: mock(async (_postId: string, _emoji: string): Promise<void> => {}),
-    getMessageLimits: () => ({ maxLength: 16000, hardThreshold: 12000 }),
-  } as unknown as PlatformClient;
-}
 
 // Sample tasks for testing
 function createSampleTasks(): TaskItem[] {

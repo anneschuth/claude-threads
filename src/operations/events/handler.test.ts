@@ -7,18 +7,18 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach, mock } from 'bun:test';
+import { createMockSession } from '../../test-utils/mock-session.js';
 import { mkdirSync, mkdtempSync, rmSync, readFileSync, readdirSync, symlinkSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { configureAuditLog, _resetAuditLog } from '../../persistence/audit-log.js';
 import {
-  handleEventPreProcessing,
-  handleEventPostProcessing,
-  mayClaudeMoveTo,
+    handleEventPreProcessing,
+    handleEventPostProcessing,
+    mayClaudeMoveTo,
 } from './handler.js';
 import type { SessionContext } from '../session-context/index.js';
 import type { Session } from '../../session/types.js';
-import { createSessionTimers, createSessionLifecycle } from '../../session/types.js';
 import type { PlatformClient, PlatformPost } from '../../platform/index.js';
 import { createMockFormatter } from '../../test-utils/mock-formatter.js';
 
@@ -89,37 +89,20 @@ function createMockPlatform() {
 
 // Create a minimal session for testing
 function createTestSession(platform: PlatformClient): Session {
-  return {
+  return createMockSession({
     platformId: 'test',
     threadId: 'thread1',
     sessionId: 'test:thread1',
     claudeSessionId: 'uuid-123',
-    startedBy: 'testuser',
-    startedAt: new Date(),
-    lastActivityAt: new Date(),
-    sessionNumber: 1,
     platform,
-    workingDir: '/test',
     claude: {
       isRunning: () => true,
       sendMessage: mock(() => {}),
       getStatusData: () => null,
     } as any,
-    planApproved: false,
-    sessionAllowedUsers: new Set(['testuser']),
-    forceInteractivePermissions: false,
-    respondOnlyWhenMentioned: false,
-    userAttribution: false,
     sessionStartPostId: 'start_post',
-    sessionHeaderMode: 'full',
-    timers: createSessionTimers(),
-    lifecycle: createSessionLifecycle(),
-    timeoutWarningPosted: false,
-    messageCount: 0,
-    isProcessing: false,
-    recentEvents: [],
     messageManager: undefined,
-  };
+  });
 }
 
 function createSessionContext(): SessionContext {

@@ -1,7 +1,7 @@
 import { describe, it, expect, mock, beforeEach } from 'bun:test';
+import { createMockMessageManager, createMockSession as createSharedMockSession } from '../../test-utils/mock-session.js';
 import { buildStickyMessage, StickyMessageConfig, getPendingPrompts, formatPendingPrompts, setShuttingDown, cleanupOldStickyMessages, updateStickyMessage, markNeedsBump, initialize, withChannelDirs } from './handler.js';
 import type { Session } from '../../session/types.js';
-import { createSessionTimers, createSessionLifecycle } from '../../session/types.js';
 import type { PlatformClient } from '../../platform/index.js';
 import { mockFormatter } from '../../test-utils/mock-formatter.js';
 
@@ -58,105 +58,23 @@ function createMockPlatform(platformId: string): PlatformClient {
 }
 
 // Create a mock message manager for testing
-function createMockMessageManager(overrides: Partial<{
-  getPendingApproval: ReturnType<typeof mock>;
-  getPendingQuestionSet: ReturnType<typeof mock>;
-  getPendingMessageApproval: ReturnType<typeof mock>;
-  getPendingContextPrompt: ReturnType<typeof mock>;
-  hasPendingExistingWorktreePrompt: ReturnType<typeof mock>;
-  getTaskListState: ReturnType<typeof mock>;
-}> = {}) {
-  return {
-    clearClaudeSessionState: mock(() => {}),
-    closeCurrentPost: mock(() => Promise.resolve()),
-    handleEvent: mock(() => Promise.resolve()),
-    flush: mock(() => Promise.resolve()),
-    getCurrentPostId: mock(() => null),
-    getCurrentPostContent: mock(() => ''),
-    hasPendingQuestions: mock(() => false),
-    hasPendingApproval: mock(() => false),
-    hasOpenPermissionPrompt: mock(() => false),
-    getPendingApproval: overrides.getPendingApproval ?? mock(() => null),
-    getPendingQuestionSet: overrides.getPendingQuestionSet ?? mock(() => null),
-    getPendingMessageApproval: overrides.getPendingMessageApproval ?? mock(() => null),
-    getPendingContextPrompt: overrides.getPendingContextPrompt ?? mock(() => null),
-    setPendingContextPrompt: mock(() => {}),
-    clearPendingContextPrompt: mock(() => {}),
-    hasPendingContextPrompt: mock(() => false),
-    hasPendingExistingWorktreePrompt: overrides.hasPendingExistingWorktreePrompt ?? mock(() => false),
-    getPendingExistingWorktreePrompt: mock(() => null),
-    setPendingExistingWorktreePrompt: mock(() => {}),
-    clearPendingExistingWorktreePrompt: mock(() => {}),
-    hasPendingUpdatePrompt: mock(() => false),
-    getPendingUpdatePrompt: mock(() => null),
-    setPendingUpdatePrompt: mock(() => {}),
-    clearPendingUpdatePrompt: mock(() => {}),
-    hasPendingBugReport: mock(() => false),
-    getPendingBugReport: mock(() => null),
-    setPendingBugReport: mock(() => {}),
-    clearPendingBugReport: mock(() => {}),
-    handleContextPromptResponse: mock(() => Promise.resolve(false)),
-    clearPendingApproval: mock(() => {}),
-    clearPendingQuestionSet: mock(() => {}),
-    advanceQuestionIndex: mock(() => {}),
-    handleQuestionAnswer: mock(() => Promise.resolve(false)),
-    handleApprovalResponse: mock(() => Promise.resolve(false)),
-    handleSubagentToggle: mock(() => Promise.resolve(false)),
-    handleTaskListToggle: mock(() => Promise.resolve(false)),
-    bumpTaskList: mock(() => Promise.resolve()),
-    getTaskListState: overrides.getTaskListState ?? mock(() => ({ postId: null, content: null, isMinimized: false, isCompleted: false })),
-    hydrateTaskListState: mock(() => {}),
-    setWorktreeInfo: mock(() => {}),
-    clearWorktreeInfo: mock(() => {}),
-    postInfo: mock(() => Promise.resolve(undefined)),
-    postWarning: mock(() => Promise.resolve(undefined)),
-    postError: mock(() => Promise.resolve(undefined)),
-    postSuccess: mock(() => Promise.resolve(undefined)),
-    reset: mock(() => {}),
-    dispose: mock(() => {}),
-    cancelWaitingMarkers: mock(() => {}),
-    markPlanApproved: mock(() => {}),
-  };
-}
 
 // Create a mock session
 function createMockSession(overrides: Partial<Session> = {}, taskContent: string | null = null): Session {
-  const platform = createMockPlatform('test-platform');
-  // Create message manager override if task content is provided
-  const messageManagerOverrides = taskContent
-    ? { getTaskListState: mock(() => ({ postId: null, content: taskContent, isMinimized: false, isCompleted: false })) }
-    : {};
-  return {
-    platformId: 'test-platform',
+  return createSharedMockSession({
     threadId: 'thread123',
     sessionId: 'test-platform:thread123',
-    claudeSessionId: 'claude-session-id',
-    startedBy: 'testuser',
     startedAt: new Date('2024-01-15T10:00:00Z'),
     lastActivityAt: new Date('2024-01-15T10:05:00Z'),
-    sessionNumber: 1,
-    platform,
+    platform: createMockPlatform('test-platform'),
     workingDir: '/home/user/projects/myproject',
-    claude: { isRunning: () => true, kill: mock(), sendMessage: mock() } as any,
-    planApproved: false,
-    sessionAllowedUsers: new Set(['testuser']),
-    forceInteractivePermissions: false,
-    respondOnlyWhenMentioned: false,
     sessionStartPostId: null,
-    sessionHeaderMode: 'full',
-    tasksPostId: null,
-    lastTasksContent: null,
-    tasksCompleted: false,
-    tasksMinimized: false,
-    timeoutWarningPosted: false,
-    inProgressTaskStart: null,
-    activeToolStarts: new Map(),
     firstPrompt: 'Help me with this task',
-    messageManager: createMockMessageManager(messageManagerOverrides) as any,
-    timers: createSessionTimers(),
-    lifecycle: createSessionLifecycle(),
+    messageManager: createMockMessageManager({
+      getTaskListState: mock(() => ({ postId: null, content: taskContent, isMinimized: false, isCompleted: false })),
+    }),
     ...overrides,
-  } as Session;
+  });
 }
 
 describe('buildStickyMessage', () => {

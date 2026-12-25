@@ -1,4 +1,6 @@
 [test]
+preload = ["./src/test-utils/isolate-state.ts"]
+
 # Exclude files from coverage that contain mainly untestable code
 # (external process spawning, integration-only code)
 coveragePathIgnorePatterns = [

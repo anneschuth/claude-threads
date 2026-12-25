@@ -1,5 +1,16 @@
 import { createMockSessionContext as createSharedMockSessionContext } from '../../test-utils/mock-session-context.js';
 import { describe, it, expect, mock, afterEach, afterAll } from 'bun:test';
+import { createMockMessageManager, createMockSession as createSharedMockSession } from '../../test-utils/mock-session.js';
+import { createMockPlatform as createSharedMockPlatform } from '../../test-utils/mock-platform.js';
+import type { SessionContext } from '../session-context/index.js';
+import type { Session } from '../../session/types.js';
+import type { PlatformClient } from '../../platform/index.js';
+import { MemoryStore } from '../../memory/store.js';
+import { RoutinesStore } from '../../persistence/routines-store.js';
+import { WatchesStore } from '../../persistence/watches-store.js';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 // `updateSessionHeader` (reached by most command handlers) probes the real
 // environment: `isGitRepository`/`getCurrentBranch` spawn `git` child
@@ -41,17 +52,6 @@ const commands = {
   ...(await import('./memory.js')),
   ...(await import('./automation.js')),
 };
-import type { SessionContext } from '../session-context/index.js';
-import type { Session } from '../../session/types.js';
-import { createSessionTimers, createSessionLifecycle } from '../../session/types.js';
-import type { PlatformClient } from '../../platform/index.js';
-import { createMockFormatter } from '../../test-utils/mock-formatter.js';
-import { MemoryStore } from '../../memory/store.js';
-import { RoutinesStore } from '../../persistence/routines-store.js';
-import { WatchesStore } from '../../persistence/watches-store.js';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
 
 // =============================================================================
 // Test Utilities
@@ -60,39 +60,9 @@ import { join } from 'path';
 /**
  * Create a mock platform client for testing
  */
+/** Nobody is on the platform's allowlist, so the tests see the session's own list. */
 function createMockPlatform(overrides?: Partial<PlatformClient>): PlatformClient {
-  return {
-    platformId: 'test-platform',
-    platformType: 'mattermost',
-    displayName: 'Test Platform',
-    createPost: mock(() => Promise.resolve({ id: 'post-1', message: '', userId: 'bot' })),
-    updatePost: mock(() => Promise.resolve({ id: 'post-1', message: '', userId: 'bot' })),
-    deletePost: mock(() => Promise.resolve()),
-    addReaction: mock(() => Promise.resolve()),
-    removeReaction: mock(() => Promise.resolve()),
-    getBotUser: mock(() => Promise.resolve({ id: 'bot', username: 'testbot' })),
-    getUser: mock(() => Promise.resolve({ id: 'user-1', username: 'testuser' })),
-    getUserByUsername: mock(() => Promise.resolve({ id: 'user-1', username: 'testuser' })),
-    isUserAllowed: mock(() => false),
-    connect: mock(() => Promise.resolve()),
-    disconnect: mock(() => {}),
-    getMcpConfig: mock(() => ({ type: 'mattermost', url: '', token: '', channelId: '', allowedUsers: [] })),
-    createInteractivePost: mock(() => Promise.resolve({ id: 'post-1', message: '', userId: 'bot' })),
-    getThreadHistory: mock(() => Promise.resolve([])),
-    getMessageLimits: mock(() => ({ maxLength: 16000, hardThreshold: 14000 })),
-    pinPost: mock(() => Promise.resolve()),
-    unpinPost: mock(() => Promise.resolve()),
-    getPinnedPosts: mock(() => Promise.resolve([])),
-    getPost: mock(() => Promise.resolve(null)),
-    isBotMentioned: mock(() => false),
-    extractPrompt: mock((msg: string) => msg),
-    getBotName: mock(() => 'testbot'),
-    getFormatter: mock(() => createMockFormatter()),
-    sendTyping: mock(() => {}),
-    on: mock(() => {}),
-    emit: mock(() => true),
-    ...overrides,
-  } as unknown as PlatformClient;
+  return createSharedMockPlatform({ isUserAllowed: mock(() => false), ...overrides });
 }
 
 const createMockSessionContext = (sessions: Map<string, Session> = new Map()) =>
@@ -101,72 +71,28 @@ const createMockSessionContext = (sessions: Map<string, Session> = new Map()) =>
 /**
  * Create a mock message manager for testing
  */
-function createMockMessageManager(initialApproval?: { postId: string; type: string; toolUseId: string } | null, initialQuestionSet?: any) {
+/** A MessageManager with this approval or question pending until it is cleared. */
+function messageManagerWith(initialApproval?: { postId: string; type: string; toolUseId: string } | null, initialQuestionSet?: any) {
   let pendingApproval = initialApproval ?? null;
   let pendingQuestionSet = initialQuestionSet ?? null;
-  return {
-    clearClaudeSessionState: () => {},
-    clearTurnState: () => {},
-    denyPendingBridgeRequests: () => {},
-    resolveBridgePlan: () => false,
+  return createMockMessageManager({
     getPendingApproval: () => pendingApproval,
     clearPendingApproval: () => { pendingApproval = null; },
-    markPlanApproved: mock(() => {}),
     getPendingQuestionSet: () => pendingQuestionSet,
     clearPendingQuestionSet: () => { pendingQuestionSet = null; },
-    setPendingRoutinePrompt: mock(() => {}),
-    setPendingWatchPrompt: mock(() => {}),
-  } as any;
+  });
 }
 
 /**
  * Create a mock session for testing
  */
 function createMockSession(overrides?: Partial<Session> & { pendingApproval?: { postId: string; type: string; toolUseId: string } | null; pendingQuestionSet?: any }): Session {
-  // Extract pendingApproval and pendingQuestionSet from overrides to create messageManager
-  const { pendingApproval, pendingQuestionSet, ...restOverrides } = overrides ?? {};
-  const messageManager = createMockMessageManager(pendingApproval, pendingQuestionSet);
-
-  return {
-    sessionId: 'test-platform:thread-123',
-    platformId: 'test-platform',
-    threadId: 'thread-123',
+  const { pendingApproval, pendingQuestionSet, ...sessionOverrides } = overrides ?? {};
+  return createSharedMockSession({
     platform: createMockPlatform(),
-    claude: {
-      isRunning: mock(() => true),
-      kill: mock(() => {}),
-      start: mock(() => {}),
-      sendMessage: mock(() => {}),
-      on: mock(() => {}),
-      interrupt: mock(() => true),
-    } as any,
-    claudeSessionId: 'claude-session-1',
-    startedBy: 'testuser',
-    startedAt: new Date(),
-    lastActivityAt: new Date(),
-    sessionNumber: 1,
-    sessionAllowedUsers: new Set(['testuser']),
-    workingDir: '/test',
-    sessionStartPostId: 'start-post-id',
-    currentPostContent: '',
-    currentPostId: null,
-    timeoutWarningPosted: false,
-    tasksCompleted: false,
-    tasksMinimized: false,
-    lastTasksContent: null,
-    tasksPostId: null,
-    forceInteractivePermissions: false,
-    respondOnlyWhenMentioned: false,
-    planApproved: false,
-    pendingApproval: null,
-    pendingQuestionSet: null,
-    messageCount: 0,
-    messageManager,
-    sessionHeaderMode: 'full' as const,
-    timers: createSessionTimers(),
-    lifecycle: createSessionLifecycle(),
-    ...restOverrides,
-  } as Session;
+    messageManager: messageManagerWith(pendingApproval, pendingQuestionSet),
+    ...sessionOverrides,
+  });
 }
 
 /**

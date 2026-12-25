@@ -1,19 +1,20 @@
 import { describe, it, expect, mock } from 'bun:test';
+import { createMockSession as createSharedMockSession } from '../../test-utils/mock-session.js';
+import { createMockPlatform } from '../../test-utils/mock-platform.js';
 import {
-  formatContextForClaude,
-  getValidContextOptions,
-  CONTEXT_OPTIONS,
-  CONTEXT_PROMPT_TIMEOUT_MS,
-  getThreadContextCount,
-  getThreadMessagesForContext,
-  updateContextPromptPost,
-  offerContextPrompt,
-  handleContextPromptTimeout,
-  type ContextPromptHandler,
+    formatContextForClaude,
+    getValidContextOptions,
+    CONTEXT_OPTIONS,
+    CONTEXT_PROMPT_TIMEOUT_MS,
+    getThreadContextCount,
+    getThreadMessagesForContext,
+    updateContextPromptPost,
+    offerContextPrompt,
+    handleContextPromptTimeout,
+    type ContextPromptHandler,
 } from './handler.js';
-import type { ThreadMessage, PlatformClient, PlatformPost } from '../../platform/index.js';
+import type { ThreadMessage, PlatformClient } from '../../platform/index.js';
 import type { Session } from '../../session/types.js';
-import { createMockFormatter } from '../../test-utils/mock-formatter.js';
 
 describe('context-prompt', () => {
   describe('getValidContextOptions', () => {
@@ -213,42 +214,15 @@ describe('context-prompt', () => {
     platformOverrides?: Partial<PlatformClient>;
     sessionOverrides?: Partial<Session>;
   }): Session {
-    const mockPost: PlatformPost = { id: 'post-123', message: '', userId: 'bot', platformId: 'test-platform', channelId: 'channel-123' };
-
-    const mockPlatform: Partial<PlatformClient> = {
-      platformId: 'test-platform',
-      platformType: 'mattermost',
-      createPost: mock(() => Promise.resolve(mockPost)),
-      updatePost: mock(() => Promise.resolve(mockPost)),
-      addReaction: mock(() => Promise.resolve()),
-      getFormatter: mock(() => createMockFormatter()),
-      getThreadHistory: mock(() => Promise.resolve([])),
-      ...overrides?.platformOverrides,
-    };
-
-    return {
+    return createSharedMockSession({
       sessionId: 'test:thread-123',
-      threadId: 'thread-123',
-      platform: mockPlatform as PlatformClient,
-      claude: {
-        isRunning: mock(() => true),
-        kill: mock(() => Promise.resolve()),
-        sendMessage: mock(() => {}),
-        on: mock(() => {}),
-      } as any,
-      claudeSessionId: 'claude-session-1',
-      owner: 'testuser',
-      startedBy: 'testuser',
-      startedAt: new Date(),
-      lastActivityAt: new Date(),
-      buffer: '',
-      sessionAllowedUsers: new Set(['testuser']),
-      workingDir: '/test',
-      isResumed: false,
-      messageCount: 0,
-      skipPermissions: true,
+      platform: createMockPlatform({
+        createPost: mock(() => Promise.resolve({ id: 'post-123', message: '', userId: 'bot', platformId: 'test-platform', channelId: 'channel-123' })),
+        ...overrides?.platformOverrides,
+      }),
+      messageManager: undefined,
       ...overrides?.sessionOverrides,
-    } as Session;
+    });
   }
 
   describe('getThreadContextCount', () => {

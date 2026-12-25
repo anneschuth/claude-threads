@@ -114,6 +114,7 @@ describe('built bot under Node (Slack mock, mock Claude)', () => {
       env: {
         ...process.env,
         HOME: home,
+        CLAUDE_THREADS_HOME: '',
         USERPROFILE: home,
         CLAUDE_PATH: MOCK_CLAUDE,
         CLAUDE_SCENARIO: SCENARIO,
