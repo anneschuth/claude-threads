@@ -1,0 +1,20 @@
+{
+  "name": "open-pull-request",
+  "description": "First turn opens a pull request with gh; later turns answer with text",
+  "repeatLastTurn": true,
+  "turns": [
+    {
+      "steps": [
+        { "kind": "tool", "name": "Bash", "input": { "command": "git push -u origin fix && gh pr create --fill" }, "result": "https://github.com/acme/app/pull/12" },
+        { "kind": "text", "text": "I opened the pull request." },
+        { "kind": "result", "resultText": "I opened the pull request." }
+      ]
+    },
+    {
+      "steps": [
+        { "kind": "text", "text": "Looking into the pull request now." },
+        { "kind": "result", "resultText": "Looking into the pull request now." }
+      ]
+    }
+  ]
+}

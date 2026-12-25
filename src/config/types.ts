@@ -491,6 +491,16 @@ export function resolveWatchesEnabled(value: unknown, fieldPath?: string): boole
 }
 
 /**
+ * Normalize the per-platform `pullRequests` field: report in the thread what
+ * happens to the pull requests its session opens. Undefined/`true` → enabled
+ * (no cost until a session opens one), `false` → nothing is followed and `!pr`
+ * explains itself. Malformed values warn and fall back to enabled.
+ */
+export function resolvePullRequestsEnabled(value: unknown, fieldPath?: string): boolean {
+  return resolveBooleanFeature(value, fieldPath ?? 'pullRequests', { default: true, verb: 'pull requests are still followed' });
+}
+
+/**
  * Normalize the per-platform `auditLog` field. Only `true` enables it;
  * malformed values warn and stay off — an audit trail that half-works is
  * worse than none, the operator should notice at startup.
@@ -1109,6 +1119,11 @@ export interface PlatformInstanceConfig {
    * `false` disables message evaluation and the !watch/!watches commands.
    */
   watches?: boolean;
+  /**
+   * Follow the GitHub pull requests that sessions on this platform open, and
+   * report checks, reviews and the merge in their thread (default: enabled).
+   */
+  pullRequests?: boolean;
   /**
    * Let sessions use the claude.ai connectors of the account the bot runs
    * under (Gmail, Google Drive, Calendar, ...). Default `false`: they are

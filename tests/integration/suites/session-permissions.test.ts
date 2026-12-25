@@ -146,10 +146,12 @@ describe.skipIf(SKIP)('Session Permissions', () => {
         const rootPost = await startSession(ctx, 'Create a test file', getBotUsername());
         testThreadIds.push(rootPost.id);
 
-        // Wait for the write action to appear in bot posts
+        // Wait for the text after the tool call. "write" or "file" is not enough:
+        // the session header can match that, and the session counts as ended as
+        // soon as the process exits, before its last output is posted.
         await waitForBotResponse(ctx, rootPost.id, {
           timeout: responseTimeout,
-          pattern: /write|file/i,
+          pattern: /Done|written/i,
         });
 
         // Wait for session to end

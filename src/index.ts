@@ -17,6 +17,7 @@ import {
   resolveAuditLogEnabled,
   resolveRoutinesEnabled,
   resolveWatchesEnabled,
+  resolvePullRequestsEnabled,
   resolveBugReportsEnabled,
   resolveBugReportRepo,
   resolveTranscriptionEnabled,
@@ -902,6 +903,10 @@ async function startWithoutDaemon() {
         platformConfig.watches,
         `platforms[${platformConfig.id}].watches`,
       ),
+      pullRequestsEnabled: resolvePullRequestsEnabled(
+        platformConfig.pullRequests,
+        `platforms[${platformConfig.id}].pullRequests`,
+      ),
       transcriptionEnabled: resolveTranscriptionEnabled(
         platformConfig.transcription,
         `platforms[${platformConfig.id}].transcription`,
@@ -968,6 +973,10 @@ async function startWithoutDaemon() {
         watchesEnabled: resolveWatchesEnabled(
           dmConfig.watches,
           `dm[${dmConfig.id}].watches`,
+        ),
+        pullRequestsEnabled: resolvePullRequestsEnabled(
+          dmConfig.pullRequests,
+          `dm[${dmConfig.id}].pullRequests`,
         ),
         // A derived DM instance inherits the parent's setting: the consent
         // that matters was given when the parent channel was configured.

@@ -26,6 +26,7 @@ This is a multi-platform bot that lets users interact with Claude Code through c
 - **Persistent memory** - per-channel shared notes (`!remember` / `!memory`, Claude Tag style) plus Claude Code's native auto-memory redirected into bot-managed per-(platform, repo) directories; end-of-session distillation learns team facts over time
 - **Routines** - scheduled recurring work (`!routine every weekday at 9am, ...`, Claude Tag style): natural-language creation with 👍 confirmation, fired as bot-initiated session threads; `!routines` to list/pause/resume/delete/run
 - **Watches** - event triggers (`!watch when someone reports an incident, ...`): a free keyword prefilter plus a haiku semantic confirm fire a session in the triggering message's own thread; `!watches` to list/pause/resume/delete
+- **Pull requests** - the bot follows the GitHub pull requests a session opens and reports checks, reviews and the merge in its thread; a 👍 hands a finding to Claude
 
 ## Contribution Conventions
 
@@ -367,6 +368,32 @@ injectable `confirm` fn (same DI-over-module-mock reasoning as routines).
 The integration mock CLI answers `claude -p` prompts deterministically
 (watch confirms honor `MOCK_WATCH_CONFIRM=false`).
 
+## Pull requests
+
+A thread follows the GitHub pull requests its session opens. Stored in
+`~/.config/claude-threads/pull-requests.yaml` (`PullRequestsStore`, 0600,
+override `CLAUDE_THREADS_PULL_REQUESTS_PATH`), apart from `sessions.json`
+because a pull request outlives the session record.
+
+| File | Role |
+|------|------|
+| `src/persistence/pull-requests-store.ts` | Store, including the notices whose 👍 still works. |
+| `src/pull-requests/detect.ts` | Recognizes the tool call that opens a pull request and reads the URL from its result. A link Claude merely mentions is not followed. |
+| `src/pull-requests/snapshot.ts` | `gh pr view --json` → snapshot, and the pure diff that decides what is news. |
+| `src/pull-requests/follower.ts` | `PullRequestFollower` (1-min tick, poll backoff), the posts, and the 👍. |
+| `src/operations/commands/pull-requests.ts` | `!pr`. Addressed by thread, so it works while the session is paused. |
+
+Invariants:
+- **Only a person starts Claude.** Review text and comments on a public pull
+  request can come from anyone, so nothing found there may start or resume a run by
+  itself. The 👍 goes in through `sendFollowUp` / `resumePausedSession` as that
+  user, past the same gates as a message. Comment bodies are never put in a
+  post or a prompt, and names from GitHub go through `names()`.
+- No lookups while the session has an open turn: Claude may be pushing.
+- State is recorded after the post succeeds, so a failed post is retried.
+- `gh` runs under the HOME of the session's pool account, because that is the
+  login the session itself used.
+
 ## Agent tools (Claude-initiated memory/routines/watches)
 
 Six MCP tools let Claude use the bot's features in-session: `remember_fact`,
@@ -432,6 +459,7 @@ Most business logic lives in `src/operations/`:
 | `src/operations/types.ts` | Operation types (MessageOperation, TaskItem, etc.) |
 | `src/operations/post-helpers/` | DRY utilities for posting messages (postInfo, postError, etc.) |
 | `src/operations/events/handler.ts` | Claude CLI event handling |
+| `src/operations/commands/pull-requests.ts` | Followed pull requests command (!pr) |
 | `src/operations/commands/handler.ts` | User commands (!cd, !invite, !kick, !permissions, session control) |
 | `src/operations/commands/guards.ts` | Shared command gates: owner/participant authorization + audit hook |
 | `src/operations/commands/memory.ts` | Channel memory commands (!remember, !memory) |

@@ -70,6 +70,7 @@ claude-threads is free and open source. It runs on your own machine and uses the
 - Claude asks before it uses a tool, unless you choose otherwise. `!permissions auto` lets a classifier approve low-risk actions and `!permissions bypass` skips the questions.
 - For bigger work, Claude can show its plan first. You approve it with a 👍, or say what you'd change.
 - Each thread is its own session, so several can run at once. They come back with their history after a restart of the bot.
+- After a session opens a pull request on GitHub, its thread reports the checks, reviews and merge. A 👍 has Claude fix what came up ([pull requests](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#pull-requests-pullrequests-default-enabled)).
 - `!worktree` puts a thread in its own copy of the code, so sessions don't get in each other's way.
 - Images, PDFs and other files go in, and files up to 100 MB come back.
 - Send a voice note and Claude works from the transcript (needs an ElevenLabs key, see [Transcription](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#transcription-transcription)).
@@ -147,6 +148,7 @@ Type `!help` in any session thread:
 | `!routines`                                 | List routines (`pause\|resume\|delete\|run <n>`, `approval <n> on\|off` to manage)       |
 | `!watch <when ..., task>`                   | Create an event trigger in natural language (confirmed with 👍)                          |
 | `!watches`                                  | List event triggers (`pause\|resume\|delete <n>`, `approval <n> on\|off` to manage)      |
+| `!pr`                                       | List followed pull requests (`follow <url>`, `unfollow <number>` to manage)              |
 | `!update`                                   | Show auto-update status (`!update now` / `!update defer`)                                |
 | `!bug <desc>`                               | Report a bug with context (creates a GitHub issue)                                       |
 | `!approve`                                  | Approve pending plan (alternative to 👍; also `!yes`)                                    |
