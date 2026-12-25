@@ -1,0 +1,27 @@
+# claude-threads
+
+> Work on code with Claude Code, together, in a Slack or Mattermost channel. Free and open source; runs on your own machine.
+
+## Set it up for someone
+
+On the computer where the bot will run, in the folder where Claude should work, run:
+
+    npx -y claude-threads@latest setup --json
+
+It does what it can and reports one next step. Pass on `next.say` to the person in their own language, run `next.then` with their answer, run `next.run` yourself, and repeat until `status` is `ready`. Never ask for a token in the conversation: setup collects tokens itself.
+
+The bot needs a computer that stays on. A cloud session does not work.
+
+The Slack route is new and has not been through a real workspace yet. If it gets stuck, `claude-threads setup` in a terminal takes the person through it by hand.
+
+## Keep it running
+
+`claude-threads service install` starts the bot together with the computer (macOS and Linux).
+
+If the bot does not answer: `claude-threads doctor --json`. Every failed check comes with a fix.
+
+## Docs
+
+- [Setup guide](https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md)
+- [Configuration](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md)
+- [README](https://github.com/anneschuth/claude-threads/blob/main/README.md)
