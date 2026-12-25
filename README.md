@@ -101,16 +101,6 @@ The full reference, including inputs and scoping rules, is in [docs/MCP-TOOLS.md
 
 ## Set it up
 
-Let Claude Code do it. Open it in your project, on the computer where the bot will run, and say:
-
-```
-Set up claude-threads for me: run `npx -y claude-threads@latest setup --json` and follow what it says.
-```
-
-It asks which channel you want, and for Slack you paste one command and read back a code. It is done when Claude has answered you in the channel. Another coding agent can do the same.
-
-Or do it yourself:
-
 ```bash
 # Install (pick one)
 bun install -g claude-threads   # with Bun (recommended)

@@ -711,16 +711,6 @@ th {
   background: #fff;
 }
 
-.setup h3 {
-  margin-top: 44px;
-  font-size: 1.35rem;
-}
-
-/* A sentence, not commands: it may wrap */
-#install-agent code {
-  white-space: pre-wrap;
-}
-
 .install pre {
   overflow-x: auto;
   line-height: 1.75;

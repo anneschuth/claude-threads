@@ -712,29 +712,17 @@
             <a href="https://nodejs.org/">Node 22</a> or
             <a href="https://bun.sh/">Bun 1.2.21</a> (or newer), and
             <a href="https://claude.ai/download">Claude Code</a>, signed in.
-            Open Claude Code in your project and say:
+            Then run this in a terminal:
           </p>
-          <div class="install">
-            <pre id="install-agent"><code>Set up claude-threads for me: run
-npx -y claude-threads@latest setup --json
-and follow what it says.</code></pre>
-            <button type="button" data-copy="install-agent">Copy</button>
-          </div>
-          <p>
-            Claude asks which channel you want. In Slack you paste one command
-            and read back a code. In Mattermost, an administrator makes the bot
-            account.
-          </p>
-          <h3>Or do it yourself</h3>
           <div class="install">
             <pre id="install"><code>npm install -g claude-threads
 cd /your/project
 claude-threads</code></pre>
-            <button type="button" data-copy="install">Copy</button>
+            <button type="button" id="copy">Copy</button>
           </div>
           <p>
-            A wizard asks for your chat details the first time, and there's a
-            guide for each platform.
+            A wizard asks for your chat details the first time. Creating the bot
+            account is the most work, and there's a guide for each platform.
           </p>
           <p class="guides">
             <a
@@ -1210,10 +1198,9 @@ claude-threads</code></pre>
       })();
 
       // Copy the install commands
-      for (const button of document.querySelectorAll("[data-copy]")) {
-        const text = document
-          .getElementById(button.dataset.copy)
-          .textContent.trim();
+      (function () {
+        const button = document.getElementById("copy");
+        const text = document.getElementById("install").textContent.trim();
         button.addEventListener("click", async () => {
           try {
             await navigator.clipboard.writeText(text);
@@ -1223,7 +1210,7 @@ claude-threads</code></pre>
           }
           setTimeout(() => (button.textContent = "Copy"), 1800);
         });
-      }
+      })();
 
       // Links such as #commands open the matching reference section
       function openFromHash() {
