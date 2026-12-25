@@ -11,7 +11,7 @@
 # for automatic restarts after updates.
 
 [Unit]
-Description=Claude Threads - Share Claude Code sessions in chat
+Description=claude-threads - Work on code with Claude, together, in your team chat
 Documentation=https://github.com/anneschuth/claude-threads
 After=network.target
 

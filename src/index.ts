@@ -173,7 +173,7 @@ function wirePlatformEvents(
 program
   .name('claude-threads')
   .version(VERSION)
-  .description('Share Claude Code sessions in Mattermost')
+  .description('Work on code with Claude, together, in your team chat (Slack or Mattermost)')
   .option('--url <url>', 'Mattermost server URL')
   .option('--token <token>', 'Mattermost bot token')
   .option('--channel <id>', 'Mattermost channel ID')

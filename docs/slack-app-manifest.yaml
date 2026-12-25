@@ -1,6 +1,6 @@
 display_information:
   name: Claude Code
-  description: Chat with Claude Code through Slack
+  description: Work on code with Claude, together, in a thread
   background_color: "#4a154b"
 
 features:

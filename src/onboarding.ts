@@ -307,12 +307,12 @@ export async function runOnboarding(reconfigure = false): Promise<void> {
   }
 
   // First-time setup: show welcome and prerequisites
-  console.log('  Welcome! Let\'s configure claude-threads.');
+  console.log('  Welcome! After this, your team can work on code with Claude in your chat.');
   console.log('');
-  console.log(dim('  This wizard will guide you through:'));
-  console.log(dim('    1. Global settings (working directory, Chrome, git)'));
-  console.log(dim('    2. Platform setup (Mattermost/Slack bot credentials)'));
-  console.log(dim('    3. Credential validation and testing'));
+  console.log(dim('  A few questions first:'));
+  console.log(dim('    1. Which folder Claude works in, and a few general settings'));
+  console.log(dim('    2. The bot account in Slack or Mattermost'));
+  console.log(dim('    3. A check that the bot can connect'));
   console.log('');
 
   // Validate Claude CLI before continuing
@@ -573,9 +573,9 @@ export async function runOnboarding(reconfigure = false): Promise<void> {
   console.log('');
   console.log(dim('  Next steps:'));
   console.log(dim('    1. claude-threads will start automatically'));
-  console.log(dim('    2. In your chat platform, @mention the bot:'));
+  console.log(dim('    2. Mention the bot in your channel:'));
   console.log(dim('       @botname write "hello world" to test.txt'));
-  console.log(dim('    3. The bot will create a thread and stream Claude\'s response'));
+  console.log(dim('    3. Claude gets to work in a thread, where everyone can follow'));
   console.log('');
   console.log(dim('  Useful commands (send in a thread):'));
   console.log(dim('    !help              - Show all commands'));
