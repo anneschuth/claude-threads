@@ -1,7 +1,5 @@
 /**
- * Shared mock SessionContext for unit tests. Extracted from
- * lifecycle.test.ts and commands/handler.test.ts, which carried
- * byte-identical 96-line copies.
+ * The mock SessionContext for unit tests.
  */
 
 import { mock } from 'bun:test';
@@ -9,9 +7,8 @@ import type { Session } from '../session/types.js';
 import type { SessionContext } from '../operations/session-context/index.js';
 
 /**
- * The two source files' platform mocks genuinely differ (e.g. isUserAllowed
- * true vs false), so the platform stays injected — each test file passes its
- * own factory through a thin local wrapper.
+ * The platform is injected, because tests differ in what theirs allows (for
+ * example `isUserAllowed`).
  */
 export function createMockSessionContext(makePlatform: () => import('../platform/index.js').PlatformClient, sessions: Map<string, Session> = new Map()): SessionContext {
   // One raw map behind both lookups, modelled on the real store: `load()`
@@ -31,7 +28,7 @@ export function createMockSessionContext(makePlatform: () => import('../platform
   // soft-deleted record that `load()` hides and the raw scan still returns.
   // That divergence is the whole bug class, so any test about it MUST override
   // `findByThreadIdAnyState` explicitly rather than trust this default (see
-  // `contextWithTombstone` in lifecycle.test.ts).
+  // `contextWithTombstone` in resume.test.ts).
   const load = mock(() => new Map());
   const findByThreadIdAnyState = mock((threadId: string, platformId?: string) => {
     for (const persisted of load().values()) {

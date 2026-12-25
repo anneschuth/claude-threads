@@ -11,7 +11,7 @@
  * ClaudeCli instance must have listeners registered for all three events.
  * Anything more "behavioral" (emit + check side effect) would need wiring
  * through the full SessionContext, which is covered by the handleRateLimit
- * tests in lifecycle.test.ts.
+ * tests in claude-events.test.ts.
  */
 import { afterAll, describe, it, expect, mock } from 'bun:test';
 import { EventEmitter } from 'events';
@@ -28,7 +28,7 @@ afterAll(() => { mock.module('../../claude/cli.js', () => realCli); });
 //
 // NOTE: we deliberately do NOT mock `session/claude-events.js`. `mock.module` in
 // bun is process-global — stubbing `handleRateLimit` here would leak into
-// lifecycle.test.ts and break its own tests of the real handler. Since this
+// claude-events.test.ts and break its own tests of the real handler. Since this
 // test only checks listener counts (never fires the event), the real import
 // is harmless.
 //

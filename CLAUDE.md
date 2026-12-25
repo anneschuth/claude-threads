@@ -298,6 +298,16 @@ hard, change the code so that it can be tested.
 bun test --timeout 15000 --test-name-pattern "your test name"
 ```
 
+### Shared mocks
+
+`src/test-utils/` has the mock session, MessageManager, platform, `SessionContext`
+and MCP API. Pass overrides, or wrap one in a small factory in your test file,
+instead of writing another. Unit tests go next to the file they test: CI runs
+`bun test src/`, so a unit test under `tests/` never runs there.
+
+`src/test-utils/isolate-state.ts` runs before every test run and points the stores
+and `CLAUDE_PATH` away from your own home directory and Claude login.
+
 ### Trying a build in Mattermost
 
 https://digilab.overheid.nl/chat/digilab/channels/annes-claude-code-sessies

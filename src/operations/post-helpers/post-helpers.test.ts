@@ -1,25 +1,25 @@
 import { describe, it, expect, mock } from 'bun:test';
+import { createMockSession as createSharedMockSession } from '../../test-utils/mock-session.js';
+import { createMockPlatform } from '../../test-utils/mock-platform.js';
 import {
-  // Core API
-  post,
-  POST_TYPES,
-  // Error post with bug reaction behavior
-  postError,
-  // Utility functions
-  formatBold,
-  resetSessionActivity,
-  updateLastMessage,
-  // Internal helpers (exported for testing with underscore prefix)
-  _postWithReactions as postWithReactions,
-  _postBold as postBold,
+    // Core API
+    post,
+    POST_TYPES,
+    // Error post with bug reaction behavior
+    postError,
+    // Utility functions
+    formatBold,
+    resetSessionActivity,
+    updateLastMessage,
+    // Internal helpers (exported for testing with underscore prefix)
+    _postWithReactions as postWithReactions,
+    _postBold as postBold,
 } from './index.js';
 import {
-  mockFormatter as mattermostFormatter,
-  slackMockFormatter as slackFormatter,
-  createMockFormatter,
+    mockFormatter as mattermostFormatter,
+    slackMockFormatter as slackFormatter
 } from '../../test-utils/mock-formatter.js';
 import type { Session } from '../../session/types.js';
-import { createSessionTimers, createSessionLifecycle } from '../../session/types.js';
 import type { PlatformClient, PlatformPost } from '../../platform/index.js';
 
 // Helper to create a mock session for testing
@@ -27,54 +27,15 @@ function createMockSession(overrides?: Partial<{
   platformOverrides: Partial<PlatformClient>;
   sessionOverrides: Partial<Session>;
 }>): Session {
-  const mockPost: PlatformPost = { id: 'post-123', message: '', userId: 'bot', platformId: 'test-platform', channelId: 'channel-123' };
-
-  const mockPlatform: Partial<PlatformClient> = {
-    platformId: 'test-platform',
-    platformType: 'mattermost',
-    createPost: mock(() => Promise.resolve(mockPost)),
-    updatePost: mock(() => Promise.resolve(mockPost)),
-    addReaction: mock(() => Promise.resolve()),
-    getFormatter: mock(() => createMockFormatter()),
-    ...overrides?.platformOverrides,
-  };
-
-  return {
-    sessionId: 'test:thread-123',
-    threadId: 'thread-123',
-    platform: mockPlatform as PlatformClient,
-    claude: {
-      isRunning: mock(() => true),
-      kill: mock(() => Promise.resolve()),
-      sendMessage: mock(() => {}),
-      on: mock(() => {}),
-    } as any,
-    claudeSessionId: 'claude-session-1',
-    owner: 'testuser',
-    startedBy: 'testuser',
-    startedAt: new Date(),
+  return createSharedMockSession({
+    platform: createMockPlatform({
+      createPost: mock(() => Promise.resolve({ id: 'post-123', message: '', userId: 'bot', platformId: 'test-platform', channelId: 'channel-123' })),
+      ...overrides?.platformOverrides,
+    }),
     lastActivityAt: new Date(Date.now() - 10000), // 10 seconds ago
-    buffer: '',
-    taskListPostId: null,
-    taskListBuffer: '',
-    sessionAllowedUsers: new Set(['testuser']),
-    workingDir: '/test',
-    sessionStartPostId: 'start-post-id',
-    currentPostContent: '',
-    pendingContent: '',
     timeoutWarningPosted: true,
-    tasksCompleted: false,
-    tasksMinimized: false,
-    lastTasksContent: '',
-    tasksPostId: null,
-    skipPermissions: true,
-    forceInteractivePermissions: false,
-    respondOnlyWhenMentioned: false,
-    messageCount: 0,
-    timers: createSessionTimers(),
-    lifecycle: createSessionLifecycle(),
     ...overrides?.sessionOverrides,
-  } as Session;
+  });
 }
 
 // Note: Most post-helpers functions require a Session object with a platform client.

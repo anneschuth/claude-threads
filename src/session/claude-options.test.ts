@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { buildClaudeOptions, type ClaudeOptionsContext } from './claude-options.js';
+import { buildClaudeOptions, CHAT_PLATFORM_PROMPT, type ClaudeOptionsContext } from './claude-options.js';
 import type { Session } from './types.js';
 
 const PLATFORM = {
@@ -124,5 +124,27 @@ describe('buildClaudeOptions — DCM approvals scoping', () => {
   it('explicit owner scopes a classic thread session too', async () => {
     const opts = await buildClaudeOptions(scopedSession('thread-1', 'owner'), ctx, process);
     expect(opts.platformConfig!.allowedUsers!.sort()).toEqual(['alice', 'invited']);
+  });
+});
+
+describe('CHAT_PLATFORM_PROMPT', () => {
+  it('contains version information', () => {
+    expect(CHAT_PLATFORM_PROMPT).toContain('Claude Threads Version:');
+  });
+
+  it('contains user command documentation', () => {
+    expect(CHAT_PLATFORM_PROMPT).toContain('!stop');
+    expect(CHAT_PLATFORM_PROMPT).toContain('!escape');
+    expect(CHAT_PLATFORM_PROMPT).toContain('!invite');
+    expect(CHAT_PLATFORM_PROMPT).toContain('!kick');
+    expect(CHAT_PLATFORM_PROMPT).toContain('!cd');
+    expect(CHAT_PLATFORM_PROMPT).toContain('!permissions');
+  });
+
+  it('does not contain session metadata instructions (now handled out-of-band)', () => {
+    // Session metadata (title, description) is now generated out-of-band via quickQuery
+    // so Claude no longer needs to output [SESSION_TITLE:] markers
+    expect(CHAT_PLATFORM_PROMPT).not.toContain('[SESSION_TITLE:');
+    expect(CHAT_PLATFORM_PROMPT).not.toContain('[SESSION_DESCRIPTION:');
   });
 });

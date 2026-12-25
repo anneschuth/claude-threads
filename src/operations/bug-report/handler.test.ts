@@ -5,22 +5,22 @@
 import { describe, test, expect, mock } from 'bun:test';
 import { existsSync, readFileSync, statSync } from 'fs';
 import {
-  sanitizePath,
-  sanitizeText,
-  generateIssueTitle,
-  formatIssueBody,
-  trackEvent,
-  getRecentEvents,
-  formatBugPreview,
-  checkGitHubCli,
-  inspectBugReportTarget,
-  createGitHubIssue,
-  selectScreenshots,
-  saveScreenshots,
-  withOmittedScreenshots,
-  type BugReportContext,
-  type BugReportTarget,
-  type GhExec,
+    sanitizePath,
+    sanitizeText,
+    generateIssueTitle,
+    formatIssueBody,
+    trackEvent,
+    getRecentEvents,
+    formatBugPreview,
+    checkGitHubCli,
+    inspectBugReportTarget,
+    createGitHubIssue,
+    selectScreenshots,
+    saveScreenshots,
+    withOmittedScreenshots,
+    type BugReportContext,
+    type BugReportTarget,
+    type GhExec,
 } from './handler.js';
 import type { RecentEvent } from '../../session/types.js';
 import type { Session } from '../../session/types.js';
@@ -57,6 +57,11 @@ describe('sanitizePath', () => {
     expect(sanitizePath('/var/log/app.log')).toBe('/var/log/app.log');
     expect(sanitizePath('/tmp/test')).toBe('/tmp/test');
   });
+
+  test('leaves relative paths alone', () => {
+    expect(sanitizePath('./src/index.ts')).toBe('./src/index.ts');
+    expect(sanitizePath('../config')).toBe('../config');
+  });
 });
 
 // =============================================================================
@@ -80,6 +85,7 @@ describe('sanitizeText', () => {
     expect(sanitizeText('sk_live_abc123')).toBe('[STRIPE_KEY]');
     expect(sanitizeText('sk_test_xyz789')).toBe('[STRIPE_KEY]');
     expect(sanitizeText('pk_live_abc123')).toBe('[STRIPE_KEY]');
+    expect(sanitizeText('pk_test_abc123')).toBe('[STRIPE_KEY]');
   });
 
   test('redacts AWS keys', () => {
@@ -172,6 +178,11 @@ describe('generateIssueTitle', () => {
     expect(generateIssueTitle('Bug   with  spaces')).toBe('Bug with spaces');
     expect(generateIssueTitle('  trimmed  ')).toBe('trimmed');
   });
+
+  test('keeps 80 characters whole and cuts from 81', () => {
+    expect(generateIssueTitle('A'.repeat(80))).toBe('A'.repeat(80));
+    expect(generateIssueTitle('A'.repeat(81))).toBe('A'.repeat(77) + '...');
+  });
 });
 
 // =============================================================================
@@ -215,6 +226,15 @@ describe('trackEvent', () => {
 
     trackEvent(session, 'error', longSummary);
     expect(session.recentEvents[0].summary.length).toBe(100);
+  });
+
+  test('stamps the event with the current time', () => {
+    const session = { recentEvents: [] } as unknown as Session;
+    const before = Date.now();
+    trackEvent(session, 'error', 'Test error');
+
+    expect(session.recentEvents[0].timestamp).toBeGreaterThanOrEqual(before);
+    expect(session.recentEvents[0].timestamp).toBeLessThanOrEqual(Date.now());
   });
 });
 
@@ -323,6 +343,13 @@ describe('formatIssueBody', () => {
   test('includes footer', () => {
     const body = formatIssueBody(mockContext, 'Test');
     expect(body).toContain('Reported via claude-threads bug report feature');
+  });
+
+  test('leaves out what is not known', () => {
+    const body = formatIssueBody({ ...mockContext, branch: null, usageStats: undefined }, 'Test');
+    expect(body).toContain('N/A'); // the branch
+    expect(body).not.toContain('## Usage Stats');
+    expect(body).not.toContain('## Error Details');
   });
 });
 

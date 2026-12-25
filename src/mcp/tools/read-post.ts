@@ -10,7 +10,7 @@ import { PLATFORM_CHANNEL_ID, PLATFORM_TYPE, PLATFORM_URL, getApi } from '../ser
 import { registerJsonTool } from './register.js';
 
 // Exported so a contract test can verify the numeric coerce behavior
-// without spinning up the full MCP transport. See mcp-server.test.ts.
+// without spinning up the full MCP transport. See read-post.test.ts.
 export const readPostInputSchema = {
   url: z
     .string()

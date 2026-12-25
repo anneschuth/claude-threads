@@ -9,14 +9,8 @@ export {
   selectScreenshots,
   saveScreenshots,
   withOmittedScreenshots,
-  // Types
-  type BugReportContext,
   // Event tracking
   trackEvent,
-  getRecentEvents,
-  // Sanitization
-  sanitizePath,
-  sanitizeText,
   // Context collection
   collectBugReportContext,
   // Issue formatting

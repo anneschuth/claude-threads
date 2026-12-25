@@ -1,7 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach } from 'bun:test';
 import { existsSync, unlinkSync, readFileSync, statSync } from 'fs';
 import { resolve } from 'path';
-import { homedir } from 'os';
 import {
   loadUpdateState,
   saveUpdateState,
@@ -12,32 +11,14 @@ import {
   detectOriginalInstaller,
   UpdateInstaller,
 } from './installer.js';
+import { stateHome } from '../utils/state-home.js';
 import { UPDATE_STATE_FILENAME, type PersistedUpdateState } from './types.js';
 
-const STATE_PATH = resolve(homedir(), '.config', 'claude-threads', UPDATE_STATE_FILENAME);
+const STATE_PATH = resolve(stateHome(), '.config', 'claude-threads', UPDATE_STATE_FILENAME);
 
 describe('auto-update/installer', () => {
-  // Backup and restore state file around tests
-  let originalState: string | null = null;
-
-  beforeEach(() => {
-    // Backup existing state if present
-    if (existsSync(STATE_PATH)) {
-      originalState = readFileSync(STATE_PATH, 'utf-8');
-    }
-    // Clear state for tests
-    clearUpdateState();
-  });
-
-  afterEach(() => {
-    // Restore original state
-    if (originalState !== null) {
-      saveUpdateState(JSON.parse(originalState));
-      originalState = null;
-    } else {
-      clearUpdateState();
-    }
-  });
+  beforeEach(clearUpdateState);
+  afterEach(clearUpdateState);
 
   describe('loadUpdateState()', () => {
     it('returns empty object when no state file exists', () => {

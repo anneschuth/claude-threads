@@ -8,9 +8,9 @@
  */
 
 import { describe, test, expect, beforeEach, mock } from 'bun:test';
+import { createMockSession } from '../../test-utils/mock-session.js';
 import { startTyping, stopTyping } from './handler.js';
 import type { Session } from '../../session/types.js';
-import { createSessionTimers, createSessionLifecycle } from '../../session/types.js';
 import type { PlatformClient } from '../../platform/index.js';
 import { createMockFormatter } from '../../test-utils/mock-formatter.js';
 
@@ -25,33 +25,7 @@ function createMockPlatform() {
 
 // Create a minimal session for testing
 function createTestSession(platform: PlatformClient): Session {
-  return {
-    platformId: 'test',
-    threadId: 'thread1',
-    sessionId: 'test:thread1',
-    claudeSessionId: 'uuid-123',
-    startedBy: 'testuser',
-    startedAt: new Date(),
-    lastActivityAt: new Date(),
-    sessionNumber: 1,
-    platform,
-    workingDir: '/test',
-    claude: null as any,
-    planApproved: false,
-    sessionAllowedUsers: new Set(['testuser']),
-    forceInteractivePermissions: false,
-    respondOnlyWhenMentioned: false,
-    userAttribution: false,
-    sessionStartPostId: 'start_post',
-    sessionHeaderMode: 'full',
-    timers: createSessionTimers(),
-    lifecycle: createSessionLifecycle(),
-    timeoutWarningPosted: false,
-    messageCount: 0,
-    isProcessing: false,
-    recentEvents: [],
-    messageManager: undefined,
-  };
+  return createMockSession({ sessionId: 'test:thread1', platformId: 'test', threadId: 'thread1', platform });
 }
 
 // ---------------------------------------------------------------------------

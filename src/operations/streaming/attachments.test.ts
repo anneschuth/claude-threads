@@ -14,14 +14,14 @@ import { existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
-  buildMessageContent,
-  cleanupSessionUploads,
-  formatSkippedFilesFeedback,
-  getSessionUploadDir,
-  postSkippedFilesFeedback,
-  saveFilesToUploadDir,
-} from '../../src/operations/streaming/handler.js';
-import type { PlatformFile, PlatformClient } from '../../src/platform/index.js';
+    buildMessageContent,
+    cleanupSessionUploads,
+    formatSkippedFilesFeedback,
+    getSessionUploadDir,
+    postSkippedFilesFeedback,
+    saveFilesToUploadDir,
+} from './handler.js';
+import type { PlatformFile, PlatformClient } from '../../platform/index.js';
 
 // =============================================================================
 // Test fixtures
