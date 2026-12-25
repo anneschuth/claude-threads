@@ -39,6 +39,8 @@ You need **Bun 1.2.21+** or **Node 22+**, and **Claude Code**, signed in (check 
 
 `setup --json` never prints a token and does not accept one as an argument. It lists only you under `allowedUsers` and sets `permissionMode: auto`. Opening the channel to everyone or choosing `bypass` stays a manual change in `config.yaml`.
 
+For Slack, `setup --json` makes the app with Slack's own CLI. That route is tested against a copy of Slack, not yet in a real workspace. If it gets stuck, `claude-threads setup` in a terminal takes you through it by hand.
+
 The service gets the `PATH` of the shell that installed it, but no API keys from that shell, so sign in with `claude auth login` first. Install it again after you move Node or Claude Code. On macOS the log is `~/.claude-threads/logs/bot.log`; on Linux, use `journalctl --user -u claude-threads`.
 
 ---

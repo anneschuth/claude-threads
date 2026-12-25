@@ -111,7 +111,7 @@ cd /your/project
 claude-threads
 ```
 
-A wizard asks for your chat details the first time and tests them. Creating the bot account is the most work, and the [Setup Guide](https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md) walks you through it for each platform.
+A wizard asks for your chat details the first time and tests them. Creating the bot account is the most work, and the [Setup Guide](https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md) walks you through it for each platform. `claude-threads service install` then keeps the bot running, and `claude-threads doctor` tells you what is wrong when it doesn't answer.
 
 **You need**
 
