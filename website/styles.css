@@ -356,7 +356,7 @@ nav {
 /* ---------- Sections ---------- */
 
 main > section {
-  padding-block: clamp(48px, 7vw, 92px);
+  padding-block: clamp(44px, 5.5vw, 72px);
 }
 
 .intro {
@@ -411,7 +411,7 @@ main > .why {
 }
 
 .shot-scroll {
-  height: 520px;
+  height: 400px;
   overflow-y: auto;
   border-radius: 10px;
 }
@@ -423,7 +423,7 @@ main > .day {
 }
 
 .day-head {
-  padding-block: clamp(48px, 7vw, 92px) clamp(32px, 4vw, 52px);
+  padding-block: clamp(40px, 5vw, 64px) clamp(28px, 3vw, 40px);
 }
 
 .day-head h2 {
@@ -438,7 +438,7 @@ main > .day {
 
 .scene {
   position: relative;
-  padding-block: clamp(56px, 8vw, 116px);
+  padding-block: clamp(40px, 5.5vw, 76px);
 }
 
 .night {
@@ -582,28 +582,26 @@ blockquote {
 }
 
 .more {
-  padding-block: clamp(48px, 7vw, 92px) 0;
+  padding-block: clamp(44px, 5.5vw, 72px) 0;
 }
 
 /* ---------- Uses ---------- */
 
-.uses {
-  margin-top: 28px;
-  border-bottom: 1px solid var(--line);
+.also {
+  columns: 2;
+  column-gap: clamp(32px, 6vw, 88px);
+  margin: 20px 0 0;
+  padding-left: 1.2em;
 }
 
-.uses > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 6px clamp(32px, 6vw, 88px);
-  padding-block: 20px;
-  border-top: 1px solid var(--line);
+.also li {
+  break-inside: avoid;
+  padding-left: 0.3em;
+  margin-bottom: 12px;
 }
 
-.uses dt {
-  font-size: 1.16rem;
-  font-weight: 700;
-  line-height: 1.4;
+.also li::marker {
+  color: var(--red);
 }
 
 .how li code {
@@ -628,13 +626,8 @@ blockquote {
   align-items: center;
 }
 
-.hosted p {
-  margin-top: 16px;
-  max-width: 34em;
-}
-
-.hosted img {
-  border-radius: 10px;
+main > .hosted {
+  padding-block: clamp(36px, 4vw, 52px);
 }
 
 /* ---------- Tables ---------- */
@@ -669,6 +662,20 @@ th {
 
 .compare tr > :first-child {
   width: 20%;
+}
+
+.compare + .aside {
+  margin-bottom: 20px;
+}
+
+#compare details {
+  border-top: 1px solid var(--line);
+}
+
+.checked {
+  margin-top: 16px;
+  font-size: 0.94rem;
+  color: var(--soft);
 }
 
 .compare thead th {
@@ -874,8 +881,8 @@ footer a {
     align-items: stretch;
   }
 
-  .uses > div {
-    grid-template-columns: minmax(0, 1fr);
+  .also {
+    columns: 1;
   }
 
   .shot-scroll {
