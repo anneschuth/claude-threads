@@ -793,7 +793,7 @@ details td:first-child {
   width: 34%;
 }
 
-details tr:last-child td {
+details tbody tr:last-child > * {
   border-bottom: 0;
 }
 

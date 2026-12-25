@@ -465,6 +465,14 @@
               the most room left.
             </li>
             <li>
+              After Claude opens a pull request on GitHub, the thread reports
+              the checks and reviews. A 👍 has Claude fix what came up.
+            </li>
+            <li>
+              Routines can be skipped when your subscription is nearly used up,
+              so there’s room left for your own work.
+            </li>
+            <li>
               Your MCP servers, plugins and skills work without extra setup.
             </li>
           </ul>
@@ -600,8 +608,8 @@
           </tbody>
         </table>
         <p class="aside">
-          Claude Tag also has spend limits, and follows a pull request after
-          opening it.
+          Claude Tag also gives admins one place for access and spend limits,
+          and can publish results as a web page.
         </p>
         <details>
           <summary>Code, tools, schedules and costs</summary>
@@ -652,7 +660,9 @@
                 <th scope="row">Costs and control</th>
                 <td data-label="claude-threads">
                   A list of allowed users and an optional audit log, on your
-                  machine. No spend limits.
+                  machine. A budget per session or run makes Claude stop and
+                  wait for a message. Scheduled work can be skipped when your
+                  subscription is nearly used up.
                 </td>
                 <td data-label="Claude Tag">
                   Spend limits and central administration.
@@ -661,11 +671,11 @@
               <tr>
                 <th scope="row">After the pull request</th>
                 <td data-label="claude-threads">
-                  Ask in the thread, or set a routine to check on it.
+                  Reports checks, reviews and the merge in the thread. A 👍 has
+                  Claude fix what came up. GitHub only.
                 </td>
                 <td data-label="Claude Tag">
-                  Follows the pull request by itself. It can also publish
-                  results as a web page.
+                  Follows the pull request by itself.
                 </td>
               </tr>
             </tbody>
@@ -762,6 +772,13 @@ claude-threads</code></pre>
                 <td data-label="Description">Show token usage and cost</td>
               </tr>
               <tr>
+                <td data-label="Command"><code>!budget [amount|off]</code></td>
+                <td data-label="Description">
+                  Show or set how much this session may use before Claude stops
+                  and waits for a message
+                </td>
+              </tr>
+              <tr>
                 <td data-label="Command"><code>!compact</code></td>
                 <td data-label="Description">Compress context</td>
               </tr>
@@ -839,6 +856,13 @@ claude-threads</code></pre>
                   Create a git worktree (also: <code>list</code>,
                   <code>switch</code>, <code>remove</code>,
                   <code>cleanup</code>, <code>off</code>)
+                </td>
+              </tr>
+              <tr>
+                <td data-label="Command"><code>!pr</code></td>
+                <td data-label="Description">
+                  List followed pull requests (<code>follow &lt;url&gt;</code>,
+                  <code>unfollow &lt;number&gt;</code>)
                 </td>
               </tr>
               <tr>
