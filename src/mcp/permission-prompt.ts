@@ -6,7 +6,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { BOT_MCP_SERVER_NAME } from '../config/mcp-servers.js';
-import { formatToolForPermission } from '../operations/index.js';
+import { formatToolForPermission } from '../operations/tool-formatters/index.js';
 import { mcpLogger } from '../utils/logger.js';
 import type { McpPlatformApi } from '../platform/mcp-platform-api.js';
 import { requestBridgeDecision } from './decision-bridge.js';

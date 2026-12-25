@@ -27,7 +27,7 @@ import { createLogger } from '../utils/logger.js';
 import { withErrorHandling } from '../utils/error-handler/index.js';
 import { createSessionLog } from '../utils/session-log.js';
 import { releaseRoutineResume } from './routine-resume.js';
-import type { Session } from './types.js';
+import type { BudgetState, Session } from './types.js';
 
 const sessionLog = createSessionLog(createLogger('budget'));
 
@@ -36,20 +36,6 @@ const sessionLog = createSessionLog(createLogger('budget'));
  * out would lift the limit.
  */
 const MIN_BUDGET_USD = 0.01;
-
-/** Persisted with the session; every field is optional for older records. */
-export interface BudgetState {
-  /** Limit set with `!budget`, 0 for none. Absent: the configured limit applies. */
-  overrideUsd?: number;
-  /** Spent since the budget was last granted. */
-  spentUsd?: number;
-  /** `total_cost_usd` of the last result (0 for a new session), to turn a running total into a delta. */
-  lastTotalUsd?: number;
-  /** The CLI stopped on the budget and no person has written since. */
-  exhausted?: boolean;
-  /** The running CLI was launched with another limit than the current one. */
-  respawnNeeded?: boolean;
-}
 
 /** The fields shared by the live `Session` and its `PersistedSession` record. */
 interface BudgetHolder {

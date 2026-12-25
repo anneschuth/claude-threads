@@ -123,6 +123,19 @@ export interface QuestionOption {
   description: string;
 }
 
+/** The questions of one AskUserQuestion call, answered one at a time. */
+export interface PendingQuestionSet {
+  toolUseId: string;
+  currentIndex: number;
+  currentPostId: string | null;
+  questions: Array<{
+    header: string;
+    question: string;
+    options: QuestionOption[];
+    answer: string | null;
+  }>;
+}
+
 /**
  * Single question in a question set.
  */

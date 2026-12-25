@@ -13,8 +13,8 @@ import {
   trackEvent,
   getRecentEvents,
   type BugReportContext,
-  type RecentEvent,
 } from '../../src/operations/bug-report/index.js';
+import type { RecentEvent } from '../../src/session/types.js';
 import type { Session } from '../../src/session/types.js';
 
 // =============================================================================

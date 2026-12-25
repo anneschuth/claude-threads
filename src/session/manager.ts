@@ -50,6 +50,7 @@ import { resumePausedSession, resumeSession } from './resume.js';
 import { startSession } from './start.js';
 import { shouldPostLifecycle } from './lifecycle-visibility.js';
 import { deliverLifecycleNotice, updateLifecycleNotice } from './lifecycle-delivery.js';
+import type { SideConversation } from '../operations/side-conversation/formatter.js';
 import * as worktreeModule from '../operations/worktree/index.js';
 import * as contextPrompt from '../operations/context-prompt/index.js';
 import * as stickyMessage from '../operations/sticky-message/index.js';
@@ -1725,7 +1726,7 @@ export class SessionManager extends EventEmitter {
    * Side conversations are messages from approved users that are directed at other users (not the bot).
    * They are included as context with the next message sent to Claude.
    */
-  addSideConversation(session: Session, conv: import('./types.js').SideConversation): void {
+  addSideConversation(session: Session, conv: SideConversation): void {
     // Initialize array if needed
     if (!session.pendingSideConversations) {
       session.pendingSideConversations = [];
@@ -1759,7 +1760,7 @@ export class SessionManager extends EventEmitter {
 
     // Enforce character limit (keep most recent that fit)
     let totalChars = 0;
-    const limited: import('./types.js').SideConversation[] = [];
+    const limited: SideConversation[] = [];
     for (const c of [...convs].reverse()) {
       if (totalChars + c.message.length <= MAX_TOTAL_CHARS) {
         limited.unshift(c);

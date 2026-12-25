@@ -16,7 +16,7 @@ import { recordAnswer } from '../../setup/bot-status.js';
 import { expandHomeDir, type ClaudeEvent } from '../../claude/cli.js';
 import { effectivePermissionMode } from '../../config/index.js';
 import { getMainRepositoryRoot, listWorktrees } from '../../git/worktree.js';
-import { shortenPath } from '../index.js';
+import { shortenPath } from '../tool-formatters/index.js';
 import { withErrorHandling } from '../../utils/error-handler/index.js';
 import { resetSessionActivity, post, postError, updatePost } from '../post-helpers/index.js';
 import type { SessionContext } from '../session-context/index.js';

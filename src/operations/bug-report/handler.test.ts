@@ -21,8 +21,8 @@ import {
   type BugReportContext,
   type BugReportTarget,
   type GhExec,
-  type RecentEvent,
 } from './handler.js';
+import type { RecentEvent } from '../../session/types.js';
 import type { Session } from '../../session/types.js';
 import type { PlatformFile } from '../../platform/types.js';
 

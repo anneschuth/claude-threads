@@ -66,10 +66,31 @@
  * Everything not listed is illegal.
  */
 
-import type { SessionLifecycleState } from './types.js';
 import { createLogger } from '../utils/logger.js';
 
 const log = createLogger('fsm');
+
+/**
+ * Possible states in the session lifecycle.
+ *
+ * State transitions:
+ * - starting -> active (on first Claude response)
+ * - active -> processing (when Claude is processing)
+ * - processing -> active (when Claude finishes)
+ * - active/processing -> paused (on timeout or interrupt)
+ * - active/processing -> restarting (on !cd, !permissions, etc.)
+ * - active/processing -> cancelling (on !stop or cancel emoji)
+ * - any -> ending (cleanup in progress)
+ */
+export type SessionLifecycleState =
+  | 'starting'      // Session is being created
+  | 'active'        // Normal operation, idle
+  | 'processing'    // Claude is processing a request
+  | 'paused'        // Timed out or interrupted, waiting for resume
+  | 'interrupted'   // User interrupted (escape), Claude stopped
+  | 'restarting'    // Being restarted (e.g., !cd)
+  | 'cancelling'    // Being cancelled
+  | 'ending';       // Cleanup in progress
 
 // ---------------------------------------------------------------------------
 // Transition table

@@ -10,8 +10,6 @@ export {
   saveScreenshots,
   withOmittedScreenshots,
   // Types
-  type RecentEvent,
-  type ErrorContext,
   type BugReportContext,
   // Event tracking
   trackEvent,

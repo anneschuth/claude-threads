@@ -39,7 +39,7 @@ import {
 } from '../post-helpers/index.js';
 import { createLogger } from '../../utils/logger.js';
 import { createSessionLog } from '../../utils/session-log.js';
-import { shortenPath } from '../index.js';
+import { shortenPath } from '../tool-formatters/index.js';
 import type { ThreadMessage } from '../../platform/index.js';
 import { formatUserTurn, shouldAttributeSession } from '../user-attribution/index.js';
 

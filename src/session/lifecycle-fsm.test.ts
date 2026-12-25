@@ -16,7 +16,7 @@ import {
   allowedTargetsFrom,
   ALL_STATES,
 } from './lifecycle-fsm.js';
-import type { SessionLifecycleState } from './types.js';
+import type { SessionLifecycleState } from './lifecycle-fsm.js';
 import { setLogHandler } from '../utils/logger.js';
 
 describe('lifecycle FSM', () => {
