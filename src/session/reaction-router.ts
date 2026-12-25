@@ -39,7 +39,7 @@ import {
 import { normalizeEmojiName } from '../platform/utils.js';
 import { mayResumeSession } from './authorization.js';
 import { shouldPostResumeRefusal } from './refusal-limiter.js';
-import * as lifecycle from './lifecycle.js';
+import { resumeSession } from './resume.js';
 import * as commands from '../operations/commands/index.js';
 import * as worktreeModule from '../operations/worktree/index.js';
 import * as contextPrompt from '../operations/context-prompt/index.js';
@@ -225,7 +225,7 @@ async function tryResumeFromReaction(
   const shortId = persistedSession.threadId.substring(0, 8);
   log.info(`🔄 Resuming session ${shortId}... via emoji reaction by @${username}`);
 
-  await lifecycle.resumeSession(persistedSession, deps.getContext(), username);
+  await resumeSession(persistedSession, deps.getContext(), username);
   return true;
 }
 

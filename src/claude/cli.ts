@@ -189,7 +189,7 @@ export interface ClaudeCliOptions {
    *
    * Deliberately REQUIRED (not optional): every spawn site must decide, so a
    * new respawn path can't silently drop the memory binding — the same
-   * failure mode buildRestartCliOptions exists to prevent for uploadDir.
+   * failure mode buildClaudeOptions exists to prevent for uploadDir.
    */
   memory: { autoMemoryDir: string } | null;
   /**

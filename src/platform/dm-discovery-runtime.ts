@@ -19,7 +19,7 @@ import type { SessionManager } from '../session/index.js';
 import type { PersistedSession } from '../persistence/session-store.js';
 import { dmPlatformId, DM_PLATFORM_SEP, deriveDmPlatformConfig } from './dm-discovery.js';
 import * as commands from '../operations/commands/index.js';
-import { _inFlightSessionStarts } from '../session/lifecycle.js';
+import { inFlightSessionStarts } from '../session/start-guard.js';
 
 export interface DmDiscoveryDeps {
   /** The live platform registry (shared with the rest of the bot). */
@@ -210,7 +210,7 @@ export function createDmDiscoveryRuntime(deps: DmDiscoveryDeps): DmDiscoveryRunt
           // below catches a session that registers after we move on.
           const inFlightDeadline = Date.now() + 30_000;
           for (;;) {
-            const inFlight = _inFlightSessionStarts.get(`${dmId}:${threadId}`);
+            const inFlight = inFlightSessionStarts.get(`${dmId}:${threadId}`);
             if (!inFlight) break;
             if (Date.now() > inFlightDeadline) {
               log('warn', `In-flight session start for ${dmId} did not settle within 30s — proceeding with teardown`);

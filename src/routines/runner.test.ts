@@ -10,7 +10,9 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { fireRoutine } from './runner.js';
-import * as lifecycle from '../session/lifecycle.js';
+import { sendFollowUp } from '../session/follow-up.js';
+import { resumePausedSession, resumeSession } from '../session/resume.js';
+import { inFlightSessionStarts } from '../session/start-guard.js';
 import type { Routine } from '../persistence/routines-store.js';
 import type { PersistedSession } from '../persistence/session-store.js';
 import type { Session } from '../session/types.js';
@@ -222,11 +224,11 @@ describe('fireRoutine with a target: what it leaves alone', () => {
 
   test('skips while a person is already resuming it', async () => {
     const { ctx } = setup(pausedRecord());
-    lifecycle._inFlightSessionStarts.set(KEY, Promise.resolve());
+    inFlightSessionStarts.set(KEY, Promise.resolve());
     try {
       expect(await fire(ctx)).toEqual({ status: 'skipped', reason: 'the session was active' });
     } finally {
-      lifecycle._inFlightSessionStarts.delete(KEY);
+      inFlightSessionStarts.delete(KEY);
     }
   });
 
@@ -265,7 +267,7 @@ describe('fireRoutine with a target: posture', () => {
 
   test('a restart in the middle of a run keeps the posture', async () => {
     const { ctx } = setup();
-    await lifecycle.resumeSession(
+    await resumeSession(
       pausedRecord({ unattended: true, routineResume: { forceInteractive: true, wasUnattended: false } }), ctx,
     );
     expect(await readWhenWritten(argsFile)).not.toContain('--dangerously-skip-permissions');
@@ -280,13 +282,13 @@ describe('a human message ends the unattended posture', () => {
     const session = sessions.get(KEY)!;
 
     // A system follow-up is not a person.
-    await lifecycle.sendFollowUp(session, '/context', undefined, ctx, undefined, undefined, { system: true });
+    await sendFollowUp(session, '/context', undefined, ctx, undefined, undefined, { system: true });
     expect(session.unattended).toBe(true);
     // Neither is someone the gate refuses.
-    await lifecycle.sendFollowUp(session, 'hi', undefined, ctx, 'stranger');
+    await sendFollowUp(session, 'hi', undefined, ctx, 'stranger');
     expect(session.unattended).toBe(true);
 
-    await lifecycle.sendFollowUp(session, 'thanks, I will take it from here', undefined, ctx, 'anne');
+    await sendFollowUp(session, 'thanks, I will take it from here', undefined, ctx, 'anne');
     expect(session.unattended).toBe(false);
     expect(session.routineResume).toBeUndefined();
   });
@@ -295,7 +297,7 @@ describe('a human message ends the unattended posture', () => {
     const { ctx } = setup(pausedRecord({
       unattended: true, routineResume: { forceInteractive: true, wasUnattended: false },
     }));
-    await lifecycle.resumePausedSession(THREAD, 'how did it go?', undefined, ctx, 'anne', PLATFORM);
+    await resumePausedSession(THREAD, 'how did it go?', undefined, ctx, 'anne', PLATFORM);
     expect(await readWhenWritten(argsFile)).toContain('--dangerously-skip-permissions');
     expect(sessions.get(KEY)!.unattended).toBe(false);
   });
@@ -304,7 +306,7 @@ describe('a human message ends the unattended posture', () => {
     const { ctx } = setup(pausedRecord({ unattended: true }));
     await fire(ctx);
     const session = sessions.get(KEY)!;
-    await lifecycle.sendFollowUp(session, 'hello', undefined, ctx, 'anne');
+    await sendFollowUp(session, 'hello', undefined, ctx, 'anne');
     expect(session.unattended).toBe(true);
   });
 
@@ -320,7 +322,7 @@ describe('a human message ends the unattended posture', () => {
     const { ctx } = setup(pausedRecord());
     // The header update runs after the CLI is up and before the resume returns.
     (ctx.ops.updateSessionHeader as ReturnType<typeof mock>).mockImplementation(async (session: Session) => {
-      await lifecycle.sendFollowUp(session, 'I am back', undefined, ctx, 'anne');
+      await sendFollowUp(session, 'I am back', undefined, ctx, 'anne');
     });
 
     expect(await fire(ctx)).toEqual({ status: 'skipped', reason: 'someone picked up the session' });
@@ -335,7 +337,7 @@ describe('a human message ends the unattended posture', () => {
     const { ctx } = setup(pausedRecord());
     await Promise.all([
       fire(ctx),
-      lifecycle.resumePausedSession(THREAD, 'I am back', undefined, ctx, 'anne', PLATFORM),
+      resumePausedSession(THREAD, 'I am back', undefined, ctx, 'anne', PLATFORM),
     ]);
     expect(sessions.get(KEY)!.unattended).toBe(false);
     expect(await readWhenWritten(stdinFile)).toContain('I am back');

@@ -261,7 +261,7 @@ Files involved:
 | `src/session/manager.ts` | `refreshAccountUsage()` probes all accounts on-demand at session start; exposed to lifecycle as `ops.refreshClaudeAccountUsage()`. |
 | `src/claude/rate-limit-detector.ts` | Pure parser that turns stderr/JSON into `{ detected, resetAtEpochMs }`. |
 | `src/claude/cli.ts` | `ClaudeCliOptions.account` → overrides `HOME` / `ANTHROPIC_API_KEY` on spawn. Emits `rate-limit` events. |
-| `src/session/lifecycle.ts` | Acquires the account on `startSession`/`resumeSession`, releases on `removeFromRegistry`, handles `rate-limit` events. |
+| `src/session/start.ts`, `resume.ts` | Acquire the account. `teardown.ts` releases it, `claude-events.ts` handles `rate-limit` events. |
 | `src/operations/commands/handler.ts` | Preserves the account when `!cd` / `!permissions interactive` respawn Claude; adds the 🔑 row to the session header. |
 | `src/operations/sticky-message/handler.ts` | Pool summary in the channel sticky. |
 
@@ -291,14 +291,14 @@ the account pool overrides `HOME` per session.
 | `src/memory/distiller.ts` | End-of-session haiku pass (`quickQuery`) → up to 3 durable facts merged into channel memory. Fire-and-forget, never blocks teardown. |
 | `src/claude/cli.ts` | `buildInlineSettings` (statusLine + memory redirect), `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` kill switch when `memory: null`. |
 | `src/operations/commands/handler.ts` | `rememberEntry` / `showMemory` / `forgetMemory` (forget is owner-gated). |
-| `src/session/lifecycle.ts` | Distillation triggers: `killSession(unpersist=true)`, normal exit, idle timeout — never pause/respawn/shutdown. |
+| `src/session/exit.ts`, `idle.ts` | Distillation triggers: `killSession(unpersist=true)`, normal exit, idle timeout — never pause/respawn/shutdown. |
 
-**INVARIANT: every `ClaudeCliOptions` construction site must set `memory`**
-(the field is required, so `tsc` enforces this). Compute it with
-`resolveSessionMemory(...)` — or pass `null`, which force-disables native
-auto-memory in the child env (privacy: a pooled account's `$HOME/.claude`
-is shared across channels). Likewise every `buildAppendSystemPrompt` call
-site must pass the `channelMemory` reader (or `null` when the layer is off).
+**INVARIANT: spawn a session's Claude only with options from
+`buildClaudeOptions`** (`src/session/claude-options.ts`). It sets `memory`
+through `resolveSessionMemory(...)`; `null` force-disables native auto-memory in
+the child env (privacy: a pooled account's `$HOME/.claude` is shared across
+channels). It also passes `buildAppendSystemPrompt` the `channelMemory` reader,
+or `null` when that layer is off.
 
 Config: per-platform `memory:` option (`resolveMemoryConfig` in
 `src/config/types.ts`), default fully enabled. Docs: `docs/CONFIGURATION.md`
@@ -450,9 +450,8 @@ Invariants:
   `proposedByAgent`) and only the human-👍 flow saves.
 - `Session.unattended` (persisted) marks routine/watch-fired sessions; they
   are refused `propose_*` on both sides (self-replication loop).
-- `ClaudeCliOptions.agentFeatures` is REQUIRED (like `memory`) so every
-  spawn/respawn site must carry the gates — `buildRestartCliOptions` needs
-  its `ops` for this.
+- `ClaudeCliOptions.agentFeatures` is REQUIRED (like `memory`);
+  `buildClaudeOptions` fills it for every start, resume and respawn.
 - Memory writes use `source: 'agent'`: visible in `!memory`, may never
   supersede `user` entries, evicted with `distilled` ones.
 
@@ -477,7 +476,16 @@ Session is a thin container; most logic lives in `src/operations/`:
 |------|---------|
 | `src/session/manager.ts` | **Orchestrator** - creates sessions, routes messages/reactions |
 | `src/session/reaction-router.ts` | Reaction dispatch: allowlist gate, resume-from-reaction, session-level reactions, MessageManager fallthrough |
-| `src/session/lifecycle.ts` | Session start, resume, exit, cleanup |
+| `src/session/start.ts` | Starting a session |
+| `src/session/resume.ts` | Resuming a session from its persisted record |
+| `src/session/claude-options.ts` | `buildClaudeOptions`: the CLI options for every start, resume and respawn |
+| `src/session/claude-process.ts` | Creating and registering a session's Claude process, shared by start and resume |
+| `src/session/claude-events.ts` | Binding a Claude process's events to the bot; rate limits |
+| `src/session/message-wiring.ts` | What each answered prompt does (MessageManager events) |
+| `src/session/follow-up.ts` | Delivering a message to a running session |
+| `src/session/exit.ts` | Claude exiting, killing a session, shutdown |
+| `src/session/idle.ts` | Idle warning and timeout |
+| `src/session/teardown.ts` | Cleanup shared by every way a session ends |
 | `src/session/types.ts` | TypeScript types (Session interface) |
 | `src/session/registry.ts` | Session lookup and registration |
 | `src/session/timer-manager.ts` | Per-session timer management |

@@ -2,7 +2,7 @@
  * SessionManager - Orchestrates Claude Code sessions across chat platforms
  *
  * This is the main coordinator that delegates to specialized modules:
- * - lifecycle.ts: Session start, resume, exit
+ * - start.ts, resume.ts, exit.ts: a session's beginnings and ends
  * - streaming.ts: Message streaming and flushing
  * - operations/events: Claude event handling
  * - operations/commands: User commands (!cd, !invite, etc.)
@@ -44,7 +44,10 @@ import * as streaming from '../operations/streaming/index.js';
 import type { Transcriber } from '../transcription/index.js';
 import * as events from '../operations/events/index.js';
 import * as commands from '../operations/commands/index.js';
-import * as lifecycle from './lifecycle.js';
+import { handleExit, killAllSessions, killSession } from './exit.js';
+import { sendFollowUp } from './follow-up.js';
+import { resumePausedSession, resumeSession } from './resume.js';
+import { startSession } from './start.js';
 import { shouldPostLifecycle } from './lifecycle-visibility.js';
 import { deliverLifecycleNotice, updateLifecycleNotice } from './lifecycle-delivery.js';
 import * as worktreeModule from '../operations/worktree/index.js';
@@ -688,7 +691,7 @@ export class SessionManager extends EventEmitter {
   // ---------------------------------------------------------------------------
 
   private async handleExit(sessionId: string, code: number, source?: ClaudeCli): Promise<void> {
-    await lifecycle.handleExit(sessionId, code, this.getContext(), source);
+    await handleExit(sessionId, code, this.getContext(), source);
   }
 
   // ---------------------------------------------------------------------------
@@ -1108,7 +1111,7 @@ export class SessionManager extends EventEmitter {
 
     for (const state of sessionsToResume) {
       try {
-        await lifecycle.resumeSession(state, this.getContext(), undefined, 'platform-enabled');
+        await resumeSession(state, this.getContext(), undefined, 'platform-enabled');
         log.info(`▶️ Resumed session ${state.threadId.substring(0, 8)}`);
       } catch (err) {
         log.warn(`Failed to resume session ${state.threadId}: ${err}`);
@@ -1292,7 +1295,7 @@ export class SessionManager extends EventEmitter {
       if (activeToResume.length > 0) {
         log.info(`🔄 Attempting to resume ${activeToResume.length} active session(s)...`);
         for (const state of activeToResume) {
-          await lifecycle.resumeSession(state, this.getContext(), undefined, 'boot');
+          await resumeSession(state, this.getContext(), undefined, 'boot');
         }
       }
     }
@@ -1310,18 +1313,18 @@ export class SessionManager extends EventEmitter {
     triggeringPostId?: string,  // The actual message that triggered the session (for context exclusion)
     initialOptions?: InitialSessionOptions
   ): Promise<void> {
-    await lifecycle.startSession(options, username, displayName, replyToPostId, platformId, this.getContext(), triggeringPostId, initialOptions);
+    await startSession(options, username, displayName, replyToPostId, platformId, this.getContext(), triggeringPostId, initialOptions);
   }
 
   async sendFollowUp(session: Session, message: string, files?: PlatformFile[], username?: string, displayName?: string, options?: { system?: boolean }): Promise<void> {
-    // No isRunning() pre-check here: lifecycle.sendFollowUp owns that gate,
+    // No isRunning() pre-check here: sendFollowUp owns that gate,
     // including the bounded wait for a Claude process that is still starting
     // (registry insertion happens before claude.start() completes).
-    await lifecycle.sendFollowUp(session, message, files, this.getContext(), username, displayName, options);
+    await sendFollowUp(session, message, files, this.getContext(), username, displayName, options);
   }
 
   async resumePausedSession(threadId: string, message: string, files: PlatformFile[] | undefined, username: string, platformId: string): Promise<void> {
-    await lifecycle.resumePausedSession(threadId, message, files, this.getContext(), username, platformId);
+    await resumePausedSession(threadId, message, files, this.getContext(), username, platformId);
   }
 
   /**
@@ -1360,11 +1363,11 @@ export class SessionManager extends EventEmitter {
   }
 
   async killSession(session: Session, unpersist = true): Promise<void> {
-    await lifecycle.killSession(session, unpersist, this.getContext());
+    await killSession(session, unpersist, this.getContext());
   }
 
   async killAllSessions(): Promise<void> {
-    await lifecycle.killAllSessions(this.getContext());
+    await killAllSessions(this.getContext());
   }
 
   /**

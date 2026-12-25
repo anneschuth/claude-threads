@@ -4,53 +4,25 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import * as lifecycle from './lifecycle.js';
+import { handleRateLimit } from './claude-events.js';
+import { CHAT_PLATFORM_PROMPT } from './claude-options.js';
+import { handleExit, killAllSessions, killSession } from './exit.js';
+import { sendFollowUp } from './follow-up.js';
+import { cleanupIdleSessions } from './idle.js';
+import { resumePausedSession, resumeSession, resumeSessionHeaderMode } from './resume.js';
+import { resolveSessionHeaderMode, startSession } from './start.js';
+import { inFlightSessionStarts } from './start-guard.js';
 import * as metadataSuggestions from './metadata-suggestions.js';
 import { offerContextPrompt as offerContextPromptReal } from '../operations/context-prompt/handler.js';
 import type { Session } from './types.js';
 import { createSessionTimers, createSessionLifecycle, createResumedLifecycle } from './types.js';
 import type { PlatformClient } from '../platform/index.js';
-import { createMockFormatter } from '../test-utils/mock-formatter.js';
+import { createMockPlatform } from '../test-utils/mock-platform.js';
 import { configureAuditLog, _resetAuditLog } from '../persistence/audit-log.js';
 
 // =============================================================================
 // Test Utilities
 // =============================================================================
-
-/**
- * Create a mock platform client for testing
- */
-function createMockPlatform(overrides?: Partial<PlatformClient>): PlatformClient {
-  return {
-    platformId: 'test-platform',
-    platformType: 'mattermost',
-    displayName: 'Test Platform',
-    createPost: mock(() => Promise.resolve({ id: 'post-1', message: '', userId: 'bot' })),
-    updatePost: mock(() => Promise.resolve({ id: 'post-1', message: '', userId: 'bot' })),
-    deletePost: mock(() => Promise.resolve()),
-    addReaction: mock(() => Promise.resolve()),
-    removeReaction: mock(() => Promise.resolve()),
-    getBotUser: mock(() => Promise.resolve({ id: 'bot', username: 'testbot' })),
-    getUser: mock(() => Promise.resolve({ id: 'user-1', username: 'testuser' })),
-    isUserAllowed: mock(() => true),
-    connect: mock(() => Promise.resolve()),
-    disconnect: mock(() => Promise.resolve()),
-    onMessage: mock(() => {}),
-    onReaction: mock(() => {}),
-    getMcpConfig: mock(() => ({})),
-    createInteractivePost: mock(() => Promise.resolve({ id: 'post-1', message: '', userId: 'bot' })),
-    getChannelId: mock(() => 'channel-1'),
-    getThreadHistory: mock(() => Promise.resolve([])),
-    pinPost: mock(() => Promise.resolve()),
-    unpinPost: mock(() => Promise.resolve()),
-    getPinnedPosts: mock(() => Promise.resolve([])),
-    getPost: mock(() => Promise.resolve(null)),
-    getFormatter: mock(() => createMockFormatter()),
-    sendTyping: mock(() => Promise.resolve()),
-    getThreadLink: mock(() => 'https://example.test/thread'),
-    ...overrides,
-  } as unknown as PlatformClient;
-}
 
 const createMockSessionContext = (sessions: Map<string, Session> = new Map()) =>
   createSharedMockSessionContext(createMockPlatform, sessions);
@@ -183,7 +155,7 @@ describe('Lifecycle Module', () => {
       const sessions = new Map([['test-platform:thread-123', session]]);
       const ctx = createMockSessionContext(sessions);
 
-      await lifecycle.killSession(session, true, ctx);
+      await killSession(session, true, ctx);
 
       expect(session.claude.kill).toHaveBeenCalled();
       expect(sessions.has('test-platform:thread-123')).toBe(false);
@@ -194,7 +166,7 @@ describe('Lifecycle Module', () => {
       const sessions = new Map([['test-platform:thread-123', session]]);
       const ctx = createMockSessionContext(sessions);
 
-      await lifecycle.killSession(session, true, ctx);
+      await killSession(session, true, ctx);
 
       expect(ctx.ops.unpersistSession).toHaveBeenCalledWith('test-platform:thread-123');
     });
@@ -204,7 +176,7 @@ describe('Lifecycle Module', () => {
       const sessions = new Map([['test-platform:thread-123', session]]);
       const ctx = createMockSessionContext(sessions);
 
-      await lifecycle.killSession(session, false, ctx);
+      await killSession(session, false, ctx);
 
       expect(ctx.ops.unpersistSession).not.toHaveBeenCalled();
     });
@@ -214,7 +186,7 @@ describe('Lifecycle Module', () => {
       const sessions = new Map([['test-platform:thread-123', session]]);
       const ctx = createMockSessionContext(sessions);
 
-      await lifecycle.killSession(session, true, ctx);
+      await killSession(session, true, ctx);
 
       expect(ctx.ops.updateStickyMessage).toHaveBeenCalled();
     });
@@ -224,7 +196,7 @@ describe('Lifecycle Module', () => {
       const sessions = new Map([['test-platform:thread-123', session]]);
       const ctx = createMockSessionContext(sessions);
 
-      await lifecycle.killSession(session, true, ctx);
+      await killSession(session, true, ctx);
 
       expect(ctx.ops.stopTyping).toHaveBeenCalledWith(session);
     });
@@ -237,7 +209,7 @@ describe('Lifecycle Module', () => {
       const sessions = new Map([['test-platform:thread-123', session]]);
       const ctx = createMockSessionContext(sessions);
 
-      await lifecycle.killSession(session, true, ctx);
+      await killSession(session, true, ctx);
 
       expect(session.messageManager?.dispose).toHaveBeenCalled();
     });
@@ -253,7 +225,7 @@ describe('Lifecycle Module', () => {
       ]);
       const ctx = createMockSessionContext(sessions);
 
-      await lifecycle.killAllSessions(ctx);
+      await killAllSessions(ctx);
 
       expect(session1.claude.kill).toHaveBeenCalled();
       expect(session2.claude.kill).toHaveBeenCalled();
@@ -265,7 +237,7 @@ describe('Lifecycle Module', () => {
       const sessions = new Map([['test-platform:thread-123', session]]);
       const ctx = createMockSessionContext(sessions);
 
-      await lifecycle.killAllSessions(ctx);
+      await killAllSessions(ctx);
 
       // killAllSessions preserves state for resume, so remove should NOT be called
       expect(ctx.state.sessionStore.remove).not.toHaveBeenCalled();
@@ -280,7 +252,7 @@ describe('Lifecycle Module', () => {
       const sessions = new Map([['test-platform:thread-123', session]]);
       const ctx = createMockSessionContext(sessions);
 
-      await lifecycle.cleanupIdleSessions(
+      await cleanupIdleSessions(
         30 * 60 * 1000, // 30 min timeout
         5 * 60 * 1000,  // 5 min warning
         ctx
@@ -298,7 +270,7 @@ describe('Lifecycle Module', () => {
       const sessions = new Map([['test-platform:thread-123', session]]);
       const ctx = createMockSessionContext(sessions);
 
-      await lifecycle.cleanupIdleSessions(
+      await cleanupIdleSessions(
         30 * 60 * 1000, // 30 min timeout
         5 * 60 * 1000,  // 5 min warning
         ctx
@@ -329,7 +301,7 @@ describe('Lifecycle Module', () => {
         });
         const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
-        await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+        await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
         const text = postedText(session);
         expect(text).toContain('stopped responding');
@@ -343,7 +315,7 @@ describe('Lifecycle Module', () => {
         });
         const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
-        await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+        await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
         const text = postedText(session);
         expect(text).toContain('inactivity');
@@ -358,7 +330,7 @@ describe('Lifecycle Module', () => {
         });
         const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
-        await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+        await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
         const text = postedText(session);
         expect(text).toContain('No output');
@@ -376,7 +348,7 @@ describe('Lifecycle Module', () => {
           () => true;
         const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
-        await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+        await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
         const text = postedText(session);
         expect(text).toContain('still waiting');
@@ -394,7 +366,7 @@ describe('Lifecycle Module', () => {
             () => true;
           const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
-          await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+          await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
           const text = postedText(session);
           expect(text).toContain('still waiting');
@@ -410,7 +382,7 @@ describe('Lifecycle Module', () => {
         });
         const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
-        await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+        await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
         expect(postedText(session)).toContain('Session idle');
       });
@@ -429,7 +401,7 @@ describe('handleRateLimit (multi-account cooldown wiring)', () => {
     const session = createMockSession({ claudeAccountId: 'alice' });
     const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
-    lifecycle.handleRateLimit(
+    handleRateLimit(
       session,
       { detected: true, matched: 'usage limit reached', resetAtEpochMs: Date.now() + 60_000 },
       ctx
@@ -446,7 +418,7 @@ describe('handleRateLimit (multi-account cooldown wiring)', () => {
     const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
     const before = Date.now();
-    lifecycle.handleRateLimit(session, { detected: true, matched: 'rate_limit_error' }, ctx);
+    handleRateLimit(session, { detected: true, matched: 'rate_limit_error' }, ctx);
     const after = Date.now();
 
     const [, deadlineMs] = (ctx.ops.markClaudeAccountCooling as ReturnType<typeof mock>).mock.calls[0];
@@ -459,7 +431,7 @@ describe('handleRateLimit (multi-account cooldown wiring)', () => {
     const session = createMockSession({ claudeAccountId: undefined });
     const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
-    lifecycle.handleRateLimit(
+    handleRateLimit(
       session,
       { detected: true, matched: 'usage limit reached' },
       ctx
@@ -487,23 +459,23 @@ describe('Session State Management', () => {
 
 describe('CHAT_PLATFORM_PROMPT', () => {
   it('contains version information', () => {
-    expect(lifecycle.CHAT_PLATFORM_PROMPT).toContain('Claude Threads Version:');
+    expect(CHAT_PLATFORM_PROMPT).toContain('Claude Threads Version:');
   });
 
   it('contains user command documentation', () => {
-    expect(lifecycle.CHAT_PLATFORM_PROMPT).toContain('!stop');
-    expect(lifecycle.CHAT_PLATFORM_PROMPT).toContain('!escape');
-    expect(lifecycle.CHAT_PLATFORM_PROMPT).toContain('!invite');
-    expect(lifecycle.CHAT_PLATFORM_PROMPT).toContain('!kick');
-    expect(lifecycle.CHAT_PLATFORM_PROMPT).toContain('!cd');
-    expect(lifecycle.CHAT_PLATFORM_PROMPT).toContain('!permissions');
+    expect(CHAT_PLATFORM_PROMPT).toContain('!stop');
+    expect(CHAT_PLATFORM_PROMPT).toContain('!escape');
+    expect(CHAT_PLATFORM_PROMPT).toContain('!invite');
+    expect(CHAT_PLATFORM_PROMPT).toContain('!kick');
+    expect(CHAT_PLATFORM_PROMPT).toContain('!cd');
+    expect(CHAT_PLATFORM_PROMPT).toContain('!permissions');
   });
 
   it('does not contain session metadata instructions (now handled out-of-band)', () => {
     // Session metadata (title, description) is now generated out-of-band via quickQuery
     // so Claude no longer needs to output [SESSION_TITLE:] markers
-    expect(lifecycle.CHAT_PLATFORM_PROMPT).not.toContain('[SESSION_TITLE:');
-    expect(lifecycle.CHAT_PLATFORM_PROMPT).not.toContain('[SESSION_DESCRIPTION:');
+    expect(CHAT_PLATFORM_PROMPT).not.toContain('[SESSION_TITLE:');
+    expect(CHAT_PLATFORM_PROMPT).not.toContain('[SESSION_DESCRIPTION:');
   });
 });
 
@@ -566,7 +538,7 @@ describe('cleanupIdleSessions extended', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.cleanupIdleSessions(
+    await cleanupIdleSessions(
       30 * 60 * 1000, // 30 min timeout
       5 * 60 * 1000,  // 5 min warning
       ctx
@@ -589,7 +561,7 @@ describe('cleanupIdleSessions extended', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.cleanupIdleSessions(
+    await cleanupIdleSessions(
       30 * 60 * 1000,
       5 * 60 * 1000,
       ctx
@@ -611,7 +583,7 @@ describe('cleanupIdleSessions extended', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.cleanupIdleSessions(
+    await cleanupIdleSessions(
       30 * 60 * 1000,
       5 * 60 * 1000,
       ctx
@@ -631,7 +603,7 @@ describe('cleanupIdleSessions extended', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.cleanupIdleSessions(
+    await cleanupIdleSessions(
       30 * 60 * 1000,
       5 * 60 * 1000,
       ctx
@@ -646,7 +618,7 @@ describe('cleanupIdleSessions extended', () => {
     const ctx = createMockSessionContext(sessions);
 
     // Should not throw
-    await lifecycle.cleanupIdleSessions(30000, 5000, ctx);
+    await cleanupIdleSessions(30000, 5000, ctx);
 
     expect(sessions.size).toBe(0);
   });
@@ -665,7 +637,7 @@ describe('cleanupIdleSessions extended', () => {
       sessionHeader: 'full', stickyMessage: 'full', lifecycle: 'hidden',
     });
 
-    await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+    await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
     expect(sessions.has('test-platform:thread-123')).toBe(true); // not killed, just warned-or-not
     expect(session.platform.createPost).not.toHaveBeenCalled();
@@ -679,7 +651,7 @@ describe('cleanupIdleSessions extended', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+    await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
     expect(session.platform.createPost).toHaveBeenCalled();
   });
@@ -700,7 +672,7 @@ describe('cleanupIdleSessions extended', () => {
       sessionHeader: 'full', stickyMessage: 'full', lifecycle: 'hidden',
     });
 
-    await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+    await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
     expect(session.platform.createPost).not.toHaveBeenCalled();
     // It really did time out, so the silence is the gate and not a no-op.
@@ -716,7 +688,7 @@ describe('cleanupIdleSessions extended', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+    await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
     expect(session.platform.createPost).toHaveBeenCalled();
   });
@@ -738,7 +710,7 @@ describe('cleanupIdleSessions extended', () => {
       sessionHeader: 'full', stickyMessage: 'full', lifecycle: 'full', lifecycleDelivery: 'reaction',
     });
 
-    await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+    await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
     expect(session.platform.createPost).not.toHaveBeenCalled();
     expect(session.platform.addReaction).toHaveBeenCalledWith('reply-1', 'hourglass_flowing_sand');
@@ -746,7 +718,7 @@ describe('cleanupIdleSessions extended', () => {
     expect(ctx.ops.registerPost).toHaveBeenCalledWith('reply-1', session);
 
     session.lastActivityAt = new Date(Date.now() - 40 * 60 * 1000);
-    await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+    await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
     expect(session.platform.updatePost).not.toHaveBeenCalled();
     expect(session.platform.addReaction).toHaveBeenCalledWith('reply-1', 'alarm_clock');
@@ -768,7 +740,7 @@ describe('cleanupIdleSessions extended', () => {
       sessionHeader: 'full', stickyMessage: 'full', lifecycle: 'full', lifecycleDelivery: 'dedup',
     });
 
-    await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
+    await cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
 
     expect(session.platform.createPost).not.toHaveBeenCalled();
     expect(session.platform.updatePost).toHaveBeenCalledWith('timeout-1', expect.stringContaining('Session timed out'));
@@ -785,7 +757,7 @@ describe('killSession edge cases', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.killSession(session, true, ctx);
+    await killSession(session, true, ctx);
 
     // Session should be removed and timers cleared
     expect(sessions.has('test-platform:thread-123')).toBe(false);
@@ -796,7 +768,7 @@ describe('killSession edge cases', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.killSession(session, true, ctx);
+    await killSession(session, true, ctx);
 
     expect(ctx.ops.emitSessionRemove).toHaveBeenCalledWith('test-platform:thread-123');
   });
@@ -810,7 +782,7 @@ describe('killSession edge cases', () => {
     const { keepAlive } = await import('../utils/keep-alive.js');
     const initialCount = keepAlive.getSessionCount();
 
-    await lifecycle.killSession(session, true, ctx);
+    await killSession(session, true, ctx);
 
     // Count should have decremented (or stayed at 0 if already 0)
     expect(keepAlive.getSessionCount()).toBeLessThanOrEqual(initialCount);
@@ -824,7 +796,7 @@ describe('killAllSessions edge cases', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.killAllSessions(ctx);
+    await killAllSessions(ctx);
 
     expect(sessions.size).toBe(0);
   });
@@ -834,7 +806,7 @@ describe('killAllSessions edge cases', () => {
     const ctx = createMockSessionContext(sessions);
 
     // Should not throw
-    await lifecycle.killAllSessions(ctx);
+    await killAllSessions(ctx);
 
     expect(sessions.size).toBe(0);
   });
@@ -844,7 +816,7 @@ describe('killAllSessions edge cases', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.killAllSessions(ctx);
+    await killAllSessions(ctx);
 
     // Claude CLI kill should be called
     expect(session.claude.kill).toHaveBeenCalled();
@@ -861,7 +833,7 @@ describe('sendFollowUp', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.sendFollowUp(session, 'New message', undefined, ctx, 'user', 'User Name');
+    await sendFollowUp(session, 'New message', undefined, ctx, 'user', 'User Name');
 
     // Should have delegated to handleUserMessage
     expect(mockMsgManager.handleUserMessage).toHaveBeenCalledWith('New message', undefined, 'user', 'User Name');
@@ -874,7 +846,7 @@ describe('sendFollowUp', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.sendFollowUp(session, 'New message', undefined, ctx, 'user');
+    await sendFollowUp(session, 'New message', undefined, ctx, 'user');
 
     // Should not have called handleUserMessage (early return)
     const mockMsgManager = session.messageManager as any;
@@ -890,7 +862,7 @@ describe('sendFollowUp', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.sendFollowUp(session, 'New message', undefined, ctx, 'user');
+    await sendFollowUp(session, 'New message', undefined, ctx, 'user');
 
     expect(session.messageCount).toBe(6);
   });
@@ -903,7 +875,7 @@ describe('handleExit', () => {
     const ctx = createMockSessionContext(sessions);
 
     // handleExit should return early for cancelled sessions
-    await lifecycle.handleExit('test-platform:thread-123', 1, ctx);
+    await handleExit('test-platform:thread-123', 1, ctx);
 
     // persistSession should NOT be called for cancelled sessions
     // (cancelled sessions are handled by killSession, not handleExit)
@@ -916,7 +888,7 @@ describe('handleExit', () => {
     const ctx = createMockSessionContext(sessions);
 
     // Should not throw when session doesn't exist
-    await lifecycle.handleExit('nonexistent-session', 1, ctx);
+    await handleExit('nonexistent-session', 1, ctx);
 
     expect(ctx.ops.persistSession).not.toHaveBeenCalled();
   });
@@ -926,7 +898,7 @@ describe('handleExit', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit('test-platform:thread-123', 1, ctx);
+    await handleExit('test-platform:thread-123', 1, ctx);
 
     expect(ctx.ops.persistSession).not.toHaveBeenCalled();
     expect(ctx.ops.unpersistSession).not.toHaveBeenCalled();
@@ -943,7 +915,7 @@ describe('handleExit', () => {
 // startSession directly requires mocking the Claude CLI spawn, which is complex.
 // The fix is verified by:
 // 1. manager.ts startSessionWithWorktree passes { ...options, skipWorktreePrompt: true }
-// 2. lifecycle.ts startSession checks options.skipWorktreePrompt before shouldPromptForWorktree
+// 2. start.ts startSession checks options.skipWorktreePrompt before shouldPromptForWorktree
 // See src/session/manager.ts:1280 and src/session/lifecycle.ts:692
 
 describe('attemptMetadataFetch', () => {
@@ -1114,7 +1086,7 @@ function createExitTestSession(overrides: Partial<Session> & {
 describe('handleExit', () => {
   it('is a no-op when session is not found', async () => {
     const ctx = createMockSessionContext(new Map());
-    await expect(lifecycle.handleExit('test-platform:missing', 0, ctx)).resolves.toBeUndefined();
+    await expect(handleExit('test-platform:missing', 0, ctx)).resolves.toBeUndefined();
     expect(ctx.ops.updateStickyMessage).not.toHaveBeenCalled();
   });
 
@@ -1123,7 +1095,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 0, ctx);
+    await handleExit(session.sessionId, 0, ctx);
     expect(session.lifecycle.state).toBe('active');
     expect(sessions.has(session.sessionId)).toBe(true);
     expect(ctx.ops.updateStickyMessage).not.toHaveBeenCalled();
@@ -1134,7 +1106,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 137, ctx);
+    await handleExit(session.sessionId, 137, ctx);
     // killSession handles cleanup; handleExit just returns.
     expect(ctx.ops.updateStickyMessage).not.toHaveBeenCalled();
     expect(ctx.ops.unpersistSession).not.toHaveBeenCalled();
@@ -1146,7 +1118,7 @@ describe('handleExit', () => {
     const ctx = createMockSessionContext(sessions);
     (ctx.state as { isShuttingDown: boolean }).isShuttingDown = true;
 
-    await lifecycle.handleExit(session.sessionId, 0, ctx);
+    await handleExit(session.sessionId, 0, ctx);
     expect(ctx.ops.unpersistSession).not.toHaveBeenCalled();
   });
 
@@ -1159,7 +1131,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 0, ctx);
+    await handleExit(session.sessionId, 0, ctx);
 
     expect(session.lifecycle.state).toBe('paused');
     expect(ctx.ops.persistSession).toHaveBeenCalled();
@@ -1177,7 +1149,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 0, ctx);
+    await handleExit(session.sessionId, 0, ctx);
     expect(ctx.ops.persistSession).not.toHaveBeenCalled();
   });
 
@@ -1186,7 +1158,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 1, ctx);
+    await handleExit(session.sessionId, 1, ctx);
     expect(sessions.has(session.sessionId)).toBe(false);
     expect(ctx.ops.updateStickyMessage).toHaveBeenCalled();
   });
@@ -1199,7 +1171,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 1, ctx);
+    await handleExit(session.sessionId, 1, ctx);
 
     expect(session.messageManager?.dispose).toHaveBeenCalled();
   });
@@ -1214,7 +1186,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 2, ctx);
+    await handleExit(session.sessionId, 2, ctx);
     expect(ctx.ops.unpersistSession).toHaveBeenCalledWith(session.sessionId);
     expect(ctx.ops.persistSession).not.toHaveBeenCalled();
   });
@@ -1227,7 +1199,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 1, ctx);
+    await handleExit(session.sessionId, 1, ctx);
     expect(session.lifecycle.resumeFailCount).toBe(3);
     expect(ctx.ops.unpersistSession).toHaveBeenCalledWith(session.sessionId);
   });
@@ -1242,7 +1214,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 1, ctx);
+    await handleExit(session.sessionId, 1, ctx);
     expect(session.lifecycle.resumeFailCount).toBe(1);
     expect(ctx.ops.persistSession).toHaveBeenCalled();
     expect(ctx.ops.unpersistSession).not.toHaveBeenCalled();
@@ -1253,7 +1225,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 0, ctx);
+    await handleExit(session.sessionId, 0, ctx);
     expect(ctx.ops.unpersistSession).toHaveBeenCalledWith(session.sessionId);
     expect(sessions.has(session.sessionId)).toBe(false);
   });
@@ -1263,7 +1235,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 137, ctx);
+    await handleExit(session.sessionId, 137, ctx);
     expect(ctx.ops.unpersistSession).not.toHaveBeenCalled();
     expect(sessions.has(session.sessionId)).toBe(false);
   });
@@ -1280,7 +1252,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 0, ctx);
+    await handleExit(session.sessionId, 0, ctx);
     expect(ctx.ops.unregisterWorktreeUser).toHaveBeenCalledWith('/tmp/wt/abc', session.sessionId);
   });
 
@@ -1294,7 +1266,7 @@ describe('handleExit', () => {
     const ctx = createMockSessionContext(sessions);
 
     const replacedCli = { isPermanentFailure: () => false } as any;
-    await lifecycle.handleExit(session.sessionId, 0, ctx, replacedCli);
+    await handleExit(session.sessionId, 0, ctx, replacedCli);
 
     expect(sessions.has(session.sessionId)).toBe(true);
     expect(ctx.ops.unpersistSession).not.toHaveBeenCalled();
@@ -1306,7 +1278,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 0, ctx, session.claude);
+    await handleExit(session.sessionId, 0, ctx, session.claude);
 
     expect(sessions.has(session.sessionId)).toBe(false);
     expect(ctx.ops.unpersistSession).toHaveBeenCalledWith(session.sessionId);
@@ -1321,7 +1293,7 @@ describe('handleExit', () => {
     const sessions = new Map([[session.sessionId, session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit(session.sessionId, 42, ctx);
+    await handleExit(session.sessionId, 42, ctx);
     const posts = (mockCreatePost as any).mock.calls.map((c: any[]) => c[0]);
     expect(posts.some((msg: string) => msg.includes('[Exited: 42]'))).toBe(true);
   });
@@ -1344,7 +1316,7 @@ describe('handleExit', () => {
         sessionHeader: 'full', stickyMessage: 'full', lifecycle: 'hidden', lifecycleDelivery,
       });
 
-      await lifecycle.handleExit(session.sessionId, 42, ctx);
+      await handleExit(session.sessionId, 42, ctx);
 
       const posts = (mockCreatePost as any).mock.calls.map((c: any[]) => c[0]);
       expect(posts.some((msg: string) => msg.includes('[Exited: 42]'))).toBe(true);
@@ -1361,18 +1333,18 @@ describe('handleExit', () => {
 
 describe('resolveSessionHeaderMode', () => {
   it('returns full when configured is undefined (platform never registered overhead)', () => {
-    expect(lifecycle.resolveSessionHeaderMode(undefined, 'thread-1', 'mm')).toBe('full');
+    expect(resolveSessionHeaderMode(undefined, 'thread-1', 'mm')).toBe('full');
   });
 
   it('passes full and minimal through unchanged regardless of replyToPostId', () => {
-    expect(lifecycle.resolveSessionHeaderMode('full', 'thread-1', 'mm')).toBe('full');
-    expect(lifecycle.resolveSessionHeaderMode('full', undefined, 'mm')).toBe('full');
-    expect(lifecycle.resolveSessionHeaderMode('minimal', 'thread-1', 'mm')).toBe('minimal');
-    expect(lifecycle.resolveSessionHeaderMode('minimal', undefined, 'mm')).toBe('minimal');
+    expect(resolveSessionHeaderMode('full', 'thread-1', 'mm')).toBe('full');
+    expect(resolveSessionHeaderMode('full', undefined, 'mm')).toBe('full');
+    expect(resolveSessionHeaderMode('minimal', 'thread-1', 'mm')).toBe('minimal');
+    expect(resolveSessionHeaderMode('minimal', undefined, 'mm')).toBe('minimal');
   });
 
   it('honors hidden when a replyToPostId is supplied', () => {
-    expect(lifecycle.resolveSessionHeaderMode('hidden', 'thread-1', 'mm')).toBe('hidden');
+    expect(resolveSessionHeaderMode('hidden', 'thread-1', 'mm')).toBe('hidden');
   });
 
   it('downgrades hidden to minimal when replyToPostId is missing (defensive fallback)', () => {
@@ -1380,8 +1352,8 @@ describe('resolveSessionHeaderMode', () => {
     // this branch only fires for a programmer-error caller. Verify the
     // downgrade so the user does NOT silently get the full table they
     // explicitly hid.
-    expect(lifecycle.resolveSessionHeaderMode('hidden', undefined, 'mm')).toBe('minimal');
-    expect(lifecycle.resolveSessionHeaderMode('hidden', '', 'mm')).toBe('minimal');
+    expect(resolveSessionHeaderMode('hidden', undefined, 'mm')).toBe('minimal');
+    expect(resolveSessionHeaderMode('hidden', '', 'mm')).toBe('minimal');
   });
 });
 
@@ -1405,7 +1377,7 @@ describe('authorization gate at sinks (#388)', () => {
       const ctx = createMockSessionContext(sessions);
       (ctx.state.platforms as Map<string, PlatformClient>).set('test-platform', platform);
 
-      await lifecycle.startSession(
+      await startSession(
         { prompt: 'do something' },
         'jonas.gn',
         'Jonas',
@@ -1429,7 +1401,7 @@ describe('authorization gate at sinks (#388)', () => {
       const ctx = createMockSessionContext(sessions);
       (ctx.state.platforms as Map<string, PlatformClient>).set('test-platform', platform);
 
-      await lifecycle.startSession(
+      await startSession(
         { prompt: 'do something' },
         'alice',
         'Alice',
@@ -1448,7 +1420,7 @@ describe('authorization gate at sinks (#388)', () => {
       const ctx = createMockSessionContext(sessions);
       (ctx.state.platforms as Map<string, PlatformClient>).set('test-platform', platform);
 
-      await lifecycle.startSession(
+      await startSession(
         { prompt: 'do something' },
         'anyone',
         'Anyone',
@@ -1471,7 +1443,7 @@ describe('authorization gate at sinks (#388)', () => {
       });
       const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
-      await lifecycle.sendFollowUp(session, 'do it', undefined, ctx, 'jonas.gn');
+      await sendFollowUp(session, 'do it', undefined, ctx, 'jonas.gn');
 
       expect(mockMsgManager.handleUserMessage).not.toHaveBeenCalled();
     });
@@ -1485,7 +1457,7 @@ describe('authorization gate at sinks (#388)', () => {
       });
       const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
-      await lifecycle.sendFollowUp(session, 'do it', undefined, ctx, 'invited');
+      await sendFollowUp(session, 'do it', undefined, ctx, 'invited');
 
       expect(mockMsgManager.handleUserMessage).toHaveBeenCalled();
     });
@@ -1499,7 +1471,7 @@ describe('authorization gate at sinks (#388)', () => {
       });
       const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
 
-      await lifecycle.sendFollowUp(session, '/context', undefined, ctx, undefined, undefined, {
+      await sendFollowUp(session, '/context', undefined, ctx, undefined, undefined, {
         system: true,
       });
 
@@ -1559,7 +1531,7 @@ describe('authorization gate at sinks (#388)', () => {
     it('a restart-triggered resume does not promise the interrupted work continued', async () => {
       const { ctx, platform } = bootContext();
 
-      await lifecycle.resumeSession(bootState() as never, ctx);  // no resumedBy: the daemon did this
+      await resumeSession(bootState() as never, ctx);  // no resumedBy: the daemon did this
 
       const notice = notices(platform).at(-1) as string;
       expect(notice).toBeDefined();
@@ -1570,7 +1542,7 @@ describe('authorization gate at sinks (#388)', () => {
     it('a person-triggered resume still says the work continues, because their message follows', async () => {
       const { ctx, platform } = bootContext();
 
-      await lifecycle.resumeSession(bootState({ threadId: 'thread-asked' }) as never, ctx, 'alice');
+      await resumeSession(bootState({ threadId: 'thread-asked' }) as never, ctx, 'alice');
 
       const notice = notices(platform).at(-1) as string;
       expect(notice).toContain('continue where you left off');
@@ -1583,7 +1555,7 @@ describe('authorization gate at sinks (#388)', () => {
       // bot never stopped (Codex review).
       const { ctx, platform } = bootContext();
 
-      await lifecycle.resumeSession(bootState({ threadId: 'thread-toggle' }) as never, ctx, undefined, 'platform-enabled');
+      await resumeSession(bootState({ threadId: 'thread-toggle' }) as never, ctx, undefined, 'platform-enabled');
 
       const notice = notices(platform).at(-1) as string;
       expect(notice).not.toContain('restart');
@@ -1597,7 +1569,7 @@ describe('authorization gate at sinks (#388)', () => {
       // same wording before, and both were wrong for a restart.
       const { ctx, platform } = bootContext();
 
-      await lifecycle.resumeSession(
+      await resumeSession(
         bootState({ threadId: 'thread-paused-post', lifecyclePostId: 'post-9' }) as never,
         ctx,
       );
@@ -1615,7 +1587,7 @@ describe('authorization gate at sinks (#388)', () => {
 
       it('is reported in a new post, also when there is a shutdown post to edit', async () => {
         const { ctx, platform } = bootContext();
-        await lifecycle.resumeSession(bootState({ threadId: 'thread-cut', openTurnAt, lifecyclePostId: 'post-9' }) as never, ctx);
+        await resumeSession(bootState({ threadId: 'thread-cut', openTurnAt, lifecyclePostId: 'post-9' }) as never, ctx);
         expect(cutOffPosts(platform)).toHaveLength(1);
         expect(cutOffPosts(platform)[0]).toContain('the bot stopped');
       });
@@ -1624,20 +1596,20 @@ describe('authorization gate at sinks (#388)', () => {
         const { ctx, platform } = bootContext();
         const overhead = ctx.ops.getPlatformOverhead('test-platform');
         ctx.ops.getPlatformOverhead = mock(() => ({ ...overhead, lifecycle: 'hidden' as const }));
-        await lifecycle.resumeSession(bootState({ threadId: 'thread-cut-quiet', openTurnAt }) as never, ctx);
+        await resumeSession(bootState({ threadId: 'thread-cut-quiet', openTurnAt }) as never, ctx);
         expect(notices(platform)).toHaveLength(0);
         expect(cutOffPosts(platform)).toHaveLength(1);
       });
 
       it('names the platform toggle, not a bot stop', async () => {
         const { ctx, platform } = bootContext();
-        await lifecycle.resumeSession(bootState({ threadId: 'thread-cut-toggle', openTurnAt }) as never, ctx, undefined, 'platform-enabled');
+        await resumeSession(bootState({ threadId: 'thread-cut-toggle', openTurnAt }) as never, ctx, undefined, 'platform-enabled');
         expect(cutOffPosts(platform)[0]).toContain('platform was disabled');
       });
 
       it('is not mentioned when no turn was open', async () => {
         const { ctx, platform } = bootContext();
-        await lifecycle.resumeSession(bootState({ threadId: 'thread-idle' }) as never, ctx);
+        await resumeSession(bootState({ threadId: 'thread-idle' }) as never, ctx);
         expect(cutOffPosts(platform)).toHaveLength(0);
       });
     });
@@ -1698,7 +1670,7 @@ describe('authorization gate at sinks (#388)', () => {
     it('does not resume for an unauthorized user (no Claude account acquired)', async () => {
       const ctx = contextWithPersisted(persistedState());
 
-      await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'jonas.gn', 'test-platform');
+      await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'jonas.gn', 'test-platform');
 
       // resumeSession (reached only past the gate) acquires a Claude account.
       expect(ctx.ops.acquireClaudeAccount).not.toHaveBeenCalled();
@@ -1707,7 +1679,7 @@ describe('authorization gate at sinks (#388)', () => {
     it('proceeds past the gate for the session owner', async () => {
       const ctx = contextWithPersisted(persistedState());
 
-      await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
+      await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
 
       // Owner clears the gate, so resumeSession runs and acquires an account.
       expect(ctx.ops.acquireClaudeAccount).toHaveBeenCalled();
@@ -1718,7 +1690,7 @@ describe('authorization gate at sinks (#388)', () => {
         persistedState({ sessionAllowedUsers: ['alice', 'invited'] }),
       );
 
-      await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'invited', 'test-platform');
+      await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'invited', 'test-platform');
 
       expect(ctx.ops.acquireClaudeAccount).toHaveBeenCalled();
     });
@@ -1734,7 +1706,7 @@ describe('authorization gate at sinks (#388)', () => {
       });
       const platform = (ctx.state.platforms as Map<string, PlatformClient>).get('test-platform')!;
 
-      await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
+      await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
 
       expect(ctx.ops.acquireClaudeAccount).toHaveBeenCalled();  // it really did resume
       const created = (platform.createPost as any).mock.calls.map((c: unknown[]) => String(c[0]));
@@ -1745,7 +1717,7 @@ describe('authorization gate at sinks (#388)', () => {
       const ctx = contextWithPersisted(persistedState());
       const platform = (ctx.state.platforms as Map<string, PlatformClient>).get('test-platform')!;
 
-      await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
+      await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
 
       const created = (platform.createPost as any).mock.calls.map((c: unknown[]) => String(c[0]));
       expect(created.some((t: string) => t.includes('Session resumed'))).toBe(true);
@@ -1772,7 +1744,7 @@ describe('authorization gate at sinks (#388)', () => {
       );
 
       // Alice is authorized on platform-a; the message arrives on platform-b.
-      await lifecycle.resumePausedSession('shared-thread', 'continue', undefined, ctx, 'alice', 'platform-b');
+      await resumePausedSession('shared-thread', 'continue', undefined, ctx, 'alice', 'platform-b');
 
       // Scoped out: no session resolves for platform-b, so nothing is resumed.
       // (Without the platformId scope, platform-a's session would be found and
@@ -1823,7 +1795,7 @@ describe('authorization gate at sinks (#388)', () => {
         persistedState({ isPaused: true, cleanedAt: new Date().toISOString(), endReason: 'stale' }),
       );
 
-      await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
+      await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
 
       // Before the fix this returned at "No persisted session found".
       expect(ctx.ops.acquireClaudeAccount).toHaveBeenCalled();
@@ -1833,7 +1805,7 @@ describe('authorization gate at sinks (#388)', () => {
       const state = persistedState({ isPaused: true, cleanedAt: new Date().toISOString(), endReason: 'stale' });
       const ctx = contextWithTombstone(state);
 
-      await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
+      await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
 
       // Leaving `cleanedAt` set would put the record straight back into the
       // state where load() hides it — reviving the thread for exactly one
@@ -1847,7 +1819,7 @@ describe('authorization gate at sinks (#388)', () => {
       const state = persistedState({ isPaused: true, cleanedAt: new Date().toISOString(), endReason: 'stale' });
       const ctx = contextWithTombstone(state);
 
-      await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
+      await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
 
       const saved = (ctx.state.sessionStore.save as any).mock.calls
         .find(([id]: [string]) => id === 'test-platform:thread-paused');
@@ -1864,7 +1836,7 @@ describe('authorization gate at sinks (#388)', () => {
       const state = persistedState({ isPaused: true, cleanedAt: new Date().toISOString(), endReason: 'stale' });
       const ctx = contextWithTombstone(state);
 
-      await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'jonas.gn', 'test-platform');
+      await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'jonas.gn', 'test-platform');
 
       expect((state as { cleanedAt?: string }).cleanedAt).toBeDefined();
       expect(ctx.state.sessionStore.save).not.toHaveBeenCalled();
@@ -1878,7 +1850,7 @@ describe('authorization gate at sinks (#388)', () => {
         persistedState({ isPaused: true, cleanedAt: new Date().toISOString(), endReason: 'stale' }),
       );
 
-      await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'jonas.gn', 'test-platform');
+      await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'jonas.gn', 'test-platform');
 
       expect(ctx.ops.acquireClaudeAccount).not.toHaveBeenCalled();
     });
@@ -1889,21 +1861,21 @@ describe('resumeSessionHeaderMode', () => {
   it('honors the persisted mode when present', () => {
     // Even if the platform config has flipped back to 'full' since the
     // session was started, the user's original choice wins on resume.
-    expect(lifecycle.resumeSessionHeaderMode('hidden', 'full')).toBe('hidden');
-    expect(lifecycle.resumeSessionHeaderMode('minimal', 'full')).toBe('minimal');
-    expect(lifecycle.resumeSessionHeaderMode('full', 'hidden')).toBe('full');
+    expect(resumeSessionHeaderMode('hidden', 'full')).toBe('hidden');
+    expect(resumeSessionHeaderMode('minimal', 'full')).toBe('minimal');
+    expect(resumeSessionHeaderMode('full', 'hidden')).toBe('full');
   });
 
   it('falls back to platform config when persisted is missing (old sessions.json)', () => {
     // Backward compat: pre-PR-384 sessions.json files have no
     // sessionHeaderMode — they should pick up whatever the platform is
     // currently set to.
-    expect(lifecycle.resumeSessionHeaderMode(undefined, 'minimal')).toBe('minimal');
-    expect(lifecycle.resumeSessionHeaderMode(undefined, 'hidden')).toBe('hidden');
+    expect(resumeSessionHeaderMode(undefined, 'minimal')).toBe('minimal');
+    expect(resumeSessionHeaderMode(undefined, 'hidden')).toBe('hidden');
   });
 
   it('falls back to full when both are missing (legacy + unconfigured platform)', () => {
-    expect(lifecycle.resumeSessionHeaderMode(undefined, undefined)).toBe('full');
+    expect(resumeSessionHeaderMode(undefined, undefined)).toBe('full');
   });
 });
 
@@ -1933,7 +1905,7 @@ describe('resumeSession backward compatibility', () => {
     // emitSessionAdd fires with the rebuilt Session after registration and
     // before the spawn attempt, so the assertion holds even though
     // claude.start() fails and rolls the session back in this mock harness.
-    await lifecycle.resumeSession(legacyState as never, ctx);
+    await resumeSession(legacyState as never, ctx);
 
     const calls = (ctx.ops.emitSessionAdd as ReturnType<typeof mock>).mock.calls;
     expect(calls.length).toBeGreaterThan(0);
@@ -1955,7 +1927,7 @@ describe('userAttribution flag seeding', () => {
     }
     (ctx.state.platforms as Map<string, PlatformClient>).set('test-platform', platform);
 
-    await lifecycle.startSession(
+    await startSession(
       { prompt: 'do something' }, 'alice', 'Alice', 'thread-new', 'test-platform', ctx,
     );
 
@@ -1999,7 +1971,7 @@ describe('userAttribution flag seeding', () => {
   it('seeds userAttribution from persisted state on resume', async () => {
     const ctx = resumeCtx({ userAttribution: true });
 
-    await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
+    await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
 
     const added = (ctx.ops.emitSessionAdd as any).mock.calls[0]?.[0] as Session;
     expect(added.userAttribution).toBe(true);
@@ -2008,7 +1980,7 @@ describe('userAttribution flag seeding', () => {
   it('reads absent persisted userAttribution as false (pre-flag sessions.json)', async () => {
     const ctx = resumeCtx({});
 
-    await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
+    await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'alice', 'test-platform');
 
     const added = (ctx.ops.emitSessionAdd as any).mock.calls[0]?.[0] as Session;
     expect(added.userAttribution).toBe(false);
@@ -2049,7 +2021,7 @@ describe('resumePausedSession sender attribution (regression)', () => {
       }]]),
     );
 
-    await lifecycle.resumePausedSession('thread-paused', 'continue', undefined, ctx, 'bob', 'test-platform');
+    await resumePausedSession('thread-paused', 'continue', undefined, ctx, 'bob', 'test-platform');
 
     expect(mockMsgManager.handleUserMessage).toHaveBeenCalledTimes(1);
     const sender = (mockMsgManager.handleUserMessage as any).mock.calls[0][2];
@@ -2097,7 +2069,7 @@ describe('decision-bridge listener wiring', () => {
     (ctx.config as { workingDir: string }).workingDir = '/tmp';
     (ctx.state.platforms as Map<string, PlatformClient>).set('test-platform', platform);
 
-    await lifecycle.startSession(
+    await startSession(
       { prompt: 'do something' },
       'alice',
       'Alice',
@@ -2229,7 +2201,7 @@ describe('resumeSession with direct channel mode', () => {
     const ctx = createMockSessionContext(new Map());
     (ctx.state.platforms as Map<string, unknown>).set('test-platform', platform);
 
-    await lifecycle.resumeSession(dcmState('dcm:test-platform'), ctx);
+    await resumeSession(dcmState('dcm:test-platform'), ctx);
 
     // The synthetic id must never be looked up as a post, and resume must
     // get past the thread-existence gate to account acquisition. (Later
@@ -2244,7 +2216,7 @@ describe('resumeSession with direct channel mode', () => {
     const ctx = createMockSessionContext(new Map());
     (ctx.state.platforms as Map<string, unknown>).set('test-platform', platform);
 
-    await lifecycle.resumeSession(dcmState('dcm:test-platform'), ctx);
+    await resumeSession(dcmState('dcm:test-platform'), ctx);
 
     expect(ctx.state.sessionStore.remove).toHaveBeenCalledWith('test-platform:dcm:test-platform');
     expect(ctx.ops.acquireClaudeAccount).not.toHaveBeenCalled();
@@ -2255,18 +2227,18 @@ describe('resumeSession with direct channel mode', () => {
     const ctx = createMockSessionContext(new Map());
     (ctx.state.platforms as Map<string, unknown>).set('test-platform', platform);
 
-    await lifecycle.resumeSession(dcmState('a1b2c3realthread'), ctx);
+    await resumeSession(dcmState('a1b2c3realthread'), ctx);
 
     expect(ctx.state.sessionStore.remove).toHaveBeenCalledWith('test-platform:a1b2c3realthread');
     expect(ctx.ops.acquireClaudeAccount).not.toHaveBeenCalled();
   });
 });
 
-describe('_inFlightSessionStarts (start dedup and retry hand-off)', () => {
+describe('inFlightSessionStarts (start dedup and retry hand-off)', () => {
   const KEY = 'test-platform:thread-123';
 
   afterEach(() => {
-    lifecycle._inFlightSessionStarts.delete(KEY);
+    inFlightSessionStarts.delete(KEY);
   });
 
   it('delivers a message arriving during an in-flight start as a follow-up', async () => {
@@ -2277,9 +2249,9 @@ describe('_inFlightSessionStarts (start dedup and retry hand-off)', () => {
 
     // A start for this key is in flight and succeeds.
     let resolveStart!: () => void;
-    lifecycle._inFlightSessionStarts.set(KEY, new Promise<void>((res) => { resolveStart = res; }));
+    inFlightSessionStarts.set(KEY, new Promise<void>((res) => { resolveStart = res; }));
 
-    const call = lifecycle.startSession(
+    const call = startSession(
       { prompt: 'queued while starting' },
       'user',
       'User Name',
@@ -2315,15 +2287,15 @@ describe('_inFlightSessionStarts (start dedup and retry hand-off)', () => {
     // Simulates the OTHER waiter: on failure it synchronously registers its
     // retry, which succeeds shortly after and registers the session.
     const handoff = firstAttempt.catch(() => {
-      lifecycle._inFlightSessionStarts.set(KEY, retryAttempt);
+      inFlightSessionStarts.set(KEY, retryAttempt);
       setTimeout(() => {
         sessions.set(KEY, session);
         resolveRetry();
       }, 10);
     });
 
-    lifecycle._inFlightSessionStarts.set(KEY, firstAttempt);
-    const call = lifecycle.startSession(
+    inFlightSessionStarts.set(KEY, firstAttempt);
+    const call = startSession(
       { prompt: 'queued behind retry' },
       'user',
       'User Name',
@@ -2355,10 +2327,10 @@ describe('_inFlightSessionStarts (start dedup and retry hand-off)', () => {
     const ctx = createMockSessionContext(sessions);
 
     // Session is registered, Claude still coming up, start in flight.
-    lifecycle._inFlightSessionStarts.set(session.sessionId, new Promise<void>(() => {}));
+    inFlightSessionStarts.set(session.sessionId, new Promise<void>(() => {}));
     setTimeout(() => { running = true; }, 300);
 
-    await lifecycle.sendFollowUp(session, 'early message', undefined, ctx, 'user', 'User Name');
+    await sendFollowUp(session, 'early message', undefined, ctx, 'user', 'User Name');
 
     expect(mockMsgManager.handleUserMessage).toHaveBeenCalledWith(
       'early message',
@@ -2366,7 +2338,7 @@ describe('_inFlightSessionStarts (start dedup and retry hand-off)', () => {
       'user',
       'User Name'
     );
-    lifecycle._inFlightSessionStarts.delete(session.sessionId);
+    inFlightSessionStarts.delete(session.sessionId);
   });
 });
 
@@ -2439,7 +2411,7 @@ describe('session end audit causes', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.cleanupIdleSessions(1_000, 500, ctx);
+    await cleanupIdleSessions(1_000, 500, ctx);
 
     expectSingleEndCause('timeout');
   });
@@ -2449,7 +2421,7 @@ describe('session end audit causes', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit('test-platform:thread-123', 2, ctx);
+    await handleExit('test-platform:thread-123', 2, ctx);
 
     expectSingleEndCause('exit:2');
   });
@@ -2459,7 +2431,7 @@ describe('session end audit causes', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit('test-platform:thread-123', 0, ctx);
+    await handleExit('test-platform:thread-123', 0, ctx);
 
     expectSingleEndCause('exit');
   });
@@ -2469,7 +2441,7 @@ describe('session end audit causes', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit('test-platform:thread-123', null as unknown as number, ctx);
+    await handleExit('test-platform:thread-123', null as unknown as number, ctx);
 
     expectSingleEndCause('exit');
   });
@@ -2479,7 +2451,7 @@ describe('session end audit causes', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.killSession(session, true, ctx);
+    await killSession(session, true, ctx);
 
     expectSingleEndCause('kill');
   });
@@ -2493,7 +2465,7 @@ describe('session end audit causes', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit('test-platform:thread-123', 0, ctx);
+    await handleExit('test-platform:thread-123', 0, ctx);
 
     expectSingleEndCause('pause');
   });
@@ -2504,7 +2476,7 @@ describe('session end audit causes', () => {
     const ctx = createMockSessionContext(sessions);
     (ctx.state as { isShuttingDown: boolean }).isShuttingDown = true;
 
-    await lifecycle.handleExit('test-platform:thread-123', 0, ctx);
+    await handleExit('test-platform:thread-123', 0, ctx);
 
     expectSingleEndCause('shutdown');
   });
@@ -2514,7 +2486,7 @@ describe('session end audit causes', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.handleExit('test-platform:thread-123', 1, ctx);
+    await handleExit('test-platform:thread-123', 1, ctx);
 
     expectSingleEndCause('early-exit');
   });
@@ -2524,7 +2496,7 @@ describe('session end audit causes', () => {
     const sessions = new Map([['test-platform:thread-123', session]]);
     const ctx = createMockSessionContext(sessions);
 
-    await lifecycle.killAllSessions(ctx);
+    await killAllSessions(ctx);
 
     expectSingleEndCause('kill');
   });
@@ -2578,7 +2550,7 @@ describe('startSession builds attachments once', () => {
     const { sessions, ctx } = harness();
     const files = [{ id: 'F1', name: 'voice.webm', size: 3, mimeType: 'audio/webm' }];
 
-    await lifecycle.startSession(
+    await startSession(
       { prompt: 'listen to this', files },
       'alice',
       'Alice',
@@ -2608,7 +2580,7 @@ describe('startSession builds attachments once', () => {
       transcripts: [{ name: 'voice.webm', provider: 'elevenlabs', text: 'rerun the backfill' }],
     }));
 
-    await lifecycle.startSession(
+    await startSession(
       { prompt: 'listen to this', files: [{ id: 'F1', name: 'voice.webm', size: 3, mimeType: 'audio/webm' }] },
       'alice',
       'Alice',
@@ -2669,7 +2641,7 @@ describe('context-prompt reaction route keeps queued attachments', () => {
     (ctx.state.platforms as Map<string, PlatformClient>).set('test-platform', platform);
     const files = [{ id: 'F1', name: 'voice.webm', size: 3, mimeType: 'audio/webm' }];
 
-    await lifecycle.startSession({ prompt: 'listen', files }, 'alice', 'Alice', 'thread-deferred', 'test-platform', ctx, 'msg-trigger');
+    await startSession({ prompt: 'listen', files }, 'alice', 'Alice', 'thread-deferred', 'test-platform', ctx, 'msg-trigger');
     const session = sessions.get('test-platform:thread-deferred')!;
     try {
       // Park the files exactly as production does: the real offerContextPrompt
@@ -2744,7 +2716,7 @@ describe('context-prompt reaction route survives a failed feedback post', () => 
     (ctx.config as { workingDir: string }).workingDir = '/tmp';
     (ctx.state.platforms as Map<string, PlatformClient>).set('test-platform', platform);
 
-    await lifecycle.startSession({ prompt: 'listen' }, 'alice', 'Alice', 'thread-flaky', 'test-platform', ctx, 'msg-trigger');
+    await startSession({ prompt: 'listen' }, 'alice', 'Alice', 'thread-flaky', 'test-platform', ctx, 'msg-trigger');
     const session = sessions.get('test-platform:thread-flaky')!;
     try {
       (ctx.ops.persistSession as any).mockClear();
