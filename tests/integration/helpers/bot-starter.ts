@@ -199,6 +199,7 @@ export async function startTestBot(options: StartBotOptions = {}): Promise<TestB
   process.env.CLAUDE_THREADS_MEMORY_DIR = `${sessionsPath}.memory`;
   process.env.CLAUDE_THREADS_ROUTINES_PATH = `${sessionsPath}.routines.yaml`;
   process.env.CLAUDE_THREADS_WATCHES_PATH = `${sessionsPath}.watches.yaml`;
+  process.env.CLAUDE_THREADS_PULL_REQUESTS_PATH = `${sessionsPath}.pull-requests.yaml`;
 
   // Clear persisted sessions to avoid "Thread deleted, skipping resume" noise
   if (clearPersistedSessions) {
@@ -447,6 +448,7 @@ export async function startTestBot(options: StartBotOptions = {}): Promise<TestB
       delete process.env.CLAUDE_THREADS_MEMORY_DIR;
       delete process.env.CLAUDE_THREADS_ROUTINES_PATH;
       delete process.env.CLAUDE_THREADS_WATCHES_PATH;
+      delete process.env.CLAUDE_THREADS_PULL_REQUESTS_PATH;
       if (debug) {
         console.log('[test-bot] Stopped');
       }

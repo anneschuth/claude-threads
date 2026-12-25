@@ -49,4 +49,7 @@ export { rememberEntry, showMemory, forgetMemory } from './memory.js';
 // Automation commands (routines + watches)
 export { createRoutine, manageRoutines, createWatch, manageWatches } from './automation.js';
 
+// Followed pull requests
+export { managePullRequests } from './pull-requests.js';
+
 export type { AutoUpdateManagerInterface } from './handler.js';

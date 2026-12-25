@@ -146,6 +146,7 @@ function createSessionContext(): SessionContext {
         update: mock(() => Promise.resolve(undefined)),
         remove: mock(() => Promise.resolve(undefined)),
       } as any,
+      pullRequestsStore: { add: mock(async () => ({ ok: true, created: true })) } as unknown as SessionContext['state']['pullRequestsStore'],
       watchesStore: {
         list: mock(() => []),
         get: mock(() => undefined),
@@ -195,6 +196,7 @@ function createSessionContext(): SessionContext {
       getPlatformMemoryConfig: mock(() => ({ enabled: false, repoLayer: false, channelLayer: false, distillation: false })),
       isRoutinesEnabled: mock(() => true),
       isWatchesEnabled: mock(() => true),
+      isPullRequestsEnabled: mock(() => true),
       fireRoutineNow: mock(() => Promise.resolve({ status: 'ok' as const })),
     },
   };
@@ -763,5 +765,30 @@ describe('openTurnAt', () => {
     finished.openTurnAt = new Date();
     handleEventPostProcessing(finished, { type: 'result', subtype: 'success', is_error: false }, ctx);
     expect(finished.openTurnAt).toBeUndefined();
+  });
+});
+
+describe('following opened pull requests', () => {
+  const run = (enabled: boolean) => {
+    const session = createTestSession(createMockPlatform());
+    const ctx = createSessionContext();
+    (ctx.ops as { isPullRequestsEnabled: unknown }).isPullRequestsEnabled = () => enabled;
+    const event = (e: unknown) => handleEventPreProcessing(session, e as never, ctx);
+    event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'gh pr create --fill' } }] } });
+    event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'https://github.com/acme/app/pull/12' }] } });
+    return { add: ctx.state.pullRequestsStore.add as ReturnType<typeof mock>, session };
+  };
+
+  test('hands the pull request to the store, for this thread', () => {
+    const { add, session } = run(true);
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0]).toEqual([session.platformId, {
+      url: 'https://github.com/acme/app/pull/12', repo: 'acme/app', number: 12,
+      threadId: session.threadId, followedBy: session.startedBy, source: 'session', claudeAccountId: undefined,
+    }]);
+  });
+
+  test('does nothing with the option off', () => {
+    expect(run(false).add).not.toHaveBeenCalled();
   });
 });

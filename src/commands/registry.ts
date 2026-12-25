@@ -297,6 +297,19 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     ],
   },
 
+  {
+    command: 'pr',
+    description: 'List the pull requests followed in this thread',
+    args: '[follow <url>|unfollow <number>]',
+    category: 'settings',
+    audience: 'user',
+    claudeNotes: 'User decisions, not yours',
+    subcommands: [
+      { name: 'follow', description: 'Report checks, reviews and the merge of a GitHub pull request here', args: '<url>' },
+      { name: 'unfollow', description: 'Stop following a pull request', args: '<number>' },
+    ],
+  },
+
   // ---------------------------------------------------------------------------
   // System
   // ---------------------------------------------------------------------------

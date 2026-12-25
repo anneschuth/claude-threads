@@ -48,6 +48,7 @@ export {
   resolveRoutinesEnabled,
   resolveTranscriptionEnabled,
   resolveWatchesEnabled,
+  resolvePullRequestsEnabled,
   resolveAuditLogEnabled,
   resolveBugReportsEnabled,
   resolveBugReportRepo,

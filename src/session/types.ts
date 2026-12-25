@@ -432,6 +432,9 @@ export interface Session {
   /** Tool calls in the open turn that have no result yet. In-memory only. */
   openToolUses?: Set<string>;
 
+  /** `gh pr create` calls whose result is still to come. In-memory only (see pull-requests/detect.ts). */
+  pendingPrCreates?: Set<string>;
+
   /** Set once an open turn was found quiet, until output resumes. In-memory only (see stall.ts). */
   stallNotice?: { quietSince: number; postId?: string };
 

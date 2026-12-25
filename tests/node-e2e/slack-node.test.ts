@@ -121,6 +121,7 @@ describe('built bot under Node (Slack mock, mock Claude)', () => {
         CLAUDE_THREADS_MEMORY_DIR: join(home, 'memory'),
         CLAUDE_THREADS_ROUTINES_PATH: join(home, 'routines.yaml'),
         CLAUDE_THREADS_WATCHES_PATH: join(home, 'watches.yaml'),
+        CLAUDE_THREADS_PULL_REQUESTS_PATH: join(home, 'pull-requests.yaml'),
         NO_COLOR: '1',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
