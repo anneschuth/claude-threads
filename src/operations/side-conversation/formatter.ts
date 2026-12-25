@@ -6,8 +6,25 @@
  * other users (not the bot) but happen within an active session thread.
  */
 
-import type { SideConversation } from '../../session/types.js';
 import { neutralizeFileMentions } from '../../utils/untrusted-text.js';
+
+/**
+ * A side conversation message (not directed at the bot).
+ * These are messages from approved users that start with @someone-else.
+ * They are tracked and included as context with the next message to Claude.
+ */
+export interface SideConversation {
+  /** Username of the person who sent the message */
+  fromUser: string;
+  /** Username of the person who was @mentioned (not the bot) */
+  mentionedUser: string;
+  /** The message content */
+  message: string;
+  /** When the message was sent */
+  timestamp: Date;
+  /** Post ID for deduplication */
+  postId: string;
+}
 
 /**
  * Format side conversations as context for Claude.

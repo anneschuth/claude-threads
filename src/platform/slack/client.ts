@@ -43,7 +43,7 @@ import type {
   PlatformFile,
   ThreadMessage,
   PostWriteOptions,
-} from '../index.js';
+} from '../types.js';
 import type { PlatformFormatter } from '../formatter.js';
 import { SlackFormatter } from './formatter.js';
 

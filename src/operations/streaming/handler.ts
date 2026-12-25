@@ -14,7 +14,6 @@ import { lstat, mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { PlatformClient, PlatformFile, PlatformPost } from '../../platform/index.js';
-import type { Session } from '../../session/types.js';
 import { isTranscribable, type Transcriber, type Transcript } from '../../transcription/index.js';
 import { createLogger } from '../../utils/logger.js';
 import { sanitizeFilename, dedupeFilename, formatBytes } from '../../utils/safe-filename.js';
@@ -402,11 +401,18 @@ export function formatSkippedFilesFeedback(skippedFiles: SkippedFile[]): string 
 // Typing indicators
 // ---------------------------------------------------------------------------
 
+/** What the typing indicator needs of a session. */
+interface TypingSession {
+  platform: PlatformClient;
+  threadId: string;
+  timers: { typingTimer: ReturnType<typeof setInterval> | null };
+}
+
 /**
  * Start sending typing indicators to the platform.
  * Sends immediately, then every 3 seconds until stopped.
  */
-export function startTyping(session: Session): void {
+export function startTyping(session: TypingSession): void {
   if (session.timers.typingTimer) return;
   session.platform.sendTyping(session.threadId);
   session.timers.typingTimer = setInterval(() => {
@@ -417,7 +423,7 @@ export function startTyping(session: Session): void {
 /**
  * Stop sending typing indicators.
  */
-export function stopTyping(session: Session): void {
+export function stopTyping(session: TypingSession): void {
   if (!session.timers.typingTimer) return;
 
   clearInterval(session.timers.typingTimer);

@@ -14,10 +14,8 @@ export type { PlatformFormatter } from './formatter.js';
 export type {
   PlatformUser,
   PlatformPost,
-  PlatformReaction,
   PlatformFile,
   ThreadMessage,
-  PostWriteOptions,
 } from './types.js';
 
 // Platform implementations

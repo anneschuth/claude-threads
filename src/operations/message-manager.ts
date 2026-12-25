@@ -11,7 +11,8 @@
  */
 
 import type { PlatformClient, PlatformFile } from '../platform/index.js';
-import type { PendingQuestionSet, Session } from '../session/types.js';
+import type { ClaudeCli } from '../claude/cli.js';
+import type { ThreadLogger } from '../persistence/thread-logger.js';
 import type { ClaudeEvent } from '../claude/cli.js';
 import { transformEvent, type TransformContext } from './transformer.js';
 import { ToolActivityExecutor } from './executors/tool-activity.js';
@@ -53,6 +54,7 @@ import type {
 import { PostTracker, type PostType } from './post-tracker.js';
 import { DefaultContentBreaker } from './content-breaker.js';
 import type {
+  PendingQuestionSet,
   MessageOperation,
   AppendContentOp,
   FlushOp,
@@ -74,7 +76,7 @@ import { createLogger } from '../utils/logger.js';
 import { TypedEventEmitter, createMessageManagerEvents } from './message-manager-events.js';
 import { postSkippedFilesFeedback, postTranscriptFeedback, type BuiltMessageContent, type SkippedFile } from './streaming/handler.js';
 import { formatUserTurn, shouldAttributeSession } from './user-attribution/index.js';
-import { formatSideConversationsForClaude } from './side-conversation/index.js';
+import { formatSideConversationsForClaude, type SideConversation } from './side-conversation/formatter.js';
 
 const log = createLogger('msg-mgr');
 
@@ -106,6 +108,23 @@ export type StartTypingCallback = () => void;
 export type EmitSessionUpdateCallback = (updates: Record<string, unknown>) => void;
 
 /**
+ * The part of a session the MessageManager reads and updates. Its own interface
+ * rather than `Session`, which refers back to the MessageManager.
+ */
+interface MessageManagerSession {
+  claude: Pick<ClaudeCli, 'isRunning' | 'sendMessage'>;
+  threadLogger?: ThreadLogger;
+  startedBy: string;
+  userAttribution: boolean;
+  sessionAllowedUsers: Set<string>;
+  pendingSideConversations?: SideConversation[];
+  lastActivityAt: Date;
+  isProcessing: boolean;
+  openTurnAt?: Date;
+  lifecycle: { hasClaudeResponded: boolean };
+}
+
+/**
  * Options for creating a MessageManager
  *
  * Note: Event-based callbacks have been removed. Instead, subscribe to
@@ -118,7 +137,7 @@ export type EmitSessionUpdateCallback = (updates: Record<string, unknown>) => vo
  */
 export interface MessageManagerOptions {
   /** The session this MessageManager belongs to (for direct access to Claude CLI, logger, etc.) */
-  session: Session;
+  session: MessageManagerSession;
   platform: PlatformClient;
   postTracker: PostTracker;
   threadId: string;
@@ -187,7 +206,7 @@ export class MessageManager {
   private turn = 0;
 
   // Session reference for direct access to Claude CLI, logger, etc.
-  private session: Session;
+  private session: MessageManagerSession;
 
   // Executors
   private contentExecutor: ContentExecutor;

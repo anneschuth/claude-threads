@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { formatSideConversationsForClaude } from './formatter.js';
-import type { SideConversation } from '../../session/types.js';
+import type { SideConversation } from './formatter.js';
 
 describe('formatSideConversationsForClaude', () => {
   // Store original Date.now for restoration

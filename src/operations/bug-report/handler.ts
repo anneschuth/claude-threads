@@ -18,7 +18,7 @@ const piiRedactor = new Redactor({ aggressive: true });
 import { VERSION } from '../../version.js';
 import { getClaudeCliVersion } from '../../claude/version-check.js';
 import { getLogFilePath, readRecentLogEntries, type LogEntry } from '../../persistence/thread-logger.js';
-import type { Session } from '../../session/types.js';
+import type { ErrorContext, RecentEvent, Session } from '../../session/types.js';
 import type { PlatformFile } from '../../platform/types.js';
 
 // =============================================================================
@@ -134,24 +134,6 @@ export function withOmittedScreenshots(body: string, count: number): string {
 // =============================================================================
 // Types
 // =============================================================================
-
-/**
- * Recent event for bug report context (circular buffer)
- */
-export interface RecentEvent {
-  type: string;
-  timestamp: number;
-  summary: string;
-}
-
-/**
- * Error context for bug reports triggered by error reaction
- */
-export interface ErrorContext {
-  postId: string;
-  message: string;
-  timestamp: Date;
-}
 
 
 /**

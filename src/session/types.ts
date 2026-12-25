@@ -5,18 +5,15 @@
 import type { ClaudeCli } from '../claude/cli.js';
 import type { PlatformClient, PlatformFile } from '../platform/index.js';
 import type { OverheadVisibility, PermissionMode } from '../config/index.js';
-import type { WorktreeInfo } from '../persistence/session-store.js';
 import type { SessionInfo } from '../ui/types.js';
-import type { RecentEvent, ErrorContext } from '../operations/bug-report/index.js';
+import type { SideConversation } from '../operations/side-conversation/formatter.js';
 import type { ThreadLogger } from '../persistence/thread-logger.js';
 import type { MessageManager } from '../operations/message-manager.js';
 import type { DecisionBridgeServer } from '../mcp/decision-bridge.js';
-import type { QuestionOption } from '../operations/types.js';
-import type { LifecycleNotice } from './lifecycle-delivery.js';
-import type { BudgetState } from './budget.js';
+import type { LifecyclePost } from './lifecycle-visibility.js';
 import type { RoutineResumeState } from './routine-resume.js';
 import type { SessionTimers } from './timer-manager.js';
-import { checkTransition } from './lifecycle-fsm.js';
+import { checkTransition, type SessionLifecycleState } from './lifecycle-fsm.js';
 
 // Re-export timer types
 export type { SessionTimers };
@@ -92,16 +89,72 @@ export interface SessionUsageStats {
 // Interactive State Types
 // =============================================================================
 
-export interface PendingQuestionSet {
-  toolUseId: string;
-  currentIndex: number;
-  currentPostId: string | null;
-  questions: Array<{
-    header: string;
-    question: string;
-    options: QuestionOption[];
-    answer: string | null;
-  }>;
+/**
+ * Worktree information for a session
+ */
+export interface WorktreeInfo {
+  repoRoot: string;      // Original git repo path
+  worktreePath: string;  // Current worktree path
+  branch: string;        // Branch name
+}
+
+/**
+ * Recent event for bug report context (circular buffer)
+ */
+export interface RecentEvent {
+  type: string;
+  timestamp: number;
+  summary: string;
+}
+
+/**
+ * Error context for bug reports triggered by error reaction
+ */
+export interface ErrorContext {
+  postId: string;
+  message: string;
+  timestamp: Date;
+}
+
+/**
+ * Every lifecycle notice except the abnormal exit and the stalled turn, which
+ * always post: an edit or a reaction notifies nobody, and being noticed is all
+ * those two are for.
+ */
+export type LifecycleNoticeKind = Exclude<LifecyclePost, 'abnormal-exit' | 'stalled'>;
+
+/**
+ * The bot's latest lifecycle notice in a thread. Only tracked for `dedup` and
+ * `reaction`, so `post` persists exactly what it always did.
+ */
+export interface LifecycleNotice {
+  /** The post that shows the notice, or carries it as a reaction. */
+  postId: string;
+  kind: LifecycleNoticeKind;
+  /** Carried as a reaction: the post's text is not ours to edit. */
+  reaction: boolean;
+  /**
+   * Still the last post in the thread. Cleared by any other post there:
+   * `SessionManager.noteThreadPost` sees every new reply over the platform
+   * socket (users, other bots, the bot's own, the MCP child's), and
+   * `updateLastMessage` clears it at once for the bot's own posts, before
+   * their echo arrives. Posts made while the bot is down are not seen.
+   */
+  trailing: boolean;
+}
+
+/** Persisted with the session; every field is optional for older records. */
+export interface BudgetState {
+  /** Limit set with `!budget`, 0 for none. Absent: the configured limit applies. */
+  overrideUsd?: number;
+  /** Spent since the budget was last granted. */
+  spentUsd?: number;
+  /** `total_cost_usd` of the last result (0 for a new session), to turn a running total into a delta. */
+  lastTotalUsd?: number;
+  /** The CLI stopped on the budget and no person has written since. */
+  exhausted?: boolean;
+  /** The running CLI was launched with another limit than the current one. */
+  respawnNeeded?: boolean;
 }
 
 /**
@@ -123,52 +176,8 @@ export interface PendingWorktreeSuggestions {
 }
 
 // =============================================================================
-// Side Conversation Types
-// =============================================================================
-
-/**
- * A side conversation message (not directed at the bot).
- * These are messages from approved users that start with @someone-else.
- * They are tracked and included as context with the next message to Claude.
- */
-export interface SideConversation {
-  /** Username of the person who sent the message */
-  fromUser: string;
-  /** Username of the person who was @mentioned (not the bot) */
-  mentionedUser: string;
-  /** The message content */
-  message: string;
-  /** When the message was sent */
-  timestamp: Date;
-  /** Post ID for deduplication */
-  postId: string;
-}
-
-// =============================================================================
 // Session Lifecycle State Machine
 // =============================================================================
-
-/**
- * Possible states in the session lifecycle.
- *
- * State transitions:
- * - starting -> active (on first Claude response)
- * - active -> processing (when Claude is processing)
- * - processing -> active (when Claude finishes)
- * - active/processing -> paused (on timeout or interrupt)
- * - active/processing -> restarting (on !cd, !permissions, etc.)
- * - active/processing -> cancelling (on !stop or cancel emoji)
- * - any -> ending (cleanup in progress)
- */
-export type SessionLifecycleState =
-  | 'starting'      // Session is being created
-  | 'active'        // Normal operation, idle
-  | 'processing'    // Claude is processing a request
-  | 'paused'        // Timed out or interrupted, waiting for resume
-  | 'interrupted'   // User interrupted (escape), Claude stopped
-  | 'restarting'    // Being restarted (e.g., !cd)
-  | 'cancelling'    // Being cancelled
-  | 'ending';       // Cleanup in progress
 
 /**
  * Session lifecycle state container.

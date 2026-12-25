@@ -29,7 +29,7 @@ import type {
   PlatformFile,
   ThreadMessage,
   PostWriteOptions,
-} from '../index.js';
+} from '../types.js';
 import type { PlatformFormatter } from '../formatter.js';
 import { MattermostFormatter } from './formatter.js';
 

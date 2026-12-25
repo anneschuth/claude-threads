@@ -3,7 +3,8 @@
 import { takeContextPromptFiles } from '../operations/context-prompt/handler.js';
 import { formatContextForClaude, getThreadMessagesForContext } from '../operations/context-prompt/index.js';
 import { renewBudgetForMessage } from '../operations/commands/handler.js';
-import { MessageManager, PostTracker } from '../operations/index.js';
+import { MessageManager } from '../operations/message-manager.js';
+import { PostTracker } from '../operations/post-tracker.js';
 import { updateLastMessage } from '../operations/post-helpers/index.js';
 import type { SessionContext } from '../operations/session-context/index.js';
 import {

@@ -4,7 +4,7 @@
  * Handles user commands like !cd, !invite, !kick, !permissions, !escape, !stop.
  */
 
-import type { Session } from '../../session/types.js';
+import type { ErrorContext, Session } from '../../session/types.js';
 import { isDcmThreadId, resolveApprovals } from '../../platform/utils.js';
 import { transitionTo, isSessionRestarting } from '../../session/types.js';
 import type { SessionContext } from '../session-context/index.js';
@@ -39,7 +39,6 @@ import {
   saveScreenshots,
   withOmittedScreenshots,
   type GhExec,
-  type ErrorContext,
 } from '../bug-report/index.js';
 import type { PlatformFile } from '../../platform/types.js';
 import type { PlatformClient, PlatformFormatter } from '../../platform/index.js';
@@ -68,7 +67,7 @@ import { createSessionLog } from '../../utils/session-log.js';
 import { formatPullRequestLink } from '../../utils/pr-detector.js';
 import { getCurrentBranch, isGitRepository } from '../../git/worktree.js';
 import { formatVersionString } from '../../utils/format.js';
-import { shortenPath } from '../index.js';
+import { shortenPath } from '../tool-formatters/index.js';
 import { getLogFilePath } from '../../persistence/thread-logger.js';
 import { quickQuery } from '../../claude/quick-query.js';
 import {

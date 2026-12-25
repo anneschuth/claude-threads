@@ -21,7 +21,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { McpPlatformApi } from '../../platform/mcp-platform-api.js';
-import { formatPermissionDetails } from '../../operations/index.js';
+import { formatPermissionDetails } from '../../operations/tool-formatters/index.js';
 import { mcpLogger } from '../../utils/logger.js';
 import { awaitReactionDecision, permissionOptions, promptOutcome, reportPrompt, safeUpdatePost, type NotifyPrompt } from '../reaction-prompt.js';
 import {

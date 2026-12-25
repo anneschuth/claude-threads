@@ -31,6 +31,7 @@ This is a multi-platform bot that lets users interact with Claude Code through c
 ## Contribution Conventions
 
 - **Commit messages, pull request titles and bodies are written in English.** This is an open-source project with an international audience. That includes the subject of a squash merge and a release commit. Keep the CHANGELOG in English as well.
+- **No import cycles in `src/`**, type imports included; `src/import-cycles.test.ts` fails on one. Usually a type is in the wrong file, or a barrel (`index.ts`) is imported from inside its own directory.
 
 ## Architecture Overview
 

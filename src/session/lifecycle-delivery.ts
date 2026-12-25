@@ -40,37 +40,9 @@ import type { PlatformPost } from '../platform/index.js';
 import { removeReaction } from '../operations/post-helpers/index.js';
 import { createLogger } from '../utils/logger.js';
 import { createSessionLog } from '../utils/session-log.js';
-import type { LifecyclePost } from './lifecycle-visibility.js';
-import type { Session } from './types.js';
+import type { LifecycleNoticeKind, Session } from './types.js';
 
 const sessionLog = createSessionLog(createLogger('lifecycle'));
-
-/**
- * Every lifecycle notice except the abnormal exit and the stalled turn, which
- * always post: an edit or a reaction notifies nobody, and being noticed is all
- * those two are for.
- */
-export type LifecycleNoticeKind = Exclude<LifecyclePost, 'abnormal-exit' | 'stalled'>;
-
-/**
- * The bot's latest lifecycle notice in a thread. Only tracked for `dedup` and
- * `reaction`, so `post` persists exactly what it always did.
- */
-export interface LifecycleNotice {
-  /** The post that shows the notice, or carries it as a reaction. */
-  postId: string;
-  kind: LifecycleNoticeKind;
-  /** Carried as a reaction: the post's text is not ours to edit. */
-  reaction: boolean;
-  /**
-   * Still the last post in the thread. Cleared by any other post there:
-   * `SessionManager.noteThreadPost` sees every new reply over the platform
-   * socket (users, other bots, the bot's own, the MCP child's), and
-   * `updateLastMessage` clears it at once for the bot's own posts, before
-   * their echo arrives. Posts made while the bot is down are not seen.
-   */
-  trailing: boolean;
-}
 
 /**
  * None of these is a reaction control (emoji.ts): the bot's own reaction must
