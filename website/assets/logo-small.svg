@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 0 176 108" fill="none">
+  <!-- logo.svg for small sizes: thicker thread, no twist -->
+  <defs>
+    <!-- Gaps where one strand passes over another -->
+    <mask id="under-t-and-bar" maskUnits="userSpaceOnUse" x="0" y="-8" width="200" height="124"><path d="M0 -8H200V116H0Z" fill="#fff"/><path d="M116.5 54C115 62 115 70 116 78C117 84 119 88 123 90" stroke="#000" stroke-width="21"/><path d="M92 47C110 54 140 38 172 45" stroke="#000" stroke-width="21"/></mask>
+    <mask id="under-bar" maskUnits="userSpaceOnUse" x="0" y="-8" width="200" height="124"><path d="M0 -8H200V116H0Z" fill="#fff"/><path d="M92 47C110 54 140 38 172 45" stroke="#000" stroke-width="21"/></mask>
+  </defs>
+  <g mask="url(#under-t-and-bar)"><path d="M78 34C64 12 18 12 18 58C18 100 64 100 92 84C122 67 151 42 147 20" stroke="#e2382d" stroke-width="14" stroke-linecap="round"/></g>
+  <g mask="url(#under-bar)"><path d="M147 20C143 1 119 5 118 30C117 50 114 62 116 76C119 97 142 99 160 84" stroke="#e2382d" stroke-width="14" stroke-linecap="round"/></g>
+  <path d="M92 47C110 54 140 38 172 45" stroke="#e2382d" stroke-width="14" stroke-linecap="round"/>
+</svg>
