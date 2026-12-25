@@ -214,9 +214,7 @@ ${entriesBlock}`;
  * Compose the full `appendSystemPrompt` for a Claude session.
  *
  * Layers (in order, blank-line-separated):
- *   1. session context line — included unless `omitSessionContext` is set,
- *      which is the worktree-respawn case where Claude already has a title
- *      and the bestaande spawn-pad omits it to keep prompt-rebuilds cheap.
+ *   1. session context line (platform, working directory, thread link).
  *   2. static chat-platform prompt (commands, send_file, etc.)
  *   3. collaborator co-author section — always included so the rule can't
  *      silently disappear across `!cd` / worktree / resume.
@@ -245,7 +243,7 @@ export async function buildAppendSystemPrompt(
   staticChatPlatformPrompt: string,
   githubEmailsStore: Pick<GitHubEmailsStore, 'get'>,
   channelMemory: ChannelMemoryReader | null,
-  options?: { omitSessionContext?: boolean; userAttribution?: boolean },
+  options?: { userAttribution?: boolean },
 ): Promise<string> {
   const collaborators = await resolveCollaborators(
     platform,
@@ -256,10 +254,7 @@ export async function buildAppendSystemPrompt(
   );
   const collaboratorSection = buildCollaboratorContext(collaborators);
 
-  const parts: string[] = [];
-  if (!options?.omitSessionContext) {
-    parts.push(buildSessionContext(platform, workingDir, threadId));
-  }
+  const parts: string[] = [buildSessionContext(platform, workingDir, threadId)];
   parts.push(staticChatPlatformPrompt);
   parts.push(collaboratorSection);
   if (channelMemory) {

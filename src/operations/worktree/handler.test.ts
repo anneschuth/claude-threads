@@ -1,24 +1,16 @@
 import { afterAll, describe, it, expect, mock, beforeEach } from 'bun:test';
-import * as cliModule from '../../claude/cli.js';
-import type { ClaudeCliOptions } from '../../claude/cli.js';
 import * as gitWorktreeModule from '../../git/worktree.js';
 import * as worktree from './handler.js';
 import type { Session } from '../../session/types.js';
 import { createSessionTimers, createSessionLifecycle } from '../../session/types.js';
 import type { PlatformClient } from '../../platform/index.js';
 import { createMockFormatter } from '../../test-utils/mock-formatter.js';
-import { MemoryStore } from '../../memory/store.js';
-import { MEMORY_DISABLED } from '../../config/index.js';
-import { tmpdir } from 'os';
-import { join } from 'path';
 
 // `mock.module` is process-global: put the real modules back afterwards, or
 // every test file that runs after this one gets the fakes. Copied, because the
 // namespace objects themselves change along with the mock.
-const realCli = { ...cliModule };
 const realGitWorktree = { ...gitWorktreeModule };
 afterAll(() => {
-  mock.module('../../claude/cli.js', () => realCli);
   mock.module('../../git/worktree.js', () => realGitWorktree);
 });
 
@@ -52,29 +44,9 @@ mock.module('../../git/worktree.js', () => ({
   writeWorktreeMetadata: mockWriteWorktreeMetadata,
 }));
 
-// Mock the ClaudeCli class to avoid spawning real processes.
-// sendMessage is routed through a shared spy so tests can inspect what was
-// actually sent to the *new* ClaudeCli instance created on worktree restart
-// (session.claude gets replaced wholesale, so the sendMessage mock set on the
-// original createMockSession().claude is gone by the time the send happens).
+// The Claude that a respawn puts on the session: `session.claude` is replaced
+// wholesale, so what is sent afterwards shows up here.
 const mockNewClaudeCliSendMessage = mock((..._args: unknown[]) => {});
-// What the respawned ClaudeCli was given: its options and its event listeners.
-let newCliOptions: ClaudeCliOptions | undefined;
-let newCliListeners: Record<string, (...args: any[]) => void> = {};
-mock.module('../../claude/cli.js', () => ({
-  ClaudeCli: class MockClaudeCli {
-    constructor(options: ClaudeCliOptions) {
-      newCliOptions = options;
-      newCliListeners = {};
-    }
-    isRunning() { return true; }
-    kill() {}
-    start() {}
-    sendMessage(...args: unknown[]) { return mockNewClaudeCliSendMessage(...args); }
-    on(event: string, listener: (...args: any[]) => void) { newCliListeners[event] = listener; }
-    interrupt() {}
-  },
-}));
 
 // Mock functions for context preservation (passed via options, not mock.module)
 const mockGenerateWorkSummary = mock(() => Promise.resolve('Summary of previous work'));
@@ -193,16 +165,14 @@ function createMockSession(overrides?: Partial<Session>): Session {
 
 function createMockOptions() {
   return {
-    permissionMode: 'bypass' as const,
-    chromeEnabled: false,
     worktreeMode: 'prompt' as const,
-    handleEvent: mock(() => {}),
-    handleExit: mock(() => Promise.resolve()),
+    respawnInNewDirectory: mock((session: Session) => {
+      session.claude = { isRunning: () => true, sendMessage: mockNewClaudeCliSendMessage } as unknown as Session['claude'];
+      return Promise.resolve(true);
+    }),
     updateSessionHeader: mock(() => Promise.resolve()),
-    flush: mock(() => Promise.resolve()),
     persistSession: mock(() => {}),
     startTyping: mock(() => {}),
-    stopTyping: mock(() => {}),
     offerContextPrompt: mock(() => Promise.resolve(false)),
     buildMessageContent: mock((text: string) => Promise.resolve({ content: text, skipped: [] })),
     // Context preservation functions (injected to avoid mock.module interference)
@@ -211,16 +181,6 @@ function createMockOptions() {
     formatContextForClaude: mockFormatContextForClaude,
     registerPost: mock(() => {}),
     updateStickyMessage: mock(() => Promise.resolve()),
-    githubEmailsStore: { get: mock(() => undefined) },
-    // Memory disabled in these tests: exercises the null path without
-    // touching the filesystem.
-    memoryStore: new MemoryStore(join(tmpdir(), 'claude-threads-test-memory')),
-    getPlatformMemoryConfig: mock(() => MEMORY_DISABLED),
-    isRoutinesEnabled: mock(() => true),
-    isWatchesEnabled: mock(() => true),
-    getClaudeAccount: mock((id: string) => ({ id, home: `/accounts/${id}` })),
-    handleRateLimit: mock(() => {}),
-    getSpendLimits: mock(() => ({ sessionBudgetUsd: 0, unattendedBudgetUsd: 0, unattendedMaxUsagePercent: 0 })),
   };
 }
 
@@ -318,14 +278,11 @@ describe('Worktree Module', () => {
       });
 
       it('restarts Claude CLI in the worktree directory', async () => {
-        const killMock = mock(() => Promise.resolve());
         const session = createMockSession({
           pendingWorktreePrompt: true,
           worktreePromptPostId: 'prompt-post-1',
           queuedPrompt: 'do something',
         });
-        // Replace the claude mock with one that has a trackable kill
-        (session.claude as any).kill = killMock;
         const options = createMockOptions();
 
         mockFindWorktreeByBranch.mockImplementation(() =>
@@ -338,9 +295,8 @@ describe('Worktree Module', () => {
 
         await worktree.createAndSwitchToWorktree(session, 'feature-branch', 'testuser', options);
 
-        // Should kill and restart Claude CLI
-        expect(killMock).toHaveBeenCalled();
-        expect(options.stopTyping).toHaveBeenCalled();
+        expect(options.respawnInNewDirectory).toHaveBeenCalledWith(session);
+        expect(session.workingDir).toBe('/repo-worktrees/feature-branch');
       });
     });
 
@@ -371,7 +327,7 @@ describe('Worktree Module', () => {
       });
     });
 
-    describe('respawn under a pooled Claude account', () => {
+    describe('when Claude does not start in the worktree', () => {
       const joinExisting = () => mockFindWorktreeByBranch.mockImplementation(() =>
         Promise.resolve({ path: '/repo-worktrees/feature-branch', branch: 'feature-branch', isMain: false }));
 
@@ -379,21 +335,17 @@ describe('Worktree Module', () => {
         ['joining an existing worktree', joinExisting],
         ['creating a worktree', () => {}],
       ] as const) {
-        it(`keeps the account and its rate-limit listener when ${name}`, async () => {
+        it(`does not claim success or send the prompt when ${name}`, async () => {
           arrange();
-          const session = createMockSession({
-            claudeAccountId: 'acc-1',
-            pendingWorktreePrompt: true,
-            queuedPrompt: 'do something',
-          });
+          const session = createMockSession({ pendingWorktreePrompt: true, queuedPrompt: 'do something' });
           const options = createMockOptions();
+          options.respawnInNewDirectory.mockImplementation(() => Promise.resolve(false));
 
           await worktree.createAndSwitchToWorktree(session, 'feature-branch', 'testuser', options);
 
-          expect(newCliOptions?.account).toEqual({ id: 'acc-1', home: '/accounts/acc-1', apiKey: undefined });
-          const hit = { resetAtEpochMs: 1 };
-          newCliListeners['rate-limit']?.(hit);
-          expect(options.handleRateLimit).toHaveBeenCalledWith(session, hit);
+          expect(session.platform.createPost).not.toHaveBeenCalled();
+          expect(options.offerContextPrompt).not.toHaveBeenCalled();
+          expect(options.persistSession).toHaveBeenCalled();
         });
       }
     });
@@ -1114,16 +1066,6 @@ describe('Worktree Module', () => {
       await worktree.createAndSwitchToWorktree(session, 'new-branch', 'testuser', options);
 
       expect(session.isWorktreeOwner).toBe(true);
-    });
-
-    it.each([['existing', true], ['new', false]])('starts the cost total over in an %s worktree', async (_kind, exists) => {
-      const session = createMockSession({ pendingWorktreePrompt: exists, budget: { spentUsd: 4, lastTotalUsd: 4 } });
-      (session.claude as unknown as { isRunning: () => boolean }).isRunning = () => true;
-      mockFindWorktreeByBranch.mockImplementation(() => Promise.resolve(
-        exists ? { path: '/repo-worktrees/some-branch', branch: 'some-branch', isMain: false } : null,
-      ));
-      await worktree.createAndSwitchToWorktree(session, 'some-branch', 'testuser', createMockOptions());
-      expect(session.budget).toEqual({ spentUsd: 4, lastTotalUsd: 0 });
     });
 
     it('syncs worktree info to message manager when joining existing worktree', async () => {
