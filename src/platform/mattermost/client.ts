@@ -106,13 +106,14 @@ export class MattermostClient extends BasePlatformClient {
 
   private normalizePlatformPost(mattermostPost: MattermostPost): PlatformPost {
     // Normalize metadata.files if present
-    const metadata: { files?: PlatformFile[]; [key: string]: unknown } | undefined =
+    let metadata: { files?: PlatformFile[]; [key: string]: unknown } | undefined =
       mattermostPost.metadata
         ? {
             ...mattermostPost.metadata,
             files: mattermostPost.metadata.files?.map((f: MattermostFile) => this.normalizePlatformFile(f)),
           }
         : undefined;
+    if (mattermostPost.props?.from_webhook === 'true') metadata = { ...metadata, fromWebhook: true };
 
     return {
       id: mattermostPost.id,
@@ -146,6 +147,21 @@ export class MattermostClient extends BasePlatformClient {
   }
 
   /**
+   * Who wrote a post. Not simply its `user_id`: Mattermost gives everything an
+   * incoming webhook posts the user id of whoever created the webhook, and
+   * marks it with `props.from_webhook`. That text comes from another system,
+   * often relaying what a stranger typed there, so it must not count as its
+   * creator. A colon cannot occur in a Mattermost username, so this name never
+   * matches an allowlist. Watches still see the post.
+   */
+  private async getAuthor(post: PlatformPost): Promise<PlatformUser | null> {
+    const user = await this.getUser(post.userId);
+    if (!post.metadata?.fromWebhook) return user;
+    const username = `webhook:${user?.username ?? 'unknown'}`;
+    return { id: post.userId, username, displayName: username };
+  }
+
+  /**
    * Process a post from WebSocket and emit it as an event.
    * If the post has file_ids but no metadata.files, fetches file info from API.
    * This is needed because WebSocket events may not include full file metadata.
@@ -154,8 +170,8 @@ export class MattermostClient extends BasePlatformClient {
     await this.enrichFileMetadata(post);
 
     // Get user info and emit
-    const user = await this.getUser(post.user_id);
     const normalizedPost = this.normalizePlatformPost(post);
+    const user = await this.getAuthor(normalizedPost);
     this.emit('message', normalizedPost, user);
 
     // Also emit channel_post for top-level posts (not thread replies)
@@ -205,8 +221,9 @@ export class MattermostClient extends BasePlatformClient {
   private async emitDirectMessage(post: MattermostPost): Promise<void> {
     try {
       await this.enrichFileMetadata(post);
-      const user = await this.getUser(post.user_id);
-      this.emit('direct_message', this.normalizePlatformPost(post), user);
+      const normalizedPost = this.normalizePlatformPost(post);
+      const user = await this.getAuthor(normalizedPost);
+      this.emit('direct_message', normalizedPost, user);
     } catch (err) {
       log.warn(`Failed to emit direct message: ${err}`);
     }
@@ -508,7 +525,7 @@ export class MattermostClient extends BasePlatformClient {
 
       const messages: ThreadMessage[] = [];
       for (const post of kept) {
-        const user = await this.getUser(post.user_id);
+        const user = await this.getAuthor(this.normalizePlatformPost(post));
         messages.push({
           id: post.id,
           userId: post.user_id,
@@ -745,7 +762,7 @@ export class MattermostClient extends BasePlatformClient {
       // Update lastProcessedPostId as we process each post
       this.lastProcessedPostId = post.id;
 
-      const user = await this.getUser(post.userId);
+      const user = await this.getAuthor(post);
       this.emit('message', post, user);
 
       // Also emit channel_post for top-level posts (not thread replies)

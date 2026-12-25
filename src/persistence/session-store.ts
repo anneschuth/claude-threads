@@ -239,7 +239,7 @@ export class SessionStore {
 
     // Ensure config directory exists
     if (!existsSync(this.configDir)) {
-      mkdirSync(this.configDir, { recursive: true });
+      mkdirSync(this.configDir, { recursive: true, mode: 0o700 });
     }
   }
 

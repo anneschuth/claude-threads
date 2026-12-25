@@ -41,6 +41,7 @@ import { keepAlive } from '../utils/keep-alive.js';
 import { logAndNotify, withErrorHandling } from '../utils/error-handler/index.js';
 import { createLogger } from '../utils/logger.js';
 import { createSessionLog } from '../utils/session-log.js';
+import { neutralizeFileMentions } from '../utils/untrusted-text.js';
 import { post, postError, updateLastMessage } from '../operations/post-helpers/index.js';
 import { postResumeCoAuthorOnboarding, renewBudgetForMessage } from '../operations/commands/handler.js';
 import type { SessionContext } from '../operations/session-context/index.js';
@@ -332,7 +333,7 @@ function cleanupPostIndex(ctx: SessionContext, threadId: string): void {
  * @returns Formatted message with source attribution
  */
 function formatApprovedMessage(originalMessage: string, fromUser: string, approvedBy: string): string {
-  return `[Message from @${fromUser}, approved by @${approvedBy}]\n${originalMessage}`;
+  return `[Message from @${fromUser}, approved by @${approvedBy}]\n${neutralizeFileMentions(originalMessage)}`;
 }
 
 /**
@@ -1921,6 +1922,21 @@ async function resumeSessionImpl(
 // ---------------------------------------------------------------------------
 
 /**
+ * An invited guest talks to Claude, but does not get to read the bot's files:
+ * `@path` in their message would attach a file without the permission prompt
+ * that a Read of the same path goes through.
+ */
+function messageFrom(
+  message: string,
+  username: string | undefined,
+  session: { startedBy: string },
+  platform: Pick<PlatformClient, 'isUserAllowed'>,
+): string {
+  const trusted = username === session.startedBy || (username !== undefined && platform.isUserAllowed(username));
+  return trusted ? message : neutralizeFileMentions(message);
+}
+
+/**
  * Send a follow-up message to an existing session.
  *
  * This function handles:
@@ -1965,6 +1981,7 @@ export async function sendFollowUp(
       sessionLog(session).warn(`auth.denied.sendFollowUp: @${username || 'unknown'} not authorized`);
       return;
     }
+    message = messageFrom(message, username, session, session.platform);
   }
 
   // Audit-actor attribution only AFTER the gate — a rejected follow-up must
@@ -2081,6 +2098,7 @@ export async function resumePausedSession(
     log.warn(`auth.denied.resume: @${username || 'unknown'} not authorized to resume ${shortId}...`);
     return;
   }
+  message = messageFrom(message, username, state, platform);
   // A record we are about to revive must stop being a tombstone, or `load()`
   // hides it again and the thread is trapped on the next lookup that uses it.
   // Clearing it here — after the authorization gate, so a refused resume

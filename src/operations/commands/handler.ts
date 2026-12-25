@@ -1063,6 +1063,9 @@ export async function setSessionPermissionMode(
 // Message approval
 // ---------------------------------------------------------------------------
 
+/** How much of an unapproved message the approval prompt shows. */
+const MESSAGE_APPROVAL_PREVIEW_MAX = 3000;
+
 /**
  * Request approval for a message from an unauthorized user.
  */
@@ -1077,13 +1080,17 @@ export async function requestMessageApproval(
     return;
   }
 
-  // Truncate long messages for display
-  const displayMessage = message.length > 200 ? message.substring(0, 200) + '...' : message;
+  // Whoever approves this sends ALL of it to Claude, so show all of it, or say
+  // plainly how much is missing. Every line is quoted: otherwise the second
+  // line of the message could pass for text of the bot itself.
+  const hidden = message.length - MESSAGE_APPROVAL_PREVIEW_MAX;
+  const shown = hidden > 0 ? message.slice(0, MESSAGE_APPROVAL_PREVIEW_MAX) : message;
 
   const formatter = session.platform.getFormatter();
   const approvalMessage =
     `🔒 ${formatter.formatBold(`Message from ${formatter.formatUserMention(username)}`)} needs approval:\n\n` +
-    `${formatter.formatBlockquote(displayMessage)}\n\n` +
+    `${shown.split(/\r\n|\r|\n|\u2028|\u2029/).map((line) => formatter.formatBlockquote(line)).join('\n')}\n\n` +
+    (hidden > 0 ? `⚠️ ${formatter.formatBold(`${hidden} more characters are not shown.`)} Read the message above before you allow it.\n\n` : '') +
     `React: 👍 Allow once | ✅ Invite to session | 👎 Deny`;
 
   const approvalPost = await postInteractiveAndRegister(

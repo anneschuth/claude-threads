@@ -54,6 +54,8 @@ Claude-threads uses a multi-layer authorization model:
 | `!permissions` interactive | Yes           | No           | Yes            | No              |
 | `!worktree` management     | Yes           | No           | Yes            | No              |
 | `!update` force/defer      | Yes           | No           | Yes            | No              |
+| `!plugin` install/uninstall | Yes          | No           | Yes            | No              |
+| Update prompt (reaction)   | No            | No           | Yes            | No              |
 | `!kill` emergency shutdown | N/A           | N/A          | Yes            | No              |
 | Answer question (reaction) | Yes           | Yes          | Yes            | No              |
 | Approve plan (reaction)    | Yes           | Yes          | Yes            | No              |
@@ -66,13 +68,13 @@ Claude-threads uses a multi-layer authorization model:
 ### Entry Points
 
 - **`src/message-handler.ts`** - Entry point for all messages
-  - Lines 61-64: `!kill` requires `client.isUserAllowed()`
-  - Lines 110-115: Commands require `session.isUserAllowedInSession()`
-  - Lines 256-260: Unauthorized users get message approval flow
+  - `!kill` requires `client.isUserAllowed()`
+  - Commands require `session.isUserAllowedInSession()`
+  - Unauthorized users get the message approval flow
 
 ### Session Management
 
-- **`src/session/manager.ts:417-422`** - Reaction authorization (primary gate)
+- **`src/session/reaction-router.ts`** - Reaction authorization (primary gate)
   - **All reactions are validated here** before reaching MessageManager/executors
   - Both `sessionAllowedUsers` and `platform.isUserAllowed()` checked
   - Unauthorized reactions are silently dropped
@@ -81,7 +83,7 @@ Claude-threads uses a multi-layer authorization model:
 
 - **`src/operations/commands/handler.ts`** - Command authorization
   - `requireSessionOwner()` function enforces ownership for sensitive commands
-  - Applied to: `changeDirectory()`, `inviteUser()`, `kickUser()`, `enableInteractivePermissions()`
+  - Applied to: `changeDirectory()`, `inviteUser()`, `kickUser()`, `enableInteractivePermissions()`, plugin install and uninstall
 
 ### Executors
 
@@ -106,6 +108,23 @@ The Claude CLI permission system works via MCP (Model Context Protocol):
 3. Users react to approve/deny
 4. MCP server validates reacting user is in allowed list
 5. Permission response returned to Claude CLI
+
+## Text From Others
+
+Text from people outside `allowedUsers` reaches Claude in several ways: an invited
+guest's message, an approved message, earlier messages in a thread, a message that
+matches a watch. The Claude CLI attaches the file behind an `@path` in its input
+without asking, so all of that text goes through `src/utils/untrusted-text.ts`.
+Anything new that puts such text in a prompt has to do the same.
+
+Other limits that follow from this:
+
+- One-shot model calls (`src/claude/quick-query.ts`) run without tools or attachments.
+- Only messages of people who may use the session are used to learn channel memory.
+- A post made through a Mattermost webhook has the author `webhook:<creator>`, never the
+  creator's own name.
+- With interactive permissions, Claude may only `!cd` within the session's own directories.
+- `send_file` refuses well-known credential files in the home directory.
 
 ## Security Principles
 

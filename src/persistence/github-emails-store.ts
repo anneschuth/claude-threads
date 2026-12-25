@@ -67,7 +67,7 @@ export class GitHubEmailsStore {
     }
 
     if (!existsSync(this.configDir)) {
-      mkdirSync(this.configDir, { recursive: true });
+      mkdirSync(this.configDir, { recursive: true, mode: 0o700 });
     }
   }
 

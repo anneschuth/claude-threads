@@ -540,6 +540,12 @@ export class PromptExecutor extends BaseExecutor<PromptState> {
 
     // Check pending update prompt
     if (this.state.pendingUpdatePrompt?.postId === postId) {
+      // An update restarts the bot for every channel. `!update now` is closed
+      // to invited guests, so this prompt has to be as well.
+      if (!ctx.platform.isUserAllowed(user)) {
+        ctx.logger.warn(`Update prompt: reaction from @${user} ignored, not an allowed user`);
+        return true;
+      }
       if (isApprovalEmoji(emoji)) {
         ctx.logger.debug(`Update prompt reaction from @${user}: update_now`);
         const handled = await this.handleUpdatePromptResponse(postId, 'update_now', user, ctx);

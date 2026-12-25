@@ -210,7 +210,7 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     args: '<path>',
     category: 'settings',
     audience: 'both',
-    claudeNotes: 'WARNING: This spawns a NEW Claude instance - you won\'t remember this conversation!',
+    claudeNotes: 'WARNING: This spawns a NEW Claude instance - you won\'t remember this conversation! Outside this session\'s own directories a user has to type it.',
     claudeCanExecute: true,
     returnsResultToClaude: false,
     worksInFirstMessage: true,

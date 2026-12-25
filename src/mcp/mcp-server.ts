@@ -29,7 +29,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { isApprovalEmoji, isAllowAllEmoji, APPROVAL_EMOJIS, ALLOW_ALL_EMOJIS, DENIAL_EMOJIS } from '../utils/emoji.js';
-import { formatToolForPermission } from '../operations/index.js';
+import { formatPermissionDetails, formatToolForPermission } from '../operations/index.js';
 import { mcpLogger } from '../utils/logger.js';
 import type { McpPlatformApi, MattermostMcpApiConfig, SlackMcpApiConfig, McpPost } from '../platform/mcp-platform-api.js';
 import { createMcpPlatformApi } from '../platform/mcp-platform-api-factory.js';
@@ -1394,7 +1394,7 @@ export async function handleSendDmWith(
     cfg.inFlightPrompts.add(resolved.id);
     let decision: DmDecision;
     try {
-      decision = await promptForDmPermission(resolved.id, resolved.username, cfg);
+      decision = await promptForDmPermission(resolved.id, resolved.username, args.message, cfg);
     } finally {
       cfg.inFlightPrompts.delete(resolved.id);
     }
@@ -1478,6 +1478,7 @@ type DmDecision = 'allow-once' | 'allow-all' | 'deny' | 'timeout' | 'error';
 async function promptForDmPermission(
   recipientId: string,
   recipientUsername: string | null,
+  text: string,
   cfg: SendDmHandlerConfig,
 ): Promise<DmDecision> {
   const now = cfg.now ?? Date.now;
@@ -1486,7 +1487,8 @@ async function promptForDmPermission(
   const allowAllReaction = cfg.allowAllReaction ?? true;
   const message =
     `⚠️ ${formatter.formatBold('Permission requested')}\n\n` +
-    `claude-threads wants to send a DM to ${formatter.formatBold(recipientLabel)}.\n\n` +
+    `claude-threads wants to send this DM to ${formatter.formatBold(recipientLabel)}:\n\n` +
+    `${formatPermissionDetails(text, formatter)}\n` +
     (allowAllReaction ? `👍 Allow once | ✅ Allow all DMs to this recipient | 👎 Deny` : `👍 Allow once | 👎 Deny`);
 
   const options = permissionOptions(allowAllReaction, 'Allow all DMs to this recipient');

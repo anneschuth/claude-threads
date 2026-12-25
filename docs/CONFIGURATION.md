@@ -218,7 +218,7 @@ What happens: every `audio/*` attachment (or a file with an audio extension when
 | `token` | Yes | Bot access token |
 | `channelId` | Yes | Channel to listen in |
 | `botName` | No | Mention name (default: `claude-code`) |
-| `allowedUsers` | No | List of usernames who can use the bot |
+| `allowedUsers` | No | List of usernames who can use the bot. Leave it empty and everyone in the channel can. Posts made through an incoming webhook have the author `webhook:<creator>`, so list that name if a webhook has to start sessions. |
 | `workingDir` | No | Working directory for new sessions in this channel; overrides the bot-wide working directory. `~` expands to `$HOME`. `!cd` still wins. The channel sticky shows it. A directory that does not exist is reported in the log at startup. |
 | `additionalDirectories` | No | Extra directories this channel's sessions use as if they were the working directory: passed to Claude as `--add-dir`, accepted as `send_file` roots, and counted in the sticky (`📂 ~/dir +2`). `~` expands to `$HOME`. A directory as wide as `/opt`, `/tmp` or `/home` still reaches Claude through `--add-dir`, but `send_file` does not accept files from it; the log says so at startup. |
 | `permissionMode` | No | How tool-use is gated: `default` / `auto` / `bypass` (default: `default`). See [Permission Modes](#permission-modes). |

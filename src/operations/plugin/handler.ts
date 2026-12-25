@@ -18,6 +18,7 @@ import { buildAppendSystemPrompt } from '../../commands/system-prompt-generator.
 import { CHAT_PLATFORM_PROMPT } from '../../session/lifecycle.js';
 import { post, postError } from '../post-helpers/index.js';
 import { restartClaudeSession } from '../commands/index.js';
+import { requireSessionOwner } from '../commands/guards.js';
 import { createLogger } from '../../utils/logger.js';
 import { createSessionLog } from '../../utils/session-log.js';
 
@@ -155,6 +156,26 @@ export async function handlePluginList(session: Session): Promise<void> {
 }
 
 /**
+ * A plugin can bring hooks and MCP servers, which run on the bot's machine, and
+ * it is installed for the bot's user, so for every channel. That is not
+ * something an invited guest may decide.
+ */
+async function mayManagePlugin(
+  session: Session,
+  pluginName: string,
+  username: string,
+  action: string,
+): Promise<boolean> {
+  if (!await requireSessionOwner(session, username, action)) return false;
+  // The name becomes an argument of `claude plugin`, so it must not be read as an option.
+  if (pluginName.startsWith('-')) {
+    await postError(session, `Invalid plugin name: ${session.platform.getFormatter().formatCode(pluginName)}`);
+    return false;
+  }
+  return true;
+}
+
+/**
  * Install a plugin and restart Claude to load it.
  */
 export async function handlePluginInstall(
@@ -163,6 +184,7 @@ export async function handlePluginInstall(
   username: string,
   ctx: SessionContext
 ): Promise<void> {
+  if (!await mayManagePlugin(session, pluginName, username, 'install plugins')) return;
   const formatter = session.platform.getFormatter();
 
   await post(session, 'info', `📦 Installing plugin: ${formatter.formatCode(pluginName)}...`);
@@ -230,6 +252,7 @@ export async function handlePluginUninstall(
   username: string,
   ctx: SessionContext
 ): Promise<void> {
+  if (!await mayManagePlugin(session, pluginName, username, 'uninstall plugins')) return;
   const formatter = session.platform.getFormatter();
 
   await post(session, 'info', `🗑️ Uninstalling plugin: ${formatter.formatCode(pluginName)}...`);

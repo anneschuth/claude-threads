@@ -89,6 +89,7 @@ toolFormatterRegistry.register(context7ToolsFormatter);
 // ---------------------------------------------------------------------------
 
 import type { PlatformFormatter } from '../../platform/formatter.js';
+import { escapeCodeBlockContent } from './utils.js';
 import type { ToolInput } from './types.js';
 
 export interface FormatOptions {
@@ -138,6 +139,29 @@ function formatToolUse(
 // Export for testing only (not re-exported from operations/index.ts)
 export { formatToolUse as _formatToolUse };
 
+/** Same reasoning and size as the Bash command in a permission prompt. */
+const PERMISSION_DETAILS_MAX = 1500;
+
+/**
+ * Tools whose permission text already names what they act on (a command, a
+ * path), or that the prompt never handles as a tool. For every other tool, MCP
+ * tools above all, the input is shown: a name alone says nothing about what the
+ * call will do, or which data a URL carries out.
+ */
+const SELF_EXPLANATORY_TOOLS = new Set([
+  'Bash', 'Read', 'Edit', 'MultiEdit', 'Write', 'Glob', 'ExitPlanMode', 'AskUserQuestion', 'TodoWrite',
+]);
+
+/** Text somebody has to judge before approving, in a code block it cannot break out of. */
+export function formatPermissionDetails(text: string, formatter: PlatformFormatter): string {
+  const points = Array.from(text);
+  const hidden = points.length - PERMISSION_DETAILS_MAX;
+  const shown = hidden > 0 ? points.slice(0, PERMISSION_DETAILS_MAX).join('') : text;
+  return formatter.formatCodeBlock(
+    escapeCodeBlockContent(shown) + (hidden > 0 ? `\n[... ${hidden} more characters not shown]` : ''),
+  );
+}
+
 /**
  * Format tool info for permission prompts (simpler format).
  *
@@ -162,5 +186,7 @@ export function formatToolForPermission(
   // Fall back to the display text: most formatters used to echo their
   // display into permissionText verbatim — the fallback makes that echo
   // unnecessary, so formatters only set permissionText when it DIFFERS.
-  return result.permissionText ?? result.display ?? toolName;
+  const summary = result.permissionText ?? result.display ?? toolName;
+  if (SELF_EXPLANATORY_TOOLS.has(toolName) || !input || Object.keys(input).length === 0) return summary;
+  return `${summary}\n${formatPermissionDetails(JSON.stringify(input, null, 2), formatter)}`;
 }

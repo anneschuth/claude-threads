@@ -6,6 +6,9 @@
  */
 
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { quickQuery, type QuickQueryOptions, type QuickQueryResult } from './quick-query.js';
 
 describe('quickQuery interface', () => {
@@ -136,4 +139,24 @@ describe('prompt transport (stdin, not argv)', () => {
     }
   });
 
+});
+
+describe('quickQuery isolation', () => {
+  test('runs without tools, MCP servers or @path expansion', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ct-qq-'));
+    const bin = join(dir, 'fake-claude.sh');
+    writeFileSync(bin, '#!/bin/sh\ncat > /dev/null\nfor a in "$@"; do printf "[%s]" "$a"; done\necho " attachments=$CLAUDE_CODE_DISABLE_ATTACHMENTS"\n', { mode: 0o755 });
+    const before = process.env.CLAUDE_PATH;
+    process.env.CLAUDE_PATH = bin;
+    try {
+      const { response } = await quickQuery({ prompt: 'x' });
+      expect(response).toContain('[--tools][]');
+      expect(response).toContain('[--strict-mcp-config]');
+      expect(response).toContain('attachments=1');
+    } finally {
+      if (before === undefined) delete process.env.CLAUDE_PATH;
+      else process.env.CLAUDE_PATH = before;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
