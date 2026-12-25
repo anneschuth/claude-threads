@@ -101,6 +101,16 @@ The full reference, including inputs and scoping rules, is in [docs/MCP-TOOLS.md
 
 ## Set it up
 
+Let Claude Code do it. Open it in your project, on the computer where the bot will run, and say:
+
+```
+Set up claude-threads for me: run `npx -y claude-threads@latest setup --json` and follow what it says.
+```
+
+It asks which channel you want and tells you what it needs from you. It is done when Claude has answered you in the channel. Another coding agent can do the same. The Slack part is new and hasn't been through a real workspace yet, so if it gets stuck there, use the wizard below.
+
+Or do it yourself:
+
 ```bash
 # Install (pick one)
 bun install -g claude-threads   # with Bun (recommended)
@@ -111,7 +121,9 @@ cd /your/project
 claude-threads
 ```
 
-A wizard asks for your chat details the first time and tests them. Creating the bot account is the most work, and the [Setup Guide](https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md) walks you through it for each platform. `claude-threads service install` then keeps the bot running, and `claude-threads doctor` tells you what is wrong when it doesn't answer.
+A wizard asks for your chat details the first time and tests them. Creating the bot account is the most work, and the [Setup Guide](https://github.com/anneschuth/claude-threads/blob/main/SETUP_GUIDE.md) walks you through it for each platform.
+
+`claude-threads service install` starts the bot together with your computer (macOS and Linux). When it doesn't answer, `claude-threads doctor` finds out why.
 
 **You need**
 

@@ -9,6 +9,12 @@
       content="Work on code with Claude together, in the Slack or Mattermost channel your team already uses. Open source, and it runs on your own machine."
     />
     <link rel="canonical" href="https://claude-threads.run/" />
+    <link
+      rel="alternate"
+      type="text/plain"
+      href="/llms.txt"
+      title="For agents"
+    />
     <meta name="theme-color" content="#a9cdfb" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://claude-threads.run/" />
@@ -712,17 +718,33 @@
             <a href="https://nodejs.org/">Node 22</a> or
             <a href="https://bun.sh/">Bun 1.2.21</a> (or newer), and
             <a href="https://claude.ai/download">Claude Code</a>, signed in.
-            Then run this in a terminal:
+            Open Claude Code in your project and say:
           </p>
+          <div class="install">
+            <pre id="install-agent"><code>Set up claude-threads for me: run
+npx -y claude-threads@latest setup --json
+and follow what it says.</code></pre>
+            <button type="button" data-copy="install-agent">Copy</button>
+          </div>
+          <p>
+            Claude asks which channel you want and tells you what it needs from
+            you. In Mattermost, an administrator makes the bot account. The
+            Slack part is new and hasn’t been through a real workspace yet, so
+            if it gets stuck there, use the wizard below.
+          </p>
+          <h3>Or do it yourself</h3>
           <div class="install">
             <pre id="install"><code>npm install -g claude-threads
 cd /your/project
 claude-threads</code></pre>
-            <button type="button" id="copy">Copy</button>
+            <button type="button" data-copy="install">Copy</button>
           </div>
           <p>
-            A wizard asks for your chat details the first time. Creating the bot
-            account is the most work, and there's a guide for each platform.
+            A wizard asks for your chat details the first time, and there's a
+            guide for each platform. After that,
+            <code>claude-threads service install</code> starts the bot together
+            with your computer (macOS and Linux). When it doesn’t answer,
+            <code>claude-threads doctor</code> finds out why.
           </p>
           <p class="guides">
             <a
@@ -1198,9 +1220,10 @@ claude-threads</code></pre>
       })();
 
       // Copy the install commands
-      (function () {
-        const button = document.getElementById("copy");
-        const text = document.getElementById("install").textContent.trim();
+      for (const button of document.querySelectorAll("[data-copy]")) {
+        const text = document
+          .getElementById(button.dataset.copy)
+          .textContent.trim();
         button.addEventListener("click", async () => {
           try {
             await navigator.clipboard.writeText(text);
@@ -1210,7 +1233,7 @@ claude-threads</code></pre>
           }
           setTimeout(() => (button.textContent = "Copy"), 1800);
         });
-      })();
+      }
 
       // Links such as #commands open the matching reference section
       function openFromHash() {
