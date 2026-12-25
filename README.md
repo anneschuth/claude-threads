@@ -74,6 +74,7 @@ claude-threads is free and open source. It runs on your own machine and uses the
 - `!worktree` puts a thread in its own copy of the code, so sessions don't get in each other's way.
 - Images, PDFs and other files go in, and files up to 100 MB come back.
 - Send a voice note and Claude works from the transcript (needs an ElevenLabs key, see [Transcription](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#transcription-transcription)).
+- Routines can be skipped when your subscription is nearly used up, so there's room left for your own work ([spend limits](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#spend-limits)).
 - Your MCP servers, plugins and skills work without extra setup.
 - With several Claude accounts, a new session goes to the one with the most room left ([accounts](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#claude-accounts-optional-multi-account-mode)).
 - One bot can serve several Slack and Mattermost workspaces.
@@ -214,7 +215,7 @@ Who may do what (start sessions, react to permission prompts, approve guest mess
 | Approving actions      | Asks in the thread by default; auto mode or no prompts per session | Auto mode with a checker on each action; admins set the rules beforehand |
 | Keeping it running     | You install the bot yourself, and it's off when your computer is | Nothing to host; keeps working when your computer is off |
 
-Claude Tag also has spend limits, and follows a pull request after opening it.
+Claude Tag also gives admins one place for access and spend limits, and can publish results as a web page.
 
 <details>
 <summary>Code, tools, schedules and costs</summary>
@@ -224,8 +225,8 @@ Claude Tag also has spend limits, and follows a pull request after opening it.
 | Code                   | Any checkout on the machine, whichever host it came from | Clones GitHub repositories and opens draft pull requests; GitLab through its API only |
 | Tools and settings     | Your own Claude Code setup: MCP servers, plugins, hooks, settings | Admins connect tools per channel, credentials stay out of the sandbox; `CLAUDE.md` and skills in the repository are read, `.mcp.json` and hooks aren't |
 | Schedules              | Follow your time zone, daylight saving time included | Fixed UTC time |
-| Costs and control      | Allowed users and an optional audit log on your machine; no spend limits | Spend limits and central administration |
-| After the pull request | Ask in the thread, or set a routine to check on it | Follows the pull request by itself; can also publish results as a web page |
+| Costs and control      | Allowed users and an optional audit log on your machine; a budget per session or run makes Claude stop and wait for a message, and scheduled work can be skipped when the subscription is nearly used up | Spend limits and central administration |
+| After the pull request | Reports checks, reviews and the merge in the thread; a 👍 has Claude fix what came up (GitHub only) | Follows the pull request by itself |
 
 </details>
 
