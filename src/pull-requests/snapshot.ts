@@ -28,7 +28,12 @@ export interface PullRequestSnapshot {
   mergedBy?: string;
   /** Undefined while GitHub is still working it out. */
   conflicting?: boolean;
-  checks: { outcome: ChecksOutcome; failed: string[] };
+  checks: {
+    outcome: ChecksOutcome;
+    failed: string[];
+    /** Start of the newest failed run. Tells a re-run that failed again from the failure before it. */
+    failedAt?: string;
+  };
   reviews: Array<Remark & { verdict: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' }>;
   comments: Remark[];
 }
@@ -67,6 +72,7 @@ export function summarizeChecks(rollup: GhCheck[]): PullRequestSnapshot['checks'
   }
 
   const failed: string[] = [];
+  let failedAt: string | undefined;
   let pending = false;
   let passed = false;
   let inconclusive = false;
@@ -76,12 +82,15 @@ export function summarizeChecks(rollup: GhCheck[]): PullRequestSnapshot['checks'
     const running = check.context ? check.state === 'PENDING' || check.state === 'EXPECTED' : check.status !== 'COMPLETED';
     const result = (check.context ? check.state : check.conclusion) ?? '';
     if (running) pending = true;
-    else if (FAILED.has(result)) failed.push(check.context ?? check.name ?? 'unnamed check');
+    else if (FAILED.has(result)) {
+      failed.push(check.context ?? check.name ?? 'unnamed check');
+      if (check.startedAt && check.startedAt > (failedAt ?? '')) failedAt = check.startedAt;
+    }
     else if (PASSED.has(result)) passed = true;
     else inconclusive = true;
   }
   if (pending) return { outcome: 'pending', failed };
-  if (failed.length > 0) return { outcome: 'failed', failed: failed.sort() };
+  if (failed.length > 0) return { outcome: 'failed', failed: failed.sort(), ...(failedAt ? { failedAt } : {}) };
   // A cancelled run is no failure, and it is no reason to say "all passed".
   return { outcome: passed && !inconclusive ? 'passed' : 'none', failed };
 }
@@ -178,8 +187,10 @@ export function diffPullRequest(
   if (pr.headSha !== snapshot.headSha) patch.headSha = snapshot.headSha;
 
   let unconfirmed: string | undefined;
-  const { outcome, failed } = snapshot.checks;
-  const result = `${snapshot.headSha}:${outcome}`;
+  const { outcome, failed, failedAt } = snapshot.checks;
+  // Not "forget it once checks are pending again": Claude often watches a re-run
+  // to the end within its turn, and then nobody looked while it was pending.
+  const result = `${snapshot.headSha}:${outcome}${outcome === 'failed' && failedAt ? `:${failedAt}` : ''}`;
   if (open && (outcome === 'passed' || outcome === 'failed') && result !== pr.reportedChecks) {
     if (result === unconfirmedChecks) {
       patch.reportedChecks = result;

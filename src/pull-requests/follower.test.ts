@@ -164,6 +164,45 @@ describe('reporting', () => {
     expect(store.list(PLATFORM)).toEqual([]);
   });
 
+  test('a thread that cannot be posted to is backed off, and dropped in the end', async () => {
+    (platform as { createPost: unknown }).createPost = mock(async () => { throw new Error('thread was deleted'); });
+    for (let i = 0; i < 60; i++) await tick();
+    expect(fetch.mock.calls.length).toBeLessThan(8);
+    for (let i = 0; i < 74; i++) await tick(61);
+    expect(store.list(PLATFORM)).toEqual([]);
+  });
+
+  test('news is posted once when it cannot be saved, and saved later', async () => {
+    const persist = PullRequestsStore.prototype['persistFile'];
+    (store as unknown as { persistFile: unknown }).persistFile = () => { throw new Error('disk full'); };
+    await failedNotice();
+    for (let i = 0; i < 30; i++) await tick();
+    expect(posts.filter((p) => p.text.includes('Checks failed'))).toHaveLength(1);
+    expect(posts.filter((p) => p.text.includes('Following'))).toHaveLength(1);
+
+    (store as unknown as { persistFile: unknown }).persistFile = persist;
+    await tick(61);
+    expect(store.list(PLATFORM)[0].reportedChecks).toContain(':failed');
+  });
+
+  test('a merge is posted once when the pull request cannot be dropped', async () => {
+    (store as unknown as { persistFile: unknown }).persistFile = () => { throw new Error('disk full'); };
+    answer = snapshot({ state: 'MERGED' });
+    for (let i = 0; i < 30; i++) await tick();
+    expect(posts).toHaveLength(1);
+  });
+
+  test('a post whose option reaction fails is not posted again', async () => {
+    const createInteractivePost = platform.createInteractivePost;
+    (platform as { createInteractivePost: unknown }).createInteractivePost = async (...args: Parameters<typeof createInteractivePost>) => {
+      await createInteractivePost(...args);
+      throw new Error('no reactions today');
+    };
+    await failedNotice();
+    for (let i = 0; i < 10; i++) await tick();
+    expect(posts.filter((p) => p.text.includes('Checks failed'))).toHaveLength(1);
+  });
+
   test('survives a restart without repeating itself', async () => {
     await failedNotice();
     const count = posts.length;
@@ -208,8 +247,10 @@ describe('reporting', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     await tick(); // still inside the two-minute backoff
     expect(fetch).toHaveBeenCalledTimes(2);
-    for (let i = 0; i < 12; i++) await tick(61);
-    expect(fetch).toHaveBeenCalledTimes(12);
+    // A night without a network is no reason to drop it.
+    for (let i = 0; i < 24; i++) await tick(61);
+    expect(store.list(PLATFORM)).toHaveLength(1);
+    for (let i = 0; i < 50; i++) await tick(61);
     expect(posts).toEqual([]);
     expect(store.list(PLATFORM)).toEqual([]);
   });

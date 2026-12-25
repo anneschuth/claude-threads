@@ -22,6 +22,11 @@ describe('trackOpenedPullRequests', () => {
     'git push -u origin fix\ngh pr create --fill',
     'GH_TOKEN=x gh pr create --fill',
     'URL=$(gh pr create --fill); echo "$URL"',
+    'if git push; then gh pr create --fill; fi',
+    'gh -R acme/app pr create --fill',
+    'gh pr --repo=acme/app create --fill',
+    'gh pr new --fill',
+    'timeout 60 gh pr create --fill',
   ])('follows the result of %j', (command) => {
     expect(opened('Bash', { command }, `${URL_12}\n`)).toEqual([URL_12]);
   });
@@ -30,9 +35,16 @@ describe('trackOpenedPullRequests', () => {
     'gh pr view 12 --json url',
     'grep -rn "gh pr create" docs',
     'gh pr list',
+    'gh pr create-something',
     'echo see https://github.com/acme/app/pull/12',
   ])('ignores the result of %j', (command) => {
     expect(opened('Bash', { command }, URL_12)).toEqual([]);
+  });
+
+  test('takes one pull request per create call, not what the command lists after it', () => {
+    const urls = [12, 3, 4].map((n) => `https://github.com/acme/app/pull/${n}`);
+    expect(opened('Bash', { command: "gh pr create --fill; gh pr list --json url -q '.[].url'" }, urls.join('\n'))).toEqual([URL_12]);
+    expect(opened('Bash', { command: 'gh pr create -H a; gh pr create -H b' }, urls.slice(0, 2).join('\n'))).toHaveLength(2);
   });
 
   test('reads tool results that arrive as text blocks', () => {

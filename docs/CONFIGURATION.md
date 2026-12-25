@@ -860,7 +860,7 @@ Good to know:
   account's `home`. Without a working `gh` nothing is posted; the log says why.
 - It asks GitHub once a minute while checks run, and less often as a pull
   request goes quiet. After two weeks without news it stops and
-  says so. Nothing is asked while Claude is working in the thread.
+  says so. It also stops when looking up or posting has failed for three days. Nothing is asked while Claude is working in the thread.
 - Remarks made from the same GitHub account while Claude was working count as
   Claude's own and are not reported.
 - `!stop` ends the following along with the session.

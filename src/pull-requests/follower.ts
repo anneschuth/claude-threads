@@ -13,7 +13,7 @@
  */
 
 import type { SessionContext } from '../operations/session-context/index.js';
-import type { PlatformClient } from '../platform/index.js';
+import type { PlatformClient, PlatformPost } from '../platform/index.js';
 import type { Session } from '../session/types.js';
 import type { FollowedPullRequest, PullRequestNotice, PullRequestsStore } from '../persistence/pull-requests-store.js';
 import { isRevivable } from '../persistence/session-store.js';
@@ -24,7 +24,7 @@ import { isDcmThreadId, resolveApprovals } from '../platform/utils.js';
 import { updateLastMessage } from '../operations/post-helpers/index.js';
 import { APPROVAL_EMOJIS, isApprovalEmoji } from '../utils/emoji.js';
 import { createLogger } from '../utils/logger.js';
-import { diffPullRequest, fetchPullRequest, type PullRequestSnapshot } from './snapshot.js';
+import { diffPullRequest, fetchPullRequest } from './snapshot.js';
 
 const log = createLogger('pull-requests');
 
@@ -34,8 +34,25 @@ const TICK_MS = MINUTE;
 
 /** Stop following a pull request that nobody has touched for this long. */
 const GIVE_UP_AFTER_MS = 14 * DAY;
-/** With the backoff below this is about seven hours of nothing but errors. */
-const MAX_FAILURES = 12;
+/**
+ * Stop after failing for this long, whatever the reason: no `gh`, no access, a
+ * thread that is gone. Long enough to sit out a weekend without a network.
+ */
+const GIVE_UP_FAILING_AFTER_MS = 3 * DAY;
+/** With the backoff in `handleFailure` this takes about six hours. */
+const MIN_FAILURES = 12;
+
+/** What the bot knows about one followed pull request between two looks. In memory only. */
+interface Poll {
+  nextAt: number;
+  failures: number;
+  failingSince?: number;
+  unconfirmedChecks?: string;
+  /** Reported in the thread, but not in the store yet. */
+  unsaved?: Partial<FollowedPullRequest>;
+  /** The last post is out; all that is left is to drop it from the store. */
+  done?: boolean;
+}
 
 /**
  * How long to wait before looking again: every minute while something is about
@@ -71,7 +88,7 @@ export class PullRequestFollower {
   private timer: ReturnType<typeof setInterval> | null = null;
   private ticking = false;
   /** Per followed pull request. In memory: a restart costs one extra look. */
-  private readonly polls = new Map<string, { nextAt: number; failures: number; unconfirmedChecks?: string }>();
+  private readonly polls = new Map<string, Poll>();
 
   constructor(opts: PullRequestFollowerOptions) {
     this.opts = opts;
@@ -103,9 +120,7 @@ export class PullRequestFollower {
           try {
             await this.check(platformId, pr, now);
           } catch (err) {
-            // A post that failed, usually. Nothing was recorded, so the next
-            // pass finds the same news again.
-            log.warn(`Could not report on ${pr.repo}#${pr.number}: ${(err as Error).message}`);
+            await this.handleFailure(platformId, pr, now, err as Error);
           }
         }
       }
@@ -114,11 +129,25 @@ export class PullRequestFollower {
     }
   }
 
-  private async check(platformId: string, pr: FollowedPullRequest, now: Date): Promise<void> {
+  private pollFor(pr: FollowedPullRequest): Poll {
+    let poll = this.polls.get(pr.id);
+    if (!poll) this.polls.set(pr.id, poll = { nextAt: 0, failures: 0 });
+    return poll;
+  }
+
+  /**
+   * One look at one pull request. Throws when any step fails; what was already
+   * posted is remembered in the poll, so a retry does not post it again.
+   */
+  private async check(platformId: string, stored: FollowedPullRequest, now: Date): Promise<void> {
     const { store } = this.opts;
     const ctx = this.opts.getContext();
     const platform = ctx.state.platforms.get(platformId);
     if (!platform) return;
+
+    const poll = this.pollFor(stored);
+    if (poll.done) return this.forget(platformId, stored);
+    const pr = { ...stored, ...poll.unsaved };
 
     const session = this.liveSession(ctx, platformId, pr.threadId);
     // Claude is working and may be pushing or watching these very checks.
@@ -127,16 +156,7 @@ export class PullRequestFollower {
     // `!stop` ends the conversation, and this is part of it.
     if (record && !isRevivable(record)) return this.forget(platformId, pr);
 
-    const poll = this.polls.get(pr.id) ?? { nextAt: 0, failures: 0 };
-    this.polls.set(pr.id, poll);
-
-    let snapshot: PullRequestSnapshot;
-    try {
-      snapshot = await this.fetch(pr.url, pr.claudeAccountId ? ctx.ops.getClaudeAccount(pr.claudeAccountId)?.home : undefined);
-      poll.failures = 0;
-    } catch (err) {
-      return this.handleFetchError(platform, pr, poll, now, err as Error);
-    }
+    const snapshot = await this.fetch(pr.url, pr.claudeAccountId ? ctx.ops.getClaudeAccount(pr.claudeAccountId)?.home : undefined);
     // Things may have moved while `gh` ran.
     if (session?.openTurnAt || !store.get(platformId, pr.id)) return;
 
@@ -155,16 +175,24 @@ export class PullRequestFollower {
     });
 
     // Recorded after the post, so a failed post is tried again.
-    if (finished || givingUp) return this.forget(platformId, pr);
+    if (finished || givingUp) {
+      poll.done = true;
+      return this.forget(platformId, pr);
+    }
     poll.unconfirmedChecks = unconfirmedChecks;
-    poll.nextAt = now.getTime() + pollDelay(quietMs, unconfirmedChecks !== undefined || snapshot.checks.outcome === 'pending') - TICK_MS / 2;
-    if (changed || Object.keys(patch).length > 0 || !pr.announced) {
-      await store.update(platformId, pr.id, {
+    if (changed || Object.keys(patch).length > 0 || !pr.announced || poll.unsaved) {
+      poll.unsaved = {
+        ...poll.unsaved,
         ...patch,
         announced: true,
         ...(changed ? { lastChangeAt: now.toISOString() } : {}),
-      });
+      };
+      await store.update(platformId, pr.id, poll.unsaved);
+      poll.unsaved = undefined;
     }
+    poll.failures = 0;
+    poll.failingSince = undefined;
+    poll.nextAt = now.getTime() + pollDelay(quietMs, unconfirmedChecks !== undefined || snapshot.checks.outcome === 'pending') - TICK_MS / 2;
   }
 
   private async report(
@@ -191,46 +219,57 @@ export class PullRequestFollower {
 
     const message = parts.join('\n\n');
     let saved: Promise<void> | undefined;
+    let shown: PlatformPost | undefined;
     const post = news.actionable.length > 0
       ? await platform.createInteractivePost(message, [APPROVAL_EMOJIS[0]], pr.threadId, (created) => {
           // Before the option reaction is added, so a quick 👍 finds it.
-          saved = this.opts.store.addNotice(platform.platformId, pr.id, { postId: created.id, findings: news.actionable });
+          shown = created;
+          saved = this.opts.store.addNotice(platform.platformId, pr.id, { postId: created.id, findings: news.actionable })
+            .catch((err) => log.warn(`The 👍 on ${pr.repo}#${pr.number} will not work: ${(err as Error).message}`));
+        }).catch((err) => {
+          // The post is there, only its option reaction is missing.
+          if (shown) return shown;
+          throw err;
         })
       : await platform.createPost(message, pr.threadId);
     await saved;
     if (session) updateLastMessage(session, post);
   }
 
-  private async handleFetchError(
-    platform: PlatformClient,
-    pr: FollowedPullRequest,
-    poll: { nextAt: number; failures: number },
-    now: Date,
-    err: Error,
-  ): Promise<void> {
+  /** Back off after any failed step, and give up when it keeps failing. */
+  private async handleFailure(platformId: string, pr: FollowedPullRequest, now: Date, err: Error): Promise<void> {
+    const poll = this.pollFor(pr);
     poll.failures++;
+    poll.failingSince ??= now.getTime();
     poll.nextAt = now.getTime() + Math.min(2 ** (poll.failures - 1), 60) * MINUTE;
     const reason = err.message.split('\n').slice(0, 2).join(' ').slice(0, 300);
-    const message = `Could not look up ${pr.repo}#${pr.number} (attempt ${poll.failures}): ${reason}`;
+    const message = `Could not follow up on ${pr.repo}#${pr.number} (attempt ${poll.failures}): ${reason}`;
     if (poll.failures === 1) log.warn(`${message}. Following pull requests needs the gh CLI, signed in.`);
     else log.debug(message);
-    if (poll.failures < MAX_FAILURES) return;
 
-    log.warn(`Giving up on ${pr.repo}#${pr.number} after ${poll.failures} failed attempts`);
+    const failingMs = now.getTime() - poll.failingSince;
+    // `lastChangeAt` survives a restart, so a bot that restarts daily gives up too.
+    const quietMs = now.getTime() - new Date(pr.lastChangeAt).getTime();
+    if (poll.done || poll.failures < MIN_FAILURES || (failingMs < GIVE_UP_FAILING_AFTER_MS && quietMs < GIVE_UP_AFTER_MS)) return;
+
+    log.warn(`Giving up on ${pr.repo}#${pr.number} after ${poll.failures} failed attempts: ${reason}`);
+    poll.done = true;
+    const platform = this.opts.getContext().state.platforms.get(platformId);
     // Only where the thread was told that it is being followed.
-    if (pr.announced) {
+    if (platform && pr.announced) {
       const f = platform.getFormatter();
       await platform.createPost(
-        `⚠️ I can no longer look up ${f.formatLink(`PR #${pr.number}`, pr.url)}, so I stopped following it. The bot's log has the reason.`,
+        `⚠️ I can no longer follow ${f.formatLink(`PR #${pr.number}`, pr.url)}, so I stopped. The bot's log has the reason.`,
         pr.threadId,
       ).catch(() => {});
     }
-    await this.forget(platform.platformId, pr);
+    await this.forget(platformId, pr)
+      .catch((e) => log.warn(`Could not drop ${pr.repo}#${pr.number}: ${(e as Error).message}`));
   }
 
   private async forget(platformId: string, pr: FollowedPullRequest): Promise<void> {
-    this.polls.delete(pr.id);
     await this.opts.store.remove(platformId, pr.id);
+    this.polls.delete(pr.id);
   }
 
   private liveSession(ctx: SessionContext, platformId: string, threadId: string): Session | undefined {

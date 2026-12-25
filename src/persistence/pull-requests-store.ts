@@ -52,7 +52,7 @@ export interface FollowedPullRequest {
   /** Reviews and comments up to this moment have been handled. */
   cursor: string;
   headSha?: string;
-  /** `<sha>:<outcome>` of the last reported check result. */
+  /** `<sha>:<outcome>` of the last reported check result, and for a failure when that run started. */
   reportedChecks?: string;
   conflicting?: boolean;
   /** Last push or reported event; following stops when it gets too old. */

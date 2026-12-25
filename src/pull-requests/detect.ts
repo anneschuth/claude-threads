@@ -27,15 +27,18 @@ export function findGitHubPullRequests(text: string): GitHubPullRequestRef[] {
 }
 
 /** `gh pr create` where a command can start, so not inside `grep "gh pr create"`. */
-const GH_PR_CREATE = /(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*gh\s+pr\s+create\b/;
+const COMMAND_START = String.raw`(?:^|[;&|(\n])\s*(?:(?:then|do|else)\s+)?(?:\w+=\S*\s+)*(?:timeout\s+(?:-\S+\s+)*\w+\s+)?`;
+const REPO_FLAG = String.raw`(?:\s+(?:-R|--repo)[\s=]\s*\S+)?`;
+const GH_PR_CREATE = new RegExp(String.raw`${COMMAND_START}gh${REPO_FLAG}\s+pr${REPO_FLAG}\s+(?:create|new)(?!\S)`, 'g');
 
-function opensPullRequest(name: string | undefined, input: unknown): boolean {
-  if (!name) return false;
+/** How many pull requests a tool call opens at most. */
+function countCreates(name: string | undefined, input: unknown): number {
+  if (!name) return 0;
   if (name === 'Bash') {
     const command = (input as { command?: unknown } | undefined)?.command;
-    return typeof command === 'string' && GH_PR_CREATE.test(command);
+    return typeof command === 'string' ? [...command.matchAll(GH_PR_CREATE)].length : 0;
   }
-  return /^mcp__.*create_pull_request$/.test(name);
+  return /^mcp__.*create_pull_request$/.test(name) ? 1 : 0;
 }
 
 /**
@@ -71,7 +74,7 @@ function resultText(content: unknown): string {
  * request that already exists for the branch Claude just pushed.
  */
 export function trackOpenedPullRequests(
-  session: { pendingPrCreates?: Set<string> },
+  session: { pendingPrCreates?: Map<string, number> },
   event: ClaudeEvent,
 ): GitHubPullRequestRef[] {
   if (event.type !== 'assistant' && event.type !== 'user') return [];
@@ -80,11 +83,15 @@ export function trackOpenedPullRequests(
 
   const opened: GitHubPullRequestRef[] = [];
   for (const block of content as Array<{ type?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: unknown }>) {
-    if (block.type === 'tool_use' && block.id && opensPullRequest(block.name, block.input)) {
-      (session.pendingPrCreates ??= new Set()).add(block.id);
+    if (block.type === 'tool_use' && block.id) {
+      const creates = countCreates(block.name, block.input);
+      if (creates > 0) (session.pendingPrCreates ??= new Map()).set(block.id, creates);
     }
-    if (block.type === 'tool_result' && block.tool_use_id && session.pendingPrCreates?.delete(block.tool_use_id)) {
-      opened.push(...createdPullRequests(resultText(block.content)));
+    const creates = block.type === 'tool_result' && block.tool_use_id ? session.pendingPrCreates?.get(block.tool_use_id) : undefined;
+    if (creates !== undefined) {
+      session.pendingPrCreates?.delete(block.tool_use_id as string);
+      // The same command may go on to list others, after the one it created.
+      opened.push(...createdPullRequests(resultText(block.content)).slice(0, creates));
     }
   }
   return opened;

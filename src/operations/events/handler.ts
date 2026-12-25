@@ -167,8 +167,13 @@ function followOpenedPullRequests(session: Session, event: ClaudeEvent, ctx: Ses
       claudeAccountId: session.claudeAccountId,
     }).then(
       (result) => {
-        if (!result.ok) sessionLog(session).warn(`Not following ${pr.url}: ${result.error}`);
-        else if (result.created) sessionLog(session).info(`🔀 Following ${pr.url}`);
+        if (!result.ok) {
+          // Claude was told that the bot follows what it opens, so say it here.
+          sessionLog(session).warn(`Not following ${pr.url}: ${result.error}`);
+          const link = session.platform.getFormatter().formatLink(`PR #${pr.number}`, pr.url);
+          post(session, 'warning', `Not following ${link}: ${result.error}`)
+            .catch((err) => sessionLog(session).warn(`Could not post: ${(err as Error).message}`));
+        } else if (result.created) sessionLog(session).info(`🔀 Following ${pr.url}`);
       },
       (err) => sessionLog(session).warn(`Could not start following ${pr.url}: ${(err as Error).message}`),
     );

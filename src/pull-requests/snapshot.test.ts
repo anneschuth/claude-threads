@@ -98,6 +98,17 @@ describe('diffPullRequest', () => {
     expect(texts(diffPullRequest(pr, snapshot({ ...passed, headSha: 'fff9999' }), 'fff9999:passed', undefined))).toEqual(['✅ Checks passed on `fff9999`']);
   });
 
+  test('a re-run on the same commit that fails again is reported again', () => {
+    const failing = (minutes: number) => snapshot({ checks: summarizeChecks([run('test', 'FAILURE', { startedAt: at(minutes) })]) });
+    const first = diffPullRequest(followed(), failing(0), undefined, undefined);
+    const reported = followed(diffPullRequest(followed(), failing(0), first.unconfirmedChecks, undefined).patch);
+    expect(diffPullRequest(reported, failing(0), undefined, undefined).unconfirmedChecks).toBeUndefined();
+
+    // Nobody looked while it was pending.
+    const again = diffPullRequest(reported, failing(30), undefined, undefined);
+    expect(texts(diffPullRequest(reported, failing(30), again.unconfirmedChecks, undefined))).toEqual(['❌ Checks failed on `abc1234`: `test`']);
+  });
+
   test('conflicts are reported when they appear, and again after they were solved', () => {
     const appears = diffPullRequest(followed(), snapshot({ conflicting: true }), undefined, undefined);
     expect(texts(appears)).toEqual(['⚠️ Conflicts with the base branch']);
