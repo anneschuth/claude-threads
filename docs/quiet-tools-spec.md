@@ -134,7 +134,7 @@ A `TransformContext.toolActivity` field carries the mode (default `full`).
     reply itself keeps streaming. Not silent, not fatal to the answer.
   - `none`: no-op.
 
-### Config (`src/config/types.ts`)
+### Config (`src/config/tool-activity.ts`)
 
 `PlatformInstanceConfig.toolActivity?`, `toolDetails?`, `toolDetailsDir?`,
 `toolDetailsUrl?`; resolved next to the overhead fields into

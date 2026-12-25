@@ -2,31 +2,24 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { mkdtemp, mkdir, writeFile, rm, realpath } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { handlePermissionWith, type PermissionHandlerConfig } from './permission-prompt.js';
+import { handleAgentToolWith } from './tools/agent-features.js';
+import { handleListThreadWith, listThreadInputSchema, type ListThreadHandlerConfig } from './tools/list-thread.js';
+import { handleReactToPostWith, type ReactToPostHandlerConfig } from './tools/react-to-post.js';
 import {
-  handlePermissionWith,
-  handleAgentToolWith,
-  handleSendFileWith,
-  handleReadPostWith,
-  handleReactToPostWith,
-  handleUpdateOwnPostWith,
-  handleListThreadWith,
   handleReadChannelHistoryWith,
-  handleSearchMessagesWith,
-  handleSendDmWith,
-  readPostInputSchema,
-  listThreadInputSchema,
   readChannelHistoryInputSchema,
-  searchMessagesInputSchema,
-  type PermissionHandlerConfig,
-  type SendFileHandlerConfig,
-  type ReadPostHandlerConfig,
-  type ReactToPostHandlerConfig,
-  type UpdateOwnPostHandlerConfig,
-  type ListThreadHandlerConfig,
   type ReadChannelHistoryHandlerConfig,
+} from './tools/read-channel-history.js';
+import { handleReadPostWith, readPostInputSchema, type ReadPostHandlerConfig } from './tools/read-post.js';
+import {
+  handleSearchMessagesWith,
+  searchMessagesInputSchema,
   type SearchMessagesHandlerConfig,
-  type SendDmHandlerConfig,
-} from './mcp-server.js';
+} from './tools/search-messages.js';
+import { handleSendDmWith, type SendDmHandlerConfig } from './tools/send-dm.js';
+import { handleSendFileWith, type SendFileHandlerConfig } from './tools/send-file.js';
+import { handleUpdateOwnPostWith, type UpdateOwnPostHandlerConfig } from './tools/update-own-post.js';
 import type { PromptNotice } from './decision-bridge.js';
 import { z } from 'zod';
 import type { McpPlatformApi, McpPost, ReactionEvent } from '../platform/mcp-platform-api.js';

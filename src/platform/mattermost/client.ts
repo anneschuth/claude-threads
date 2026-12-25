@@ -1,8 +1,8 @@
 import { WebSocket } from '../../utils/websocket.js';
-import type { McpServerConfig } from '../../config/types.js';
+import type { McpServerConfig } from '../../config/mcp-servers.js';
 import type { MattermostPlatformConfig } from '../../config/index.js';
 import { resolveReconnectPolicy } from '../../config/index.js';
-import { resolveAllowAllReaction } from '../../config/types.js';
+import { resolveAllowAllReaction } from '../../config/feature-toggles.js';
 import { wsLogger, createLogger } from '../../utils/logger.js';
 import { formatShortId } from '../../utils/format.js';
 import { escapeRegExp, formatWebSocketError, resolvePostThreadId, isDcmThreadId, normalizeAckReaction, resolveDirectChannelMode, resolveResumeBy, type ResolvedDirectChannelMode, type ApprovalsMode, type ResumeByMode } from '../utils.js';

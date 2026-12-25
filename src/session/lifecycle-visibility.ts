@@ -8,7 +8,7 @@
  * the third knob, with the same `full` / `minimal` / `hidden` shape.
  */
 
-import type { OverheadVisibility } from '../config/types.js';
+import type { OverheadVisibility } from '../config/presentation.js';
 
 export type LifecyclePost =
   /** "Session idle - will timeout in ~N minutes without activity" */

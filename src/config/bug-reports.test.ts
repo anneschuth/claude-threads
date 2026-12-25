@@ -6,7 +6,7 @@
  * the whole path away, and it has to fail closed.
  */
 import { describe, test, expect, spyOn } from 'bun:test';
-import { DEFAULT_BUG_REPORT_REPO, resolveBugReportRepo, resolveBugReportsEnabled } from './types.js';
+import { DEFAULT_BUG_REPORT_REPO, resolveBugReportRepo, resolveBugReportsEnabled } from './bug-reports.js';
 
 describe('resolveBugReportsEnabled', () => {
   test('an absent key keeps today\'s behaviour', () => {

@@ -1,7 +1,8 @@
 /** Creates a session's Claude process and connects it to the bot. */
 
 import { ClaudeCli } from '../claude/cli.js';
-import type { ClaudeAccount, PermissionMode } from '../config/types.js';
+import type { PermissionMode } from '../config/permission-mode.js';
+import type { ClaudeAccount } from '../config/types.js';
 import { BridgeUnavailableError, DecisionBridgeServer } from '../mcp/decision-bridge.js';
 import { handleAgentAction } from '../operations/agent-actions/handler.js';
 import type { SessionContext } from '../operations/session-context/index.js';

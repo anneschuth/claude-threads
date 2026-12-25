@@ -3,44 +3,42 @@ import { stateHome } from '../utils/state-home.js';
 import { resolve, dirname } from 'path';
 import yaml from 'js-yaml';
 
-// Re-export all types from types.ts
+// The settings this module's importers use
+export type { LimitsConfig, ResolvedLimits } from './limits.js';
+export type { ResolvedMemoryConfig } from './memory.js';
+export type { PermissionMode } from './permission-mode.js';
+export type { OverheadVisibility, PlatformOverhead } from './presentation.js';
 export type {
   WorktreeMode,
-  LimitsConfig,
-  ResolvedLimits,
   ClaudeAccount,
   UsageConfig,
   Config,
   PlatformInstanceConfig,
   MattermostPlatformConfig,
   SlackPlatformConfig,
-  PermissionMode,
-  OverheadVisibility,
-  PlatformOverhead,
-  ResolvedMemoryConfig,
 } from './types.js';
+export { resolveBugReportsEnabled, resolveBugReportRepo, DEFAULT_BUG_REPORT_REPO } from './bug-reports.js';
+export { resolveAuditLogEnabled } from './feature-toggles.js';
+export { LIMITS_DEFAULTS, resolveLimits } from './limits.js';
+export { DEFAULT_MEMORY_CONFIG, MEMORY_DISABLED } from './memory.js';
 export {
-  DEFAULT_MEMORY_CONFIG,
-  MEMORY_DISABLED,
-  resolveAuditLogEnabled,
-  resolveBugReportsEnabled,
-  resolveBugReportRepo,
-  DEFAULT_BUG_REPORT_REPO,
-  LIMITS_DEFAULTS,
-  resolveLimits,
   resolvePermissionMode,
   permissionModeDisplay,
   permissionModeDescription,
   effectivePermissionMode,
+} from './permission-mode.js';
+export {
   OVERHEAD_VISIBILITY_VALUES,
   DEFAULT_OVERHEAD_VISIBILITY,
   isOverheadVisibility,
   resolveOverheadVisibility,
   presentationOverridesAgainstPreset,
-  resolveReconnectPolicy,
-} from './types.js';
+} from './presentation.js';
+export { resolveReconnectPolicy } from './reconnect-policy.js';
 
-import type { Config, WorktreeMode as WorktreeModeType, PermissionMode, OverheadVisibility } from './types.js';
+import type { PermissionMode } from './permission-mode.js';
+import type { OverheadVisibility } from './presentation.js';
+import type { Config, WorktreeMode as WorktreeModeType } from './types.js';
 
 // YAML config path
 export const CONFIG_PATH = resolve(stateHome(), '.config', 'claude-threads', 'config.yaml');

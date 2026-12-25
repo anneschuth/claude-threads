@@ -1,11 +1,11 @@
 /**
  * Per-platform MCP posture (#560), resolved once at startup before any
  * platform client exists. Pure apart from the injected managed-MCP probe,
- * so the downgrade logic is unit-testable; `src/index.ts` owns the exit
+ * so the downgrade logic is unit-testable; `src/startup/load-config.ts` owns the exit
  * and the logging.
  */
 import type { Config, PlatformInstanceConfig } from './types.js';
-import { resolveClaudeAiConnectors, resolveMcpServers, resolveStrictMcpConfig } from './types.js';
+import { resolveClaudeAiConnectors, resolveMcpServers, resolveStrictMcpConfig } from './mcp-servers.js';
 import { managedMcpConfigPath, managedMcpConfigPresent } from './managed-mcp.js';
 
 export interface McpPostureResult {

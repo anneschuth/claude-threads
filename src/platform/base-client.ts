@@ -21,7 +21,7 @@
 
 import { EventEmitter } from 'events';
 import { wsLogger, createLogger } from '../utils/logger.js';
-import { DEFAULT_RECONNECT_POLICY, type ReconnectPolicy } from '../config/types.js';
+import { DEFAULT_RECONNECT_POLICY, type ReconnectPolicy } from '../config/reconnect-policy.js';
 import type { PlatformClient } from './client.js';
 import type {
   PlatformUser,
@@ -30,7 +30,7 @@ import type {
   ThreadMessage,
 } from './types.js';
 import type { PlatformFormatter } from './formatter.js';
-import type { McpServerConfig } from '../config/types.js';
+import type { McpServerConfig } from '../config/mcp-servers.js';
 
 const log = createLogger('base-client');
 

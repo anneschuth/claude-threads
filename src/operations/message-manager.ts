@@ -18,8 +18,12 @@ import { ToolActivityExecutor } from './executors/tool-activity.js';
 import { createThreadSink } from './tool-details/thread.js';
 import { noneSink } from './tool-details/types.js';
 import { isDcmThreadId } from '../platform/utils.js';
-import type { ToolActivitySettings } from '../config/types.js';
-import { TURN_COMPLETE_EVENT_TYPE, TURN_COMPLETE_PAYLOAD_VERSION, type TurnMarkerSettings } from '../config/types.js';
+import type { ToolActivitySettings } from '../config/tool-activity.js';
+import {
+  TURN_COMPLETE_EVENT_TYPE,
+  TURN_COMPLETE_PAYLOAD_VERSION,
+  type TurnMarkerSettings,
+} from '../config/turn-marker.js';
 import { TaskTracker, type PersistedTrackedTask } from './task-tracker.js';
 import type { BridgeRequest, BridgeResponse, PromptNotice } from '../mcp/decision-bridge.js';
 import { TurnWaitingTracker } from './turn-waiting.js';

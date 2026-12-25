@@ -3,7 +3,7 @@
  */
 
 import { describe, test, expect } from 'bun:test';
-import { resolveMemoryConfig, DEFAULT_MEMORY_CONFIG, MEMORY_DISABLED } from './types.js';
+import { resolveMemoryConfig, DEFAULT_MEMORY_CONFIG, MEMORY_DISABLED } from './memory.js';
 
 describe('resolveMemoryConfig', () => {
   test('undefined / null / true → fully enabled (the default)', () => {

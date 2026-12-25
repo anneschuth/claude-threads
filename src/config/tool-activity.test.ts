@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { resolveToolActivity } from './types.js';
+import { resolveToolActivity } from './tool-activity.js';
 
 describe('resolveToolActivity', () => {
   test('omitted means full with no details, exactly today\'s behaviour', () => {

@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { resolveLifecycleDelivery } from './types.js';
+import { resolveLifecycleDelivery } from './presentation.js';
 
 describe('resolveLifecycleDelivery', () => {
   test('defaults to post, so an existing config behaves exactly as before', () => {

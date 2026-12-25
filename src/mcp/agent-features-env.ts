@@ -2,7 +2,7 @@
  * Env-var names for the agent-feature gates the bot passes to the MCP child
  * at spawn time (via the `--mcp-config` env block — the child gets an
  * explicit env, not the bot's environment). One shared module imported by
- * BOTH sides (src/claude/cli.ts writes, src/mcp/mcp-server.ts reads), so a
+ * BOTH sides (src/claude/cli.ts writes, src/mcp/tools/agent-features.ts reads), so a
  * rename can't desync them — same rationale as src/mcp/outbound-env.ts.
  *
  * These gates are ADVISORY: they only decide which agent tools the MCP

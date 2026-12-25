@@ -47,7 +47,7 @@ import { basename, dirname, join, sep } from 'path';
 import { SerialQueue, writeFileAtomic } from '../persistence/atomic-file.js';
 import { createLogger } from '../utils/logger.js';
 import { getMainRepositoryRoot } from '../git/worktree.js';
-import type { ResolvedMemoryConfig } from '../config/types.js';
+import type { ResolvedMemoryConfig } from '../config/memory.js';
 
 const log = createLogger('memory');
 

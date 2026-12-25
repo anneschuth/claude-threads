@@ -16,7 +16,7 @@
 /**
  * Base interface for all operations.
  */
-import type { ToolActivityMode } from '../config/types.js';
+import type { ToolActivityMode } from '../config/tool-activity.js';
 export interface BaseOperation {
   /** Operation type discriminator */
   readonly type: string;

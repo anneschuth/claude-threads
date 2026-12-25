@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { resolveTurnMarker } from './types.js';
+import { resolveTurnMarker } from './turn-marker.js';
 
 describe('resolveTurnMarker', () => {
   test('omitted means off', () => {
