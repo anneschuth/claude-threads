@@ -44,7 +44,7 @@ jobs:
       id-token: write # npm trusted publishing (OIDC)
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -78,14 +78,14 @@ jobs:
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         if: steps.check.outputs.release == 'true'
         with:
           bun-version: ${{ env.BUN_VERSION }}
 
       # Build under the engines.node floor so we catch unsafe API use that would
       # silently break users on Node 20 — same rationale as publish.yml.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.check.outputs.release == 'true'
         with:
           node-version: "22"
