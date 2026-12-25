@@ -31,6 +31,7 @@ import {
 } from '../helpers/session-helpers.js';
 import { startTestBot, stopSharedBot, type TestBot } from '../helpers/bot-starter.js';
 import { waitFor } from '../helpers/wait-for.js';
+import { findSession, isInSessionThread } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -215,7 +216,7 @@ describe.skipIf(SKIP)('Session Lifecycle', () => {
         ).toBe(true);
 
         // Session should NOT be active for this unauthorized user
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
       });
 
       it('should require a prompt with the mention', async () => {
@@ -296,7 +297,7 @@ describe.skipIf(SKIP)('Session Lifecycle', () => {
         // getLastStderr()); poll until the follow-up shows up there.
         const stderr = await waitFor(
           () => {
-            const session = bot.sessionManager.registry.findByThreadId(rootPost.id);
+            const session = findSession(bot.sessionManager, rootPost.id);
             const s = session?.claude.getLastStderr() ?? '';
             return s.includes('raw follow-up please') ? s : null;
           },
@@ -345,7 +346,7 @@ describe.skipIf(SKIP)('Session Lifecycle', () => {
         });
 
         // Bot should not have started a new session or responded to the non-mention.
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
 
         // Correct-by-construction check, immune to Mattermost's read-visibility lag:
         // a genuine bot *response* to the side conversation would be created AFTER
@@ -387,7 +388,7 @@ describe.skipIf(SKIP)('Session Lifecycle', () => {
         await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 5000 });
 
         // Session should no longer be active
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
 
         // Verify bot did respond
         const allPosts = await getThreadPosts(ctx, rootPost.id);

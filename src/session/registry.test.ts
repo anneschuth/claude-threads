@@ -85,6 +85,7 @@ function createMockSession(overrides?: Partial<Session>): Session {
 // =============================================================================
 
 describe('SessionRegistry', () => {
+  const thread1 = { platformId: 'test-platform', threadId: 'thread-1' };
   let registry: SessionRegistry;
   let mockStore: SessionStore;
 
@@ -106,37 +107,6 @@ describe('SessionRegistry', () => {
     it('handles special characters in IDs', () => {
       const sessionId = registry.getSessionId('plat:form', 'thread:id');
       expect(sessionId).toBe('plat:form:thread:id');
-    });
-  });
-
-  describe('parseSessionId', () => {
-    it('parses valid composite ID', () => {
-      const result = registry.parseSessionId('platform-1:thread-abc');
-
-      expect(result).not.toBeNull();
-      expect(result!.platformId).toBe('platform-1');
-      expect(result!.threadId).toBe('thread-abc');
-    });
-
-    it('returns null for invalid ID (no colon)', () => {
-      const result = registry.parseSessionId('invalid-no-colon');
-      expect(result).toBeNull();
-    });
-
-    it('handles ID with multiple colons', () => {
-      const result = registry.parseSessionId('platform:thread:with:colons');
-
-      expect(result).not.toBeNull();
-      expect(result!.platformId).toBe('platform');
-      expect(result!.threadId).toBe('thread:with:colons');
-    });
-
-    it('handles ID with colon at beginning', () => {
-      const result = registry.parseSessionId(':thread-only');
-
-      expect(result).not.toBeNull();
-      expect(result!.platformId).toBe('');
-      expect(result!.threadId).toBe('thread-only');
     });
   });
 
@@ -198,6 +168,17 @@ describe('SessionRegistry', () => {
   // ---------------------------------------------------------------------------
 
   describe('find', () => {
+    it('keeps two platforms apart that share a thread id', () => {
+      const onP1 = createMockSession({ platformId: 'p1', threadId: 'shared' });
+      registry.register(onP1);
+      expect(registry.find('p2', 'shared')).toBeUndefined();
+
+      const onP2 = createMockSession({ platformId: 'p2', threadId: 'shared' });
+      registry.register(onP2);
+      expect(registry.find('p1', 'shared')).toBe(onP1);
+      expect(registry.find('p2', 'shared')).toBe(onP2);
+    });
+
     it('finds session by platform and thread ID', () => {
       const session = createMockSession();
       registry.register(session);
@@ -209,52 +190,6 @@ describe('SessionRegistry', () => {
     it('returns undefined for non-existent session', () => {
       const found = registry.find('nonexistent', 'thread');
       expect(found).toBeUndefined();
-    });
-  });
-
-  describe('findByThreadId', () => {
-    it('finds session by thread ID alone', () => {
-      const session = createMockSession({ threadId: 'unique-thread' });
-      registry.register(session);
-
-      const found = registry.findByThreadId('unique-thread');
-      expect(found).toBe(session);
-    });
-
-    it('returns undefined for non-existent thread', () => {
-      const found = registry.findByThreadId('nonexistent');
-      expect(found).toBeUndefined();
-    });
-
-    it('searches across multiple platforms when no platformId is given', () => {
-      const session1 = createMockSession({ platformId: 'p1', threadId: 't1' });
-      const session2 = createMockSession({ platformId: 'p2', threadId: 't2' });
-
-      registry.register(session1);
-      registry.register(session2);
-
-      expect(registry.findByThreadId('t1')).toBe(session1);
-      expect(registry.findByThreadId('t2')).toBe(session2);
-    });
-
-    it('scopes to the given platformId (does not cross the platform boundary)', () => {
-      // SECURITY: two platforms with a colliding thread id. A lookup that knows
-      // the message's platform must resolve only that platform's active session,
-      // never the other's (platformId is the store's privacy boundary).
-      const onP1 = createMockSession({ platformId: 'p1', threadId: 'shared' });
-      const onP2 = createMockSession({ platformId: 'p2', threadId: 'shared' });
-      registry.register(onP1);
-      registry.register(onP2);
-
-      expect(registry.findByThreadId('shared', 'p1')).toBe(onP1);
-      expect(registry.findByThreadId('shared', 'p2')).toBe(onP2);
-    });
-
-    it('returns undefined when the thread is active only on a different platform', () => {
-      const onP1 = createMockSession({ platformId: 'p1', threadId: 'shared' });
-      registry.register(onP1);
-
-      expect(registry.findByThreadId('shared', 'p2')).toBeUndefined();
     });
   });
 
@@ -273,19 +208,6 @@ describe('SessionRegistry', () => {
     });
   });
 
-  describe('has', () => {
-    it('returns true for existing session', () => {
-      const session = createMockSession();
-      registry.register(session);
-
-      expect(registry.has('test-platform', 'thread-123')).toBe(true);
-    });
-
-    it('returns false for non-existent session', () => {
-      expect(registry.has('test-platform', 'thread-123')).toBe(false);
-    });
-  });
-
   describe('hasById', () => {
     it('returns true for existing session by composite ID', () => {
       const session = createMockSession();
@@ -299,103 +221,58 @@ describe('SessionRegistry', () => {
     });
   });
 
-  describe('isActiveThread', () => {
-    it('returns true for thread with active session', () => {
-      const session = createMockSession({ threadId: 'active-thread' });
-      registry.register(session);
-
-      expect(registry.isActiveThread('active-thread')).toBe(true);
-    });
-
-    it('returns false for thread without session', () => {
-      expect(registry.isActiveThread('inactive-thread')).toBe(false);
-    });
-  });
-
   // ---------------------------------------------------------------------------
   // Post Index
   // ---------------------------------------------------------------------------
 
-  describe('registerPost', () => {
-    it('registers post to thread mapping', () => {
-      registry.registerPost('post-1', 'thread-1');
-
-      expect(registry.getThreadIdForPost('post-1')).toBe('thread-1');
-    });
-
-    it('can register multiple posts for same thread', () => {
-      registry.registerPost('post-1', 'thread-1');
-      registry.registerPost('post-2', 'thread-1');
-
-      expect(registry.getThreadIdForPost('post-1')).toBe('thread-1');
-      expect(registry.getThreadIdForPost('post-2')).toBe('thread-1');
-    });
-  });
-
-  describe('unregisterPost', () => {
-    it('removes post mapping', () => {
-      registry.registerPost('post-1', 'thread-1');
-      registry.unregisterPost('post-1');
-
-      expect(registry.getThreadIdForPost('post-1')).toBeUndefined();
-    });
-
-    it('does nothing for non-existent post', () => {
-      registry.unregisterPost('nonexistent');
-      // Should not throw
-    });
-  });
-
-  describe('getThreadIdForPost', () => {
-    it('returns thread ID for registered post', () => {
-      registry.registerPost('post-abc', 'thread-xyz');
-      expect(registry.getThreadIdForPost('post-abc')).toBe('thread-xyz');
-    });
-
-    it('returns undefined for unknown post', () => {
-      expect(registry.getThreadIdForPost('unknown')).toBeUndefined();
-    });
-  });
-
   describe('findByPost', () => {
-    it('finds session by post ID', () => {
+    it('finds the session a post was registered for', () => {
       const session = createMockSession({ threadId: 'thread-1' });
       registry.register(session);
-      registry.registerPost('post-1', 'thread-1');
+      registry.registerPost('post-1', session);
+      registry.registerPost('post-2', session);
 
-      const found = registry.findByPost('post-1');
-      expect(found).toBe(session);
+      expect(registry.findByPost('test-platform', 'post-1')).toBe(session);
+      expect(registry.findByPost('test-platform', 'post-2')).toBe(session);
     });
 
-    it('returns undefined for unknown post', () => {
-      const found = registry.findByPost('unknown-post');
-      expect(found).toBeUndefined();
+    it('returns undefined for an unknown post', () => {
+      expect(registry.findByPost('test-platform', 'unknown-post')).toBeUndefined();
     });
 
-    it('returns undefined if thread has no active session', () => {
-      registry.registerPost('post-1', 'thread-without-session');
+    it('returns undefined once the session is gone', () => {
+      registry.registerPost('post-1', { platformId: 'test-platform', threadId: 'thread-without-session' });
+      expect(registry.findByPost('test-platform', 'post-1')).toBeUndefined();
+    });
 
-      const found = registry.findByPost('post-1');
-      expect(found).toBeUndefined();
+    it('keeps two platforms apart that share thread and post ids', () => {
+      const onP1 = createMockSession({ platformId: 'p1', threadId: 'shared' });
+      const onP2 = createMockSession({ platformId: 'p2', threadId: 'shared' });
+      registry.register(onP1);
+      registry.register(onP2);
+      registry.registerPost('post-1', onP1);
+      registry.registerPost('post-1', onP2);
+
+      expect(registry.findByPost('p1', 'post-1')).toBe(onP1);
+      expect(registry.findByPost('p2', 'post-1')).toBe(onP2);
     });
   });
 
-  describe('clearPostsForThread', () => {
-    it('clears all posts for a thread', () => {
-      registry.registerPost('post-1', 'thread-1');
-      registry.registerPost('post-2', 'thread-1');
-      registry.registerPost('post-3', 'thread-2');
+  describe('clearPosts', () => {
+    it("forgets one session's posts and leaves the same thread id on another platform alone", () => {
+      const onP1 = createMockSession({ platformId: 'p1', threadId: 'shared' });
+      const onP2 = createMockSession({ platformId: 'p2', threadId: 'shared' });
+      registry.register(onP1);
+      registry.register(onP2);
+      registry.registerPost('post-1', onP1);
+      registry.registerPost('post-2', onP1);
+      registry.registerPost('post-3', onP2);
 
-      registry.clearPostsForThread('thread-1');
+      registry.clearPosts(onP1);
 
-      expect(registry.getThreadIdForPost('post-1')).toBeUndefined();
-      expect(registry.getThreadIdForPost('post-2')).toBeUndefined();
-      expect(registry.getThreadIdForPost('post-3')).toBe('thread-2');
-    });
-
-    it('does nothing for thread with no posts', () => {
-      registry.clearPostsForThread('nonexistent');
-      // Should not throw
+      expect(registry.findByPost('p1', 'post-1')).toBeUndefined();
+      expect(registry.findByPost('p1', 'post-2')).toBeUndefined();
+      expect(registry.findByPost('p2', 'post-3')).toBe(onP2);
     });
   });
 
@@ -422,22 +299,6 @@ describe('SessionRegistry', () => {
     });
   });
 
-  describe('getActiveThreadIds', () => {
-    it('returns empty array when no sessions', () => {
-      expect(registry.getActiveThreadIds()).toEqual([]);
-    });
-
-    it('returns all active thread IDs', () => {
-      registry.register(createMockSession({ threadId: 'thread-a' }));
-      registry.register(createMockSession({ platformId: 'p2', threadId: 'thread-b' }));
-
-      const threadIds = registry.getActiveThreadIds();
-      expect(threadIds).toHaveLength(2);
-      expect(threadIds).toContain('thread-a');
-      expect(threadIds).toContain('thread-b');
-    });
-  });
-
   describe('size', () => {
     it('returns 0 for empty registry', () => {
       expect(registry.size).toBe(0);
@@ -451,100 +312,9 @@ describe('SessionRegistry', () => {
     });
   });
 
-  describe('getForPlatform', () => {
-    it('returns empty array for platform with no sessions', () => {
-      expect(registry.getForPlatform('nonexistent')).toEqual([]);
-    });
-
-    it('returns only sessions for specified platform', () => {
-      const s1 = createMockSession({ platformId: 'platform-a', threadId: 't1' });
-      const s2 = createMockSession({ platformId: 'platform-a', threadId: 't2' });
-      const s3 = createMockSession({ platformId: 'platform-b', threadId: 't3' });
-
-      registry.register(s1);
-      registry.register(s2);
-      registry.register(s3);
-
-      const platformASessions = registry.getForPlatform('platform-a');
-      expect(platformASessions).toHaveLength(2);
-      expect(platformASessions).toContain(s1);
-      expect(platformASessions).toContain(s2);
-      expect(platformASessions).not.toContain(s3);
-    });
-  });
-
   // ---------------------------------------------------------------------------
   // Persistence Integration
   // ---------------------------------------------------------------------------
-
-  describe('hasPaused', () => {
-    it('delegates to session store findByThread', () => {
-      const mockSession: PersistedSession = {
-        platformId: 'test',
-        threadId: 'thread-1',
-        claudeSessionId: 'claude-1',
-        startedBy: 'user',
-        startedAt: new Date().toISOString(),
-        sessionNumber: 1,
-        workingDir: '/test',
-        sessionAllowedUsers: [],
-        forceInteractivePermissions: false,
-    respondOnlyWhenMentioned: false,
-        sessionStartPostId: null,
-        tasksPostId: null,
-        lastTasksContent: null,
-        lastActivityAt: new Date().toISOString(),
-        planApproved: false,
-      };
-
-      mockStore = createMockSessionStore({
-        findByThread: mock(() => mockSession),
-      });
-      registry = new SessionRegistry(mockStore);
-
-      expect(registry.hasPaused('test', 'thread-1')).toBe(true);
-      expect(mockStore.findByThread).toHaveBeenCalledWith('test', 'thread-1');
-    });
-
-    it('returns false when no paused session', () => {
-      expect(registry.hasPaused('test', 'thread-1')).toBe(false);
-    });
-  });
-
-  describe('getPersisted', () => {
-    it('returns persisted session from store', () => {
-      const mockSession: PersistedSession = {
-        platformId: 'test',
-        threadId: 'thread-1',
-        claudeSessionId: 'claude-1',
-        startedBy: 'user',
-        startedAt: new Date().toISOString(),
-        sessionNumber: 1,
-        workingDir: '/test',
-        sessionAllowedUsers: [],
-        forceInteractivePermissions: false,
-    respondOnlyWhenMentioned: false,
-        sessionStartPostId: null,
-        tasksPostId: null,
-        lastTasksContent: null,
-        lastActivityAt: new Date().toISOString(),
-        planApproved: false,
-      };
-
-      mockStore = createMockSessionStore({
-        findByThread: mock(() => mockSession),
-      });
-      registry = new SessionRegistry(mockStore);
-
-      const result = registry.getPersisted('test', 'thread-1');
-      expect(result).toBe(mockSession);
-    });
-
-    it('returns undefined when no persisted session', () => {
-      const result = registry.getPersisted('test', 'thread-1');
-      expect(result).toBeUndefined();
-    });
-  });
 
   describe('getPersistedByThreadId', () => {
     it('delegates to sessionStore.findByThreadIdAnyState', () => {
@@ -573,7 +343,7 @@ describe('SessionRegistry', () => {
       });
       registry = new SessionRegistry(mockStore);
 
-      const result = registry.getPersistedByThreadId('target-thread');
+      const result = registry.getPersistedByThreadId('target-thread', 'platform-x');
       expect(result).toBe(mockSession);
     });
 
@@ -583,7 +353,7 @@ describe('SessionRegistry', () => {
       });
       registry = new SessionRegistry(mockStore);
 
-      const result = registry.getPersistedByThreadId('nonexistent');
+      const result = registry.getPersistedByThreadId('nonexistent', 'platform-x');
       expect(result).toBeUndefined();
     });
 
@@ -621,7 +391,7 @@ describe('SessionRegistry', () => {
       });
       registry = new SessionRegistry(mockStore);
 
-      expect(registry.getPersistedByThreadId('target-thread')).toBe(softDeleted);
+      expect(registry.getPersistedByThreadId('target-thread', 'platform-x')).toBe(softDeleted);
     });
 
     it('hides STOPPED soft-deleted sessions so the thread starts fresh', () => {
@@ -661,7 +431,7 @@ describe('SessionRegistry', () => {
       });
       registry = new SessionRegistry(mockStore);
 
-      expect(registry.getPersistedByThreadId('target-thread')).toBeUndefined();
+      expect(registry.getPersistedByThreadId('target-thread', 'platform-x')).toBeUndefined();
     });
 
     it('reads a reasonless legacy tombstone as stopped', () => {
@@ -699,13 +469,7 @@ describe('SessionRegistry', () => {
       });
       registry = new SessionRegistry(mockStore);
 
-      expect(registry.getPersistedByThreadId('target-thread')).toBeUndefined();
-    });
-  });
-
-  describe('getSessionStore', () => {
-    it('returns the underlying session store', () => {
-      expect(registry.getSessionStore()).toBe(mockStore);
+      expect(registry.getPersistedByThreadId('target-thread', 'platform-x')).toBeUndefined();
     });
   });
 
@@ -717,14 +481,14 @@ describe('SessionRegistry', () => {
     it('removes all sessions and posts', () => {
       registry.register(createMockSession({ threadId: 't1' }));
       registry.register(createMockSession({ platformId: 'p2', threadId: 't2' }));
-      registry.registerPost('post-1', 't1');
-      registry.registerPost('post-2', 't2');
+      registry.registerPost('post-1', { platformId: 'test-platform', threadId: 't1' });
+      registry.registerPost('post-2', { platformId: 'p2', threadId: 't2' });
 
       registry.clear();
 
       expect(registry.size).toBe(0);
-      expect(registry.getThreadIdForPost('post-1')).toBeUndefined();
-      expect(registry.getThreadIdForPost('post-2')).toBeUndefined();
+      expect(registry.findByPost('test-platform', 'post-1')).toBeUndefined();
+      expect(registry.findByPost('p2', 'post-2')).toBeUndefined();
     });
   });
 
@@ -743,11 +507,10 @@ describe('SessionRegistry', () => {
   });
 
   describe('getPostIndex', () => {
-    it('returns post index map for context building', () => {
-      registry.registerPost('post-1', 'thread-1');
+    it('maps a post to its session, by platform', () => {
+      registry.registerPost('post-1', thread1);
 
-      const postIndex = registry.getPostIndex();
-      expect(postIndex.get('post-1')).toBe('thread-1');
+      expect([...registry.getPostIndex()]).toEqual([['test-platform:post-1', 'test-platform:thread-1']]);
     });
   });
 
@@ -759,15 +522,15 @@ describe('SessionRegistry', () => {
   // dropping a decision the user really made.
   describe('awaitPendingPost', () => {
     it('returns immediately when the post is already registered', async () => {
-      registry.registerPost('post-1', 'thread-1');
+      registry.registerPost('post-1', thread1);
       const started = Date.now();
-      await registry.awaitPendingPost('post-1', 5000);
+      await registry.awaitPendingPost('test-platform', 'post-1', 5000);
       expect(Date.now() - started).toBeLessThan(50);
     });
 
     it('returns immediately for an unknown post when no create is in flight', async () => {
       const started = Date.now();
-      await registry.awaitPendingPost('never-seen', 5000);
+      await registry.awaitPendingPost('test-platform', 'never-seen', 5000);
       expect(Date.now() - started).toBeLessThan(50);
     });
 
@@ -776,26 +539,35 @@ describe('SessionRegistry', () => {
       expect(registry.hasInFlightInteractivePost()).toBe(true);
 
       let resolved = false;
-      const waiting = registry.awaitPendingPost('post-late', 5000).then(() => { resolved = true; });
+      const waiting = registry.awaitPendingPost('test-platform', 'post-late', 5000).then(() => { resolved = true; });
 
       // Still parked while the create is outstanding.
       await new Promise((r) => setTimeout(r, 30));
       expect(resolved).toBe(false);
 
       // The create response lands and the id is indexed.
-      registry.registerPost('post-late', 'thread-1');
+      registry.registerPost('post-late', thread1);
       done();
       await waiting;
 
       expect(resolved).toBe(true);
-      expect(registry.findByPost('post-late')).toBeUndefined(); // no session registered in this test
-      expect(registry.getPostIndex().get('post-late')).toBe('thread-1');
+      expect([...registry.getPostIndex().values()]).toEqual(['test-platform:thread-1']);
+    });
+
+    it("is not woken by another platform's post with the same id", async () => {
+      const done = registry.beginInteractivePost('thread-1');
+      const started = Date.now();
+      const waiting = registry.awaitPendingPost('test-platform', 'post-late', 60);
+      registry.registerPost('post-late', { platformId: 'other', threadId: 'thread-1' });
+      await waiting;
+      expect(Date.now() - started).toBeGreaterThanOrEqual(50);
+      done();
     });
 
     it('gives up after the timeout if the post never arrives', async () => {
       const done = registry.beginInteractivePost('thread-1');
       const started = Date.now();
-      await registry.awaitPendingPost('post-never', 60);
+      await registry.awaitPendingPost('test-platform', 'post-never', 60);
       expect(Date.now() - started).toBeGreaterThanOrEqual(50);
       done();
     });

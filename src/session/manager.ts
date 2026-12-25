@@ -19,7 +19,7 @@ import type { PlatformClient, PlatformUser, PlatformPost, PlatformFile } from '.
 import { SessionStore, PersistedSession, PersistedContextPrompt } from '../persistence/session-store.js';
 import type { PersistedTrackedTask } from '../operations/task-tracker.js';
 import { GitHubEmailsStore } from '../persistence/github-emails-store.js';
-import { WorktreeMode, type LimitsConfig, type ResolvedLimits, type ClaudeAccount, type UsageConfig, type PermissionMode, type OverheadVisibility, type PlatformOverhead, DEFAULT_BUG_REPORT_REPO, resolveLimits, effectivePermissionMode } from '../config/index.js';
+import { WorktreeMode, type LimitsConfig, type ResolvedLimits, type ClaudeAccount, type UsageConfig, type PermissionMode, type OverheadVisibility, type PlatformOverhead, DEFAULT_BUG_REPORT_REPO, resolveLimits } from '../config/index.js';
 import { DEFAULT_PLATFORM_SETTINGS, type PlatformSettings } from '../config/platform-settings.js';
 import { MemoryStore } from '../memory/store.js';
 import { RoutinesStore, type Routine, type RoutineFireOutcome } from '../persistence/routines-store.js';
@@ -50,7 +50,6 @@ import { deliverLifecycleNotice, updateLifecycleNotice } from './lifecycle-deliv
 import * as worktreeModule from '../operations/worktree/index.js';
 import * as contextPrompt from '../operations/context-prompt/index.js';
 import * as stickyMessage from '../operations/sticky-message/index.js';
-import * as plugin from '../operations/plugin/index.js';
 import type { Session, InitialSessionOptions } from './types.js';
 import { maybeInjectMetadataReminder } from './metadata-suggestions.js';
 import { compositeSessionId, SessionRegistry } from './registry.js';
@@ -391,22 +390,9 @@ export class SessionManager extends EventEmitter {
 
   /**
    * Build the unified SessionContext that all modules receive.
-   * This replaces the previous 4 separate context builders.
-   *
-   * Made public to allow direct access from message-handler.ts,
-   * enabling elimination of thin wrapper methods.
+   * Public, so that callers holding a session can run a command on it
+   * directly instead of through a method here.
    */
-  /**
-   * Run `fn` against the active session for a thread; silently a no-op when
-   * none exists — the shared prologue of ~40 thread-addressed delegate
-   * methods below.
-   */
-  private async withSession(threadId: string, fn: (session: Session) => Promise<unknown> | unknown): Promise<void> {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return;
-    await fn(session);
-  }
-
   getContext(): SessionContext {
     const config: SessionConfig = {
       workingDir: this.workingDir,
@@ -442,10 +428,9 @@ export class SessionManager extends EventEmitter {
     const ops: SessionOperations = {
       // Session lookup
       getSessionId: (pid, tid) => this.getSessionId(pid, tid),
-      findSessionByThreadId: (tid) => this.findSessionByThreadId(tid),
 
       // Post management
-      registerPost: (pid, tid) => this.registerPost(pid, tid),
+      registerPost: (postId, owner) => this.registry.registerPost(postId, owner),
       beginInteractivePost: (tid) => this.registry.beginInteractivePost(tid),
 
       // Streaming & content (inlined - no wrapper methods needed)
@@ -474,7 +459,7 @@ export class SessionManager extends EventEmitter {
       handleExit: (sid, code, source) => this.handleExit(sid, code, source),
 
       // Session lifecycle
-      killSession: (tid) => this.killSession(tid),
+      killSession: (s) => this.killSession(s),
 
       // Worktree
       shouldPromptForWorktree: (s) => this.shouldPromptForWorktree(s),
@@ -482,7 +467,7 @@ export class SessionManager extends EventEmitter {
       registerWorktreeUser: (path, sid) => this.registerWorktreeUser(path, sid),
       unregisterWorktreeUser: (path, sid) => this.unregisterWorktreeUser(path, sid),
       hasOtherSessionsUsingWorktree: (path, sid) => this.hasOtherSessionsUsingWorktree(path, sid),
-      switchToWorktree: (tid, path, user) => this.switchToWorktree(tid, path, user),
+      switchToWorktree: (s, path, user) => this.switchToWorktree(s, path, user),
 
       // Update operations
       forceUpdate: () => this.autoUpdateManager?.forceUpdate() ?? Promise.resolve(),
@@ -597,14 +582,6 @@ export class SessionManager extends EventEmitter {
     if (notice && notice.postId !== postId) notice.trailing = false;
   }
 
-  private registerPost(postId: string, threadId: string): void {
-    this.registry.registerPost(postId, threadId);
-  }
-
-  private getSessionByPost(postId: string): Session | undefined {
-    return this.registry.findByPost(postId);
-  }
-
   // ---------------------------------------------------------------------------
   // Message Handling
   // ---------------------------------------------------------------------------
@@ -662,8 +639,8 @@ export class SessionManager extends EventEmitter {
       getContext: () => this.getContext(),
       getContextPromptHandler: () => this.getContextPromptHandler(),
       persistSession: (s) => this.persistSession(s),
-      createAndSwitchToWorktree: (tid, branch, user) =>
-        this.createAndSwitchToWorktree(tid, branch, user),
+      createAndSwitchToWorktree: (s, branch, user) =>
+        this.createAndSwitchToWorktree(s, branch, user),
     };
   }
 
@@ -673,7 +650,7 @@ export class SessionManager extends EventEmitter {
 
   private getContextPromptHandler(): contextPrompt.ContextPromptHandler {
     return {
-      registerPost: (pid, tid) => this.registerPost(pid, tid),
+      registerPost: (postId, owner) => this.registry.registerPost(postId, owner),
       startTyping: (s) => this.startTyping(s),
       persistSession: (s) => this.persistSession(s),
       injectMetadataReminder: (msg, session) => maybeInjectMetadataReminder(msg, session),
@@ -685,14 +662,6 @@ export class SessionManager extends EventEmitter {
   }
 
   // Note: offerContextPrompt() has been inlined directly in getContext().ops
-
-  /**
-   * Check if session has a pending context prompt.
-   */
-  hasPendingContextPrompt(threadId: string): boolean {
-    const session = this.findSessionByThreadId(threadId);
-    return session?.messageManager?.hasPendingContextPrompt() ?? false;
-  }
 
   // ---------------------------------------------------------------------------
   // Event Handling (delegates to MessageManager)
@@ -770,7 +739,7 @@ export class SessionManager extends EventEmitter {
   }
 
   private async postWorktreePrompt(session: Session, reason: string): Promise<void> {
-    await worktreeModule.postWorktreePrompt(session, reason, (pid, tid) => this.registerPost(pid, tid));
+    await worktreeModule.postWorktreePrompt(session, reason, (postId, owner) => this.registry.registerPost(postId, owner));
     this.stopTyping(session);
   }
 
@@ -1010,21 +979,6 @@ export class SessionManager extends EventEmitter {
     this.permissionMode = mode;
   }
 
-  /**
-   * @deprecated Use `setPermissionMode` instead. Kept so the headless/UI
-   * toggle entry points don't need to change in lockstep. Maps
-   * `true → 'bypass'`, `false → 'default'`; the `'auto'` mode must be set
-   * via `setPermissionMode`.
-   */
-  setSkipPermissions(value: boolean): void {
-    this.permissionMode = value ? 'bypass' : 'default';
-  }
-
-  /** Read the effective permission mode (for UI + event payloads). */
-  getPermissionMode(): PermissionMode {
-    return this.permissionMode;
-  }
-
   setChromeEnabled(value: boolean): void {
     this.chromeEnabled = value;
   }
@@ -1115,7 +1069,7 @@ export class SessionManager extends EventEmitter {
 
     // Clear post index entries for paused sessions
     for (const session of sessionsToKill) {
-      this.registry.clearPostsForThread(session.threadId);
+      this.registry.clearPosts(session);
     }
 
     // Update sticky message to show paused state
@@ -1359,49 +1313,11 @@ export class SessionManager extends EventEmitter {
     await lifecycle.startSession(options, username, displayName, replyToPostId, platformId, this.getContext(), triggeringPostId, initialOptions);
   }
 
-  // Helper to find session by threadId (sessions are keyed by composite platformId:threadId)
-  private findSessionByThreadId(threadId: string): Session | undefined {
-    for (const session of this.registry.getAll()) {
-      if (session.threadId === threadId) {
-        return session;
-      }
-    }
-    return undefined;
-  }
-
-
-  async sendFollowUp(threadId: string, message: string, files?: PlatformFile[], username?: string, displayName?: string, options?: { system?: boolean }): Promise<void> {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return;
+  async sendFollowUp(session: Session, message: string, files?: PlatformFile[], username?: string, displayName?: string, options?: { system?: boolean }): Promise<void> {
     // No isRunning() pre-check here: lifecycle.sendFollowUp owns that gate,
     // including the bounded wait for a Claude process that is still starting
     // (registry insertion happens before claude.start() completes).
     await lifecycle.sendFollowUp(session, message, files, this.getContext(), username, displayName, options);
-  }
-
-  isSessionActive(): boolean {
-    return this.registry.size > 0;
-  }
-
-  /**
-   * Check if a thread has an active session.
-   * Delegates to registry.findByThreadId() internally.
-   */
-  isInSessionThread(threadRoot: string): boolean {
-    const session = this.registry.findByThreadId(threadRoot);
-    return session !== undefined && session.claude.isRunning();
-  }
-
-  /**
-   * Check if a thread has a paused (persisted but not active) session.
-   * Delegates to registry.getPersistedByThreadId() internally.
-   */
-  hasPausedSession(threadId: string, platformId?: string): boolean {
-    // If there's an active session, it's not paused (scoped to platform when
-    // known, consistent with the persisted lookup below).
-    if (this.registry.findByThreadId(threadId, platformId)) return false;
-    // Check for persisted session
-    return this.registry.getPersistedByThreadId(threadId, platformId) !== undefined;
   }
 
   async resumePausedSession(threadId: string, message: string, files: PlatformFile[] | undefined, username: string, platformId: string): Promise<void> {
@@ -1424,7 +1340,7 @@ export class SessionManager extends EventEmitter {
     return this.accountPool.all;
   }
 
-  getPersistedSession(threadId: string, platformId?: string): PersistedSession | undefined {
+  getPersistedSession(threadId: string, platformId: string): PersistedSession | undefined {
     return this.registry.getPersistedByThreadId(threadId, platformId);
   }
 
@@ -1432,7 +1348,7 @@ export class SessionManager extends EventEmitter {
    * Cancel a paused (persisted but not active) session by soft-deleting it.
    * Used when !stop is issued in a thread with a paused session.
    */
-  cancelPausedSession(threadId: string, platformId?: string): void {
+  cancelPausedSession(threadId: string, platformId: string): void {
     const persisted = this.registry.getPersistedByThreadId(threadId, platformId);
     if (persisted) {
       const sessionId = `${persisted.platformId}:${persisted.threadId}`;
@@ -1443,87 +1359,12 @@ export class SessionManager extends EventEmitter {
     }
   }
 
-  async killSession(threadId: string, unpersist = true): Promise<void> {
-    return this.withSession(threadId, (session) => lifecycle.killSession(session, unpersist, this.getContext()));
+  async killSession(session: Session, unpersist = true): Promise<void> {
+    await lifecycle.killSession(session, unpersist, this.getContext());
   }
 
   async killAllSessions(): Promise<void> {
     await lifecycle.killAllSessions(this.getContext());
-  }
-
-  // Commands
-  async cancelSession(threadId: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.cancelSession(session, username, this.getContext()));
-  }
-
-  async interruptSession(threadId: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.interruptSession(session, username));
-  }
-
-  async approvePendingPlan(threadId: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.approvePendingPlan(session, username, this.getContext()));
-  }
-
-  async changeDirectory(threadId: string, newDir: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.changeDirectory(session, newDir, username, this.getContext()));
-  }
-
-  async inviteUser(threadId: string, invitedUser: string, invitedBy: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.inviteUser(session, invitedUser, invitedBy, this.getContext()));
-  }
-
-  async kickUser(threadId: string, kickedUser: string, kickedBy: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.kickUser(session, kickedUser, kickedBy, this.getContext()));
-  }
-
-  async setGitHubEmail(
-    threadId: string,
-    username: string,
-    arg: string | undefined,
-  ): Promise<void> {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return;
-    await commands.setGitHubEmail(session, username, arg, this.getContext());
-  }
-
-  /** `!remember <text>` — add a note to the channel's shared memory. */
-  async rememberEntry(threadId: string, text: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.rememberEntry(session, text, username, this.getContext()));
-  }
-
-  /** `!memory` — show the channel's shared memory. */
-  async showMemory(threadId: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.showMemory(session, username, this.getContext()));
-  }
-
-  /** `!memory forget <n|text>|all` — remove channel memory entries. */
-  async forgetMemory(threadId: string, selector: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.forgetMemory(session, selector, username, this.getContext()));
-  }
-
-  /** `!routine <natural language>` — propose a routine for confirmation. */
-  async createRoutine(threadId: string, request: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.createRoutine(session, request, username, this.getContext()));
-  }
-
-  /** `!routines [subcommand]` — list/pause/resume/delete/run routines. */
-  async manageRoutines(threadId: string, args: string | undefined, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.manageRoutines(session, args, username, this.getContext()));
-  }
-
-  /** `!watch <natural language>` — propose an event trigger for confirmation. */
-  async createWatch(threadId: string, request: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.createWatch(session, request, username, this.getContext()));
-  }
-
-  /** `!watches [subcommand]` — list/pause/resume/delete watches. */
-  async manageWatches(threadId: string, args: string | undefined, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.manageWatches(session, args, username, this.getContext()));
-  }
-
-  /** `!pr [follow <url>|unfollow <number>]` — pull requests followed in a thread. */
-  async managePullRequests(platformId: string, threadId: string, args: string | undefined, username: string): Promise<void> {
-    await commands.managePullRequests(platformId, threadId, args, username, this.getContext());
   }
 
   /**
@@ -1608,20 +1449,6 @@ export class SessionManager extends EventEmitter {
     return this.routineScheduler.fire(platformId, routine, new Date(), false);
   }
 
-  /**
-   * Toggle "respond only when @mentioned" (quiet mode) for a session (#402).
-   * `arg` accepts `on`/`off`; anything else toggles the current value.
-   */
-  async setRespondOnlyWhenMentioned(
-    threadId: string,
-    username: string,
-    arg: string | undefined,
-  ): Promise<void> {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return;
-    await commands.setRespondOnlyWhenMentioned(session, username, arg, this.getContext());
-  }
-
   /** `!budget` in a paused thread. */
   async handlePausedBudgetCommand(threadId: string, platformId: string, username: string, arg: string | undefined): Promise<void> {
     const state = this.registry.getPersistedByThreadId(threadId, platformId);
@@ -1629,44 +1456,13 @@ export class SessionManager extends EventEmitter {
     if (state && platform) await commands.showOrSetPausedBudget(state, platform, username, arg, this.getContext());
   }
 
-  /** `!budget`: show or set the spend limit of an active session. */
-  async handleBudgetCommand(threadId: string, username: string, arg: string | undefined): Promise<void> {
-    await this.withSession(threadId, (session) => commands.showOrSetBudget(session, username, arg, this.getContext()));
-  }
-
-  /**
-   * Change the permission mode of an active session. Respawns Claude with the
-   * new mode. Session owner or a globally-allowed user only.
-   */
-  async setSessionPermissionMode(
-    threadId: string,
-    username: string,
-    mode: PermissionMode,
-  ): Promise<void> {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return;
-    await commands.setSessionPermissionMode(session, username, mode, this.getContext());
-  }
-
-  /**
-   * @deprecated Use `setSessionPermissionMode(threadId, username, 'default')`.
-   * Kept so the `commands/executor.ts` legacy call path keeps working.
-   */
-  async enableInteractivePermissions(threadId: string, username: string): Promise<void> {
-    await this.setSessionPermissionMode(threadId, username, 'default');
-  }
-
   /** Whether `!bug` may file a report; see resolveBugReportsEnabled. */
   getBugReportsEnabled(): boolean {
     return this.bugReportsEnabled;
   }
 
-  async reportBug(threadId: string, description: string | undefined, username: string, files?: PlatformFile[]): Promise<void> {
-    return this.withSession(threadId, (session) => commands.reportBug(session, description, username, this.getContext(), undefined, files));
-  }
-
-  async showUpdateStatus(threadId: string, _username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.showUpdateStatus(session, this.autoUpdateManager, this.getContext()));
+  getAutoUpdateManager(): commands.AutoUpdateManagerInterface | null {
+    return this.autoUpdateManager;
   }
 
   /**
@@ -1724,74 +1520,18 @@ export class SessionManager extends EventEmitter {
     await platform.createPost(message, threadId);
   }
 
-  async forceUpdateNow(threadId: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.forceUpdateNow(session, username, this.autoUpdateManager));
-  }
-
-  async deferUpdate(threadId: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.deferUpdate(session, username, this.autoUpdateManager));
-  }
-
-  // Plugin commands
-  async pluginList(threadId: string): Promise<void> {
-    return this.withSession(threadId, (session) => plugin.handlePluginList(session));
-  }
-
-  async pluginInstall(threadId: string, pluginName: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => plugin.handlePluginInstall(session, pluginName, username, this.getContext()));
-  }
-
-  async pluginUninstall(threadId: string, pluginName: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => plugin.handlePluginUninstall(session, pluginName, username, this.getContext()));
-  }
-
-  /**
-   * Whether a session's tool-uses will trigger permission prompts. True for
-   * `default` and `auto` modes (both consult the MCP server for at least
-   * some tool-uses), false for `bypass`. Respects per-session overrides.
-   */
-  isSessionInteractive(threadId: string): boolean {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return this.permissionMode !== 'bypass';
-    const effective = effectivePermissionMode({
-      override: session.permissionModeOverride,
-      sessionHasInteractiveOverride: session.forceInteractivePermissions,
-      botWideMode: this.permissionMode,
-    });
-    return effective !== 'bypass';
-  }
-
-  async requestMessageApproval(threadId: string, username: string, message: string): Promise<void> {
-    return this.withSession(threadId, (session) => commands.requestMessageApproval(session, username, message, this.getContext()));
-  }
-
   // Worktree commands
-  async handleWorktreeBranchResponse(threadId: string, branchName: string, username: string, responsePostId: string): Promise<boolean> {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return false;
+  async handleWorktreeBranchResponse(session: Session, branchName: string, username: string, responsePostId: string): Promise<boolean> {
     return worktreeModule.handleWorktreeBranchResponse(
       session,
       branchName,
       username,
       responsePostId,
-      (tid, branch, user) => this.createAndSwitchToWorktree(tid, branch, user)
+      (s, branch, user) => this.createAndSwitchToWorktree(s, branch, user)
     );
   }
 
-  async handleWorktreeSkip(threadId: string, username: string): Promise<void> {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return;
-    await worktreeModule.handleWorktreeSkip(
-      session,
-      username,
-      (s) => this.persistSession(s),
-      (s, q, _f, e, sender) => contextPrompt.offerContextPrompt(s, q, undefined, this.getContextPromptHandler(), e, sender)
-    );
-  }
-
-  async createAndSwitchToWorktree(threadId: string, branch: string, username: string): Promise<void> {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return;
+  async createAndSwitchToWorktree(session: Session, branch: string, username: string): Promise<void> {
     await worktreeModule.createAndSwitchToWorktree(session, branch, username, {
       worktreeMode: this.worktreeMode,
       respawnInNewDirectory: (s) => commands.respawnClaude(s, this.getContext(), {
@@ -1809,25 +1549,19 @@ export class SessionManager extends EventEmitter {
       generateWorkSummary: (s) => commands.generateWorkSummary(s),
       getThreadMessagesForContext: (s, limit, excludePostId) => contextPrompt.getThreadMessagesForContext(s, limit, excludePostId),
       formatContextForClaude: (messages, summary) => contextPrompt.formatContextForClaude(messages, summary),
-      registerPost: (postId, tid) => this.registerPost(postId, tid),
+      registerPost: (postId, owner) => this.registry.registerPost(postId, owner),
       updateStickyMessage: () => this.updateStickyMessage(),
       registerWorktreeUser: (path, sid) => this.registerWorktreeUser(path, sid),
     });
   }
 
-  async switchToWorktree(threadId: string, branchOrPath: string, username: string): Promise<void> {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return;
+  async switchToWorktree(session: Session, branchOrPath: string, username: string): Promise<void> {
     await worktreeModule.switchToWorktree(
       session,
       branchOrPath,
       username,
-      (tid, dir, user) => this.changeDirectory(tid, dir, user)
+      (s, dir, user) => commands.changeDirectory(s, dir, user, this.getContext())
     );
-  }
-
-  async listWorktreesCommand(threadId: string, _username: string): Promise<void> {
-    return this.withSession(threadId, (session) => worktreeModule.listWorktreesCommand(session));
   }
 
   /**
@@ -1903,61 +1637,13 @@ export class SessionManager extends EventEmitter {
     );
   }
 
-  async removeWorktreeCommand(threadId: string, branchOrPath: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => worktreeModule.removeWorktreeCommand(session, branchOrPath, username));
-  }
-
-  async disableWorktreePrompt(threadId: string, username: string): Promise<void> {
-    return this.withSession(threadId, (session) => worktreeModule.disableWorktreePrompt(session, username, (s) => this.persistSession(s)));
-  }
-
-  async cleanupWorktreeCommand(threadId: string, username: string): Promise<void> {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return;
+  async cleanupWorktree(session: Session, username: string): Promise<void> {
     await worktreeModule.cleanupWorktreeCommand(
       session,
       username,
       (path, sid) => this.hasOtherSessionsUsingWorktree(path, sid),
-      (tid, path, user) => this.changeDirectory(tid, path, user)
+      (s, path, user) => commands.changeDirectory(s, path, user, this.getContext())
     );
-  }
-
-  hasPendingWorktreePrompt(threadId: string): boolean {
-    const session = this.findSessionByThreadId(threadId);
-    return session?.pendingWorktreePrompt === true;
-  }
-
-  // Missing public methods needed by index.ts
-  getActiveThreadIds(): string[] {
-    // Return raw threadIds (not composite sessionIds) for posting to chat
-    return [...this.registry.getAll()].map(s => s.threadId);
-  }
-
-  /**
-   * Get the session start post ID for a thread.
-   *
-   * This is the post where:
-   * - The bot's initial response was posted (containing the session header)
-   * - Reactions are tracked for session control (cancel, interrupt, etc.)
-   *
-   * Checks both active sessions and persisted sessions.
-   *
-   * @param threadId - The thread ID to look up
-   * @returns The post ID where the session started, or undefined if not found
-   */
-  getSessionStartPostId(threadId: string, platformId?: string): string | undefined {
-    // First check active sessions
-    const session = this.findSessionByThreadId(threadId);
-    if (session?.sessionStartPostId) {
-      return session.sessionStartPostId;
-    }
-    // Then check persisted sessions (for resume scenarios). Scope by platform
-    // when the caller knows it, so a thread id that collides across platforms
-    // cannot return another platform's session (platformId is the store's hard
-    // privacy boundary). Only a read of a post id, so the param is optional for
-    // the handful of test-only callers.
-    const persisted = this.registry.getPersistedByThreadId(threadId, platformId);
-    return persisted?.sessionStartPostId ?? undefined;
   }
 
   /**
@@ -2011,7 +1697,7 @@ export class SessionManager extends EventEmitter {
     // the persisted branch below): a thread id colliding across platforms must
     // not authorize a user against another platform's active session, and this
     // must resolve the SAME session the message router did (message-handler
-    // also scopes its findByThreadId by platformId).
+    // looks up by platform and thread too).
     const session = this.registry.find(platformId, threadId);
     if (!session) {
       // Check persisted session, scoped to the message's platform so a
@@ -2036,10 +1722,7 @@ export class SessionManager extends EventEmitter {
    * Side conversations are messages from approved users that are directed at other users (not the bot).
    * They are included as context with the next message sent to Claude.
    */
-  addSideConversation(threadId: string, conv: import('./types.js').SideConversation): void {
-    const session = this.findSessionByThreadId(threadId);
-    if (!session) return;
-
+  addSideConversation(session: Session, conv: import('./types.js').SideConversation): void {
     // Initialize array if needed
     if (!session.pendingSideConversations) {
       session.pendingSideConversations = [];
@@ -2103,10 +1786,10 @@ export class SessionManager extends EventEmitter {
     if (session) {
       if (initialOptions?.switchToExisting) {
         // Switch to existing worktree (from !worktree switch)
-        await this.switchToWorktree(session.threadId, branch, username);
+        await this.switchToWorktree(session, branch, username);
       } else {
         // Create new worktree (from !worktree branch-name)
-        await this.createAndSwitchToWorktree(session.threadId, branch, username);
+        await this.createAndSwitchToWorktree(session, branch, username);
       }
     }
   }
@@ -2196,9 +1879,9 @@ export class SessionManager extends EventEmitter {
    * Post update approval request to specific threads (for 'ask' mode).
    * Returns the post IDs for reaction tracking.
    */
-  async postUpdateAskMessage(threadIds: string[], version: string): Promise<void> {
-    for (const threadId of threadIds) {
-      const session = this.findSessionByThreadId(threadId);
+  async postUpdateAskMessage(sessionIds: string[], version: string): Promise<void> {
+    for (const sessionId of sessionIds) {
+      const session = this.registry.get(sessionId);
       if (!session) continue;
 
       try {
@@ -2216,9 +1899,9 @@ export class SessionManager extends EventEmitter {
 
         // Store pending update prompt for reaction handling
         session.messageManager?.setPendingUpdatePrompt({ postId: post.id });
-        this.registerPost(post.id, session.threadId);
+        this.registry.registerPost(post.id, session);
       } catch (err) {
-        log.warn(`Failed to post ask message to ${threadId}: ${err}`);
+        log.warn(`Failed to post ask message to ${sessionId}: ${err}`);
       }
     }
   }

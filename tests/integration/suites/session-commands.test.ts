@@ -33,6 +33,7 @@ import {
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { waitFor } from '../helpers/wait-for.js';
+import { findSession, isInSessionThread } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -158,7 +159,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         });
 
         // Verify session is active
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
 
         // Send !stop command
         await sendCommand(ctx, rootPost.id, '!stop');
@@ -167,7 +168,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 2000 });
 
         // Session should be cancelled
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
       });
 
       it('should also accept !cancel', async () => {
@@ -185,7 +186,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         // Wait for session cancellation
         await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 2000 });
 
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
       });
     });
 
@@ -200,7 +201,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         await waitForBotResponse(ctx, rootPost.id, { timeout: 30000, minResponses: 1 });
 
         // Session should be active
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
 
         // Send !escape
         await sendCommand(ctx, rootPost.id, '!escape');
@@ -250,7 +251,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         await sendCommand(ctx, rootPost.id, '!model sonnet');
         await waitFor(
           () => {
-            const session = bot.sessionManager.registry.findByThreadId(rootPost.id);
+            const session = findSession(bot.sessionManager, rootPost.id);
             const s = session?.claude.getLastStderr() ?? '';
             return s.includes('/model sonnet') ? s : null;
           },
@@ -260,7 +261,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         await sendCommand(ctx, rootPost.id, '!effort high');
         await waitFor(
           () => {
-            const session = bot.sessionManager.registry.findByThreadId(rootPost.id);
+            const session = findSession(bot.sessionManager, rootPost.id);
             const s = session?.claude.getLastStderr() ?? '';
             return s.includes('/effort high') ? s : null;
           },
@@ -281,7 +282,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         const sessionHeaderPost = await waitForSessionHeader(ctx, rootPost.id, { timeout: 30000, sessionManager: bot.sessionManager });
 
         // Verify session is active
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
 
         // Add X reaction to session header post and wait for it to be processed
         // Uses fallback mechanism if WebSocket events don't arrive (CI issue)
@@ -299,7 +300,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         );
 
         // Session should be cancelled
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
       });
 
       it('should cancel session with stop_sign reaction', async () => {
@@ -311,7 +312,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
 
         // Wait for session header (the post with logo/version)
         const sessionHeaderPost = await waitForSessionHeader(ctx, rootPost.id, { timeout: 30000, sessionManager: bot.sessionManager });
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
 
         // Add octagonal_sign (stop sign) reaction and wait for it to be processed
         await addReaction(ctx, sessionHeaderPost.id, 'octagonal_sign');
@@ -327,7 +328,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
           { timeout: 15000 }
         );
 
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
       });
 
       it('should interrupt with pause_button reaction', async () => {
@@ -355,7 +356,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         );
 
         // Session should have been interrupted (which ends the mock CLI session)
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
       });
     });
 
@@ -395,7 +396,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         await waitForBotResponse(ctx, rootPost.id, { timeout: 30000, minResponses: 1 });
 
         // Verify session is active before user2's attempt
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
 
         // Create API for user2 (who is NOT globally allowed)
         const user2Api = createUser2Api();
@@ -420,7 +421,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         await new Promise((r) => setTimeout(r, 500));
 
         // Session should STILL be active - user2 is not authorized (not in session, not globally allowed)
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
     });
 
@@ -475,7 +476,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         // can briefly return false. Wait for the session to be active again
         // after the restart.
         await waitForSessionActive(bot.sessionManager, rootPost.id, { timeout: 10000 });
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
 
       it('should reject invalid directory', async () => {
@@ -518,7 +519,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
         expect(confirmPost).toBeDefined();
 
         // Session should still be active (restarted with new permissions)
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
 
       it('should switch to auto permissions (classifier mode)', async () => {
@@ -540,7 +541,7 @@ describe.skipIf(SKIP)('Session Commands', () => {
 
         expect(confirmPost).toBeDefined();
         // Session stays active; Claude was respawned with --permission-mode auto.
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
 
       it('should only allow session-allowed users to change permissions', async () => {

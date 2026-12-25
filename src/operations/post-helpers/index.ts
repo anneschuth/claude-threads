@@ -235,10 +235,10 @@ export async function postInteractiveAndRegister(
   session: Session,
   message: string,
   reactions: string[],
-  registerPost: (postId: string, threadId: string) => void
+  registerPost: (postId: string, session: Session) => void
 ): Promise<PlatformPost> {
   return postInteractive(session, message, reactions, (created) =>
-    registerPost(created.id, session.threadId)
+    registerPost(created.id, session)
   );
 }
 

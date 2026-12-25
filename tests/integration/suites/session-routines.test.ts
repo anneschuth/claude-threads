@@ -30,6 +30,7 @@ import {
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { waitFor } from '../helpers/wait-for.js';
 import { RoutinesStore } from '../../../src/persistence/routines-store.js';
+import { findSession, killSession } from '../helpers/session-lookup.js';
 
 const SKIP = !process.env.INTEGRATION_TEST;
 const TEST_PLATFORMS = (process.env.TEST_PLATFORMS || 'mattermost').split(',') as PlatformType[];
@@ -153,7 +154,7 @@ describe.skipIf(SKIP)('Routines', () => {
 
     it('a thread-targeted routine is skipped while its session runs and resumes it once paused', async () => {
       const target = await startCommandSession('Long migration');
-      const live = bot.sessionManager.registry.findByThreadId(target.id)!;
+      const live = findSession(bot.sessionManager, target.id)!;
       const added = await openStore().add(bot.platformId, {
         name: 'Watchdog',
         prompt: 'check the migration and continue or report',
@@ -174,8 +175,8 @@ describe.skipIf(SKIP)('Routines', () => {
       expect(lastStatus()).toBe('skipped');
 
       // Pause it, then fire from another thread, as the scheduler would.
-      await bot.sessionManager.killSession(target.id, false);
-      await waitFor(() => !bot.sessionManager.registry.findByThreadId(target.id), {
+      await killSession(bot.sessionManager, target.id, false);
+      await waitFor(() => !findSession(bot.sessionManager, target.id), {
         timeout: 10000,
         description: 'the target session to be paused',
       });
@@ -184,7 +185,7 @@ describe.skipIf(SKIP)('Routines', () => {
 
       await waitForPostMatching(ctx, target.id, /Session resumed.*by routine.*Watchdog/, { timeout: 20000 });
       await waitFor(() => lastStatus() === 'ok', { timeout: 10000, description: 'routine run bookkeeping' });
-      const resumed = bot.sessionManager.registry.findByThreadId(target.id)!;
+      const resumed = findSession(bot.sessionManager, target.id)!;
       expect(resumed.claudeSessionId).toBe(live.claudeSessionId);
       expect(resumed.unattended).toBe(true);
 

@@ -2,7 +2,7 @@
  * Tests for message-handler.ts - Core message handling logic
  */
 
-import { describe, test, expect, beforeEach, afterEach, mock } from 'bun:test';
+import { describe, test, expect, beforeEach, afterEach, mock, spyOn } from 'bun:test';
 import { mkdtempSync, rmSync, readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -10,6 +10,10 @@ import { configureAuditLog, _resetAuditLog } from './persistence/audit-log.js';
 import { handleMessage, isClaudeThreadsStatusPost, type MessageHandlerOptions } from './message-handler.js';
 import type { PlatformClient, PlatformPost, PlatformUser } from './platform/index.js';
 import type { SessionManager } from './session/index.js';
+import type { SessionContext } from './operations/session-context/index.js';
+import * as commands from './operations/commands/index.js';
+import * as worktrees from './operations/worktree/index.js';
+import * as plugin from './operations/plugin/index.js';
 import { createMockFormatter } from './test-utils/mock-formatter.js';
 import { resetResumeRefusalLimiter } from './session/refusal-limiter.js';
 
@@ -49,42 +53,55 @@ function createMockPlatform(botName = 'claude-bot', platformType = 'slack') {
   } as unknown as PlatformClient & { posts: Map<string, string> };
 }
 
+/** The context every command gets; recognizable, and nothing in it runs. */
+const sessionContext = { ops: { persistSession: () => {} } } as unknown as SessionContext;
+
+/** The running session of `thread1`, as the tests register it. */
+const inThread1 = expect.objectContaining({ sessionId: 'test:thread1' });
+
+function activeOn(platform: PlatformClient, threadId: string) {
+  return { platform, platformId: platform.platformId, threadId };
+}
+
+// What the commands themselves do is tested with them. Here: which one runs, and for whom.
+beforeEach(() => {
+  for (const name of [
+    'cancelSession', 'interruptSession', 'inviteUser', 'kickUser', 'setRespondOnlyWhenMentioned',
+    'setSessionPermissionMode', 'changeDirectory', 'requestMessageApproval',
+  ] as const) spyOn(commands, name).mockResolvedValue(undefined as never);
+  for (const name of ['listWorktreesCommand', 'removeWorktreeCommand', 'disableWorktreePrompt'] as const) {
+    spyOn(worktrees, name).mockResolvedValue(undefined as never);
+  }
+  for (const name of ['handlePluginList', 'handlePluginInstall', 'handlePluginUninstall'] as const) {
+    spyOn(plugin, name).mockResolvedValue(undefined as never);
+  }
+});
+afterEach(() => mock.restore());
+
 // Create mock session manager
 function createMockSessionManager() {
-  const mockGetActiveThreadIds = mock(() => [] as string[]);
   const mockGetBugReportsEnabled = mock(() => true);
   // Registry mocks - default to not finding sessions
-  const mockFindByThreadId = mock(() => undefined);
   const mockGetPersistedByThreadId = mock(() => undefined);
   return {
-    // Note: isInSessionThread and hasPausedSession removed - code uses registry directly
     isUserAllowedInSession: mock(() => true),
     addSideConversation: mock(() => {}),
-    getActiveThreadIds: mockGetActiveThreadIds,
     getBugReportsEnabled: mockGetBugReportsEnabled,
     registry: {
-      getActiveThreadIds: mockGetActiveThreadIds,
-      findByThreadId: mockFindByThreadId,
+      find: mock(() => undefined),
+      getAll: mock(() => [] as unknown[]),
+      get size() {
+        return this.getAll().length;
+      },
       getPersistedByThreadId: mockGetPersistedByThreadId,
     },
+    getContext: mock(() => sessionContext),
     getPersistedSession: mock(() => undefined),
     killAllSessions: mock(async () => {}),
     transcribeForWatch: mock(async () => ''),
-    cancelSession: mock(async () => {}),
-    interruptSession: mock(async () => {}),
-    inviteUser: mock(async () => {}),
-    kickUser: mock(async () => {}),
-    setRespondOnlyWhenMentioned: mock(async () => {}),
-    enableInteractivePermissions: mock(async () => {}),
-    setSessionPermissionMode: mock(async () => {}),
-    changeDirectory: mock(async () => {}),
-    listWorktreesCommand: mock(async () => {}),
     switchToWorktree: mock(async () => {}),
-    removeWorktreeCommand: mock(async () => {}),
-    disableWorktreePrompt: mock(async () => {}),
-    cleanupWorktreeCommand: mock(async () => {}),
+    cleanupWorktree: mock(async () => {}),
     createAndSwitchToWorktree: mock(async () => {}),
-    hasPendingWorktreePrompt: mock(() => false),
     handleWorktreeBranchResponse: mock(async () => false),
     sendFollowUp: mock(async () => {}),
     evaluateWatches: mock(() => {}),
@@ -93,7 +110,6 @@ function createMockSessionManager() {
     handlePausedBudgetCommand: mock(async () => {}),
     startSession: mock(async () => {}),
     startSessionWithWorktree: mock(async () => {}),
-    requestMessageApproval: mock(async () => {}),
     showUpdateStatusWithoutSession: mock(async () => {}),
     listWorktreesWithoutSession: mock(async () => {}),
     switchToWorktreeWithoutSession: mock(async () => {}),
@@ -182,7 +198,7 @@ describe('handleMessage', () => {
   describe('active session thread', () => {
     beforeEach(() => {
       // Configure registry to return a session object (active session exists)
-      (session.registry.findByThreadId as any).mockReturnValue({ sessionId: 'test:thread1' });
+      (session.registry.find as any).mockReturnValue({ sessionId: 'test:thread1' });
     });
 
     test('handles !stop command', async () => {
@@ -199,7 +215,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.cancelSession).toHaveBeenCalledWith('thread1', 'allowed-user');
+      expect(commands.cancelSession).toHaveBeenCalledWith(inThread1, 'allowed-user', sessionContext);
     });
 
     test('handles !cancel command', async () => {
@@ -216,7 +232,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.cancelSession).toHaveBeenCalled();
+      expect(commands.cancelSession).toHaveBeenCalled();
     });
 
     test('handles !escape command', async () => {
@@ -233,7 +249,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.interruptSession).toHaveBeenCalledWith('thread1', 'allowed-user');
+      expect(commands.interruptSession).toHaveBeenCalledWith(inThread1, 'allowed-user');
     });
 
     test('handles !help command', async () => {
@@ -269,7 +285,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.inviteUser).toHaveBeenCalledWith('thread1', 'newuser', 'allowed-user');
+      expect(commands.inviteUser).toHaveBeenCalledWith(inThread1, 'newuser', 'allowed-user', sessionContext);
     });
 
     test('handles !kick command', async () => {
@@ -286,7 +302,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.kickUser).toHaveBeenCalledWith('thread1', 'someuser', 'allowed-user');
+      expect(commands.kickUser).toHaveBeenCalledWith(inThread1, 'someuser', 'allowed-user', sessionContext);
     });
 
     test('handles !permissions interactive', async () => {
@@ -305,7 +321,7 @@ describe('handleMessage', () => {
 
       // 'interactive' is the legacy alias for 'default'; the command now
       // dispatches through setSessionPermissionMode with the canonical name.
-      expect(session.setSessionPermissionMode).toHaveBeenCalledWith('thread1', 'allowed-user', 'default');
+      expect(commands.setSessionPermissionMode).toHaveBeenCalledWith(inThread1, 'allowed-user', 'default', sessionContext);
     });
 
     test('handles !cd command', async () => {
@@ -322,7 +338,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.changeDirectory).toHaveBeenCalledWith('thread1', '/new/path', 'allowed-user');
+      expect(commands.changeDirectory).toHaveBeenCalledWith(inThread1, '/new/path', 'allowed-user', sessionContext);
     });
 
     test('handles !worktree list', async () => {
@@ -339,7 +355,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.listWorktreesCommand).toHaveBeenCalledWith('thread1', 'allowed-user');
+      expect(worktrees.listWorktreesCommand).toHaveBeenCalledWith(inThread1);
     });
 
     test('handles !worktree switch <branch>', async () => {
@@ -356,7 +372,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.switchToWorktree).toHaveBeenCalledWith('thread1', 'feature-branch', 'allowed-user');
+      expect(session.switchToWorktree).toHaveBeenCalledWith(inThread1, 'feature-branch', 'allowed-user');
     });
 
     test('ignores side conversations', async () => {
@@ -374,7 +390,7 @@ describe('handleMessage', () => {
       await handleMessage(client, session, post, user, options);
 
       expect(session.sendFollowUp).not.toHaveBeenCalled();
-      expect(session.addSideConversation).toHaveBeenCalledWith('thread1', expect.objectContaining({
+      expect(session.addSideConversation).toHaveBeenCalledWith(inThread1, expect.objectContaining({
         fromUser: 'allowed-user',
         mentionedUser: 'someone-else',
       }));
@@ -397,7 +413,7 @@ describe('handleMessage', () => {
       await handleMessage(client, session, post, user, options);
 
       expect(session.sendFollowUp).not.toHaveBeenCalled();
-      expect(session.addSideConversation).toHaveBeenCalledWith('thread1', expect.objectContaining({
+      expect(session.addSideConversation).toHaveBeenCalledWith(inThread1, expect.objectContaining({
         mentionedUser: 'U0BOB',
       }));
     });
@@ -459,7 +475,7 @@ describe('handleMessage', () => {
       await handleMessage(client, session, post, user, options);
 
       expect(session.sendFollowUp).not.toHaveBeenCalled();
-      expect(session.addSideConversation).toHaveBeenCalledWith('thread1', expect.objectContaining({
+      expect(session.addSideConversation).toHaveBeenCalledWith(inThread1, expect.objectContaining({
         mentionedUser: 'U0BOB',
       }));
     });
@@ -498,7 +514,7 @@ describe('handleMessage', () => {
       await handleMessage(client, session, post, user, options);
 
       expect(session.sendFollowUp).toHaveBeenCalledWith(
-        'thread1', 'please help me with this code', undefined, 'allowed-user', 'User',
+        inThread1, 'please help me with this code', undefined, 'allowed-user', 'User',
       );
     });
 
@@ -518,13 +534,13 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.requestMessageApproval).toHaveBeenCalledWith('thread1', 'outsider', 'can I help?');
+      expect(commands.requestMessageApproval).toHaveBeenCalledWith(inThread1, 'outsider', 'can I help?', sessionContext);
     });
   });
 
   describe('quiet mode (respondOnlyWhenMentioned, #402)', () => {
     test('handles !mentions on command', async () => {
-      (session.registry.findByThreadId as any).mockReturnValue({ sessionId: 'test:thread1' });
+      (session.registry.find as any).mockReturnValue({ sessionId: 'test:thread1' });
 
       const post: PlatformPost = {
         id: 'post1',
@@ -539,11 +555,11 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.setRespondOnlyWhenMentioned).toHaveBeenCalledWith('thread1', 'allowed-user', 'on');
+      expect(commands.setRespondOnlyWhenMentioned).toHaveBeenCalledWith(inThread1, 'allowed-user', 'on', sessionContext);
     });
 
     test('bare !mentions toggles (no arg)', async () => {
-      (session.registry.findByThreadId as any).mockReturnValue({ sessionId: 'test:thread1' });
+      (session.registry.find as any).mockReturnValue({ sessionId: 'test:thread1' });
 
       const post: PlatformPost = {
         id: 'post1',
@@ -558,11 +574,11 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.setRespondOnlyWhenMentioned).toHaveBeenCalledWith('thread1', 'allowed-user', undefined);
+      expect(commands.setRespondOnlyWhenMentioned).toHaveBeenCalledWith(inThread1, 'allowed-user', undefined, sessionContext);
     });
 
     test('when quiet mode on, ignores a reply that does not @mention the bot', async () => {
-      (session.registry.findByThreadId as any).mockReturnValue({
+      (session.registry.find as any).mockReturnValue({
         sessionId: 'test:thread1',
         respondOnlyWhenMentioned: true,
       });
@@ -584,7 +600,7 @@ describe('handleMessage', () => {
     });
 
     test('when quiet mode on, responds to a reply that @mentions the bot', async () => {
-      (session.registry.findByThreadId as any).mockReturnValue({
+      (session.registry.find as any).mockReturnValue({
         sessionId: 'test:thread1',
         respondOnlyWhenMentioned: true,
       });
@@ -602,11 +618,11 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.sendFollowUp).toHaveBeenCalledWith('thread1', 'please continue', undefined, 'allowed-user', 'User');
+      expect(session.sendFollowUp).toHaveBeenCalledWith(inThread1, 'please continue', undefined, 'allowed-user', 'User');
     });
 
     test('when quiet mode off (default), responds to a non-mention reply', async () => {
-      (session.registry.findByThreadId as any).mockReturnValue({
+      (session.registry.find as any).mockReturnValue({
         sessionId: 'test:thread1',
         respondOnlyWhenMentioned: false,
       });
@@ -624,18 +640,18 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.sendFollowUp).toHaveBeenCalledWith('thread1', 'keep going please', undefined, 'allowed-user', 'User');
+      expect(session.sendFollowUp).toHaveBeenCalledWith(inThread1, 'keep going please', undefined, 'allowed-user', 'User');
     });
 
     test('when quiet mode on, a pending worktree-prompt reply is still handled (bypasses the gate)', async () => {
       // Regression for the config-default-on + worktree-prompt case: the bot
       // just asked for a branch name, so a plain reply (no @mention) must be
       // consumed even in quiet mode, not dropped by the gate.
-      (session.registry.findByThreadId as any).mockReturnValue({
+      (session.registry.find as any).mockReturnValue({
         sessionId: 'test:thread1',
         respondOnlyWhenMentioned: true,
+        pendingWorktreePrompt: true,
       });
-      (session.hasPendingWorktreePrompt as any).mockReturnValue(true);
       (session.handleWorktreeBranchResponse as any).mockResolvedValue(true);
 
       const post: PlatformPost = {
@@ -652,7 +668,7 @@ describe('handleMessage', () => {
       await handleMessage(client, session, post, user, options);
 
       expect(session.handleWorktreeBranchResponse).toHaveBeenCalledWith(
-        'thread1',
+        inThread1,
         'feature/my-branch',
         'allowed-user',
         'post1'
@@ -660,7 +676,7 @@ describe('handleMessage', () => {
     });
 
     test('when quiet mode on, !mentions off command still works (commands bypass the gate)', async () => {
-      (session.registry.findByThreadId as any).mockReturnValue({
+      (session.registry.find as any).mockReturnValue({
         sessionId: 'test:thread1',
         respondOnlyWhenMentioned: true,
       });
@@ -678,7 +694,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.setRespondOnlyWhenMentioned).toHaveBeenCalledWith('thread1', 'allowed-user', 'off');
+      expect(commands.setRespondOnlyWhenMentioned).toHaveBeenCalledWith(inThread1, 'allowed-user', 'off', sessionContext);
     });
   });
 
@@ -940,7 +956,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.removeWorktreeCommand).not.toHaveBeenCalled();
+      expect(worktrees.removeWorktreeCommand).not.toHaveBeenCalled();
       const logged = (options.logger!.debug as any).mock.calls.map(([m]: [string]) => m).join('\n');
       expect(logged).toContain('worktree');
       expect(logged).toContain('paused');
@@ -986,7 +1002,7 @@ describe('handleMessage', () => {
       await handleMessage(client, session, post, user, options);
 
       expect(session.resumePausedSession).not.toHaveBeenCalled();
-      expect(session.interruptSession).not.toHaveBeenCalled();
+      expect(commands.interruptSession).not.toHaveBeenCalled();
       const logged = (options.logger!.debug as any).mock.calls.map(([m]: [string]) => m).join('\n');
       expect(logged).toContain('escape');
       expect(logged).toContain('paused');
@@ -1319,7 +1335,7 @@ describe('handleMessage', () => {
       expect(session.startSessionWithWorktree).not.toHaveBeenCalled();
     });
 
-    test('handles !worktree remove in root message', async () => {
+    test('consumes !worktree remove in a root message: there is no session to act on', async () => {
       const post: PlatformPost = {
         id: 'post1',
         platformId: 'test',
@@ -1333,11 +1349,11 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.removeWorktreeCommand).toHaveBeenCalledWith('thread1', 'old-branch', 'allowed-user');
+      expect(worktrees.removeWorktreeCommand).not.toHaveBeenCalled();
       expect(session.startSessionWithWorktree).not.toHaveBeenCalled();
     });
 
-    test('handles !worktree cleanup in root message', async () => {
+    test('consumes !worktree cleanup in a root message: there is no session to act on', async () => {
       const post: PlatformPost = {
         id: 'post1',
         platformId: 'test',
@@ -1351,11 +1367,11 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.cleanupWorktreeCommand).toHaveBeenCalledWith('thread1', 'allowed-user');
+      expect(session.cleanupWorktree).not.toHaveBeenCalled();
       expect(session.startSessionWithWorktree).not.toHaveBeenCalled();
     });
 
-    test('handles !worktree off in root message', async () => {
+    test('consumes !worktree off in a root message: there is no session to act on', async () => {
       const post: PlatformPost = {
         id: 'post1',
         platformId: 'test',
@@ -1369,7 +1385,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.disableWorktreePrompt).toHaveBeenCalledWith('thread1', 'allowed-user');
+      expect(worktrees.disableWorktreePrompt).not.toHaveBeenCalled();
       expect(session.startSessionWithWorktree).not.toHaveBeenCalled();
     });
 
@@ -1407,7 +1423,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.removeWorktreeCommand).not.toHaveBeenCalled();
+      expect(worktrees.removeWorktreeCommand).not.toHaveBeenCalled();
       expect(client.createPost).toHaveBeenCalled();
       const postContent = (client.createPost as any).mock.calls[0][0];
       expect(postContent).toContain('Usage');
@@ -1593,7 +1609,7 @@ describe('handleMessage', () => {
 
   describe('!permissions auto command', () => {
     beforeEach(() => {
-      (session.registry.findByThreadId as any).mockReturnValue({ sessionId: 'test:thread1' });
+      (session.registry.find as any).mockReturnValue({ sessionId: 'test:thread1' });
     });
 
     test('dispatches !permissions auto through setSessionPermissionMode', async () => {
@@ -1611,7 +1627,7 @@ describe('handleMessage', () => {
       await handleMessage(client, session, post, user, options);
 
       // `auto` is a canonical mode; it should respawn Claude with --permission-mode auto.
-      expect(session.setSessionPermissionMode).toHaveBeenCalledWith('thread1', 'allowed-user', 'auto');
+      expect(commands.setSessionPermissionMode).toHaveBeenCalledWith(inThread1, 'allowed-user', 'auto', sessionContext);
     });
 
     test('dispatches !permissions bypass through setSessionPermissionMode', async () => {
@@ -1628,7 +1644,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.setSessionPermissionMode).toHaveBeenCalledWith('thread1', 'allowed-user', 'bypass');
+      expect(commands.setSessionPermissionMode).toHaveBeenCalledWith(inThread1, 'allowed-user', 'bypass', sessionContext);
     });
 
     test('rejects !permissions with unknown mode', async () => {
@@ -1647,13 +1663,13 @@ describe('handleMessage', () => {
 
       // Parser regex doesn't match; command is ignored. `setSessionPermissionMode`
       // is not called.
-      expect(session.setSessionPermissionMode).not.toHaveBeenCalled();
+      expect(commands.setSessionPermissionMode).not.toHaveBeenCalled();
     });
   });
 
   describe('!worktree commands', () => {
     beforeEach(() => {
-      (session.registry.findByThreadId as any).mockReturnValue({ sessionId: 'test:thread1' });
+      (session.registry.find as any).mockReturnValue({ sessionId: 'test:thread1' });
     });
 
     test('handles !worktree switch without branch name', async () => {
@@ -1690,7 +1706,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.removeWorktreeCommand).not.toHaveBeenCalled();
+      expect(worktrees.removeWorktreeCommand).not.toHaveBeenCalled();
       expect(client.createPost).toHaveBeenCalled();
       const postContent = (client.createPost as any).mock.calls[0][0];
       expect(postContent).toContain('Usage');
@@ -1710,7 +1726,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.disableWorktreePrompt).toHaveBeenCalledWith('thread1', 'allowed-user');
+      expect(worktrees.disableWorktreePrompt).toHaveBeenCalledWith(inThread1, 'allowed-user', sessionContext.ops.persistSession);
     });
 
     test('handles !worktree cleanup command', async () => {
@@ -1727,7 +1743,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.cleanupWorktreeCommand).toHaveBeenCalledWith('thread1', 'allowed-user');
+      expect(session.cleanupWorktree).toHaveBeenCalledWith(inThread1, 'allowed-user');
     });
 
     test('handles !worktree remove with branch name', async () => {
@@ -1744,13 +1760,13 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.removeWorktreeCommand).toHaveBeenCalledWith('thread1', 'old-branch', 'allowed-user');
+      expect(worktrees.removeWorktreeCommand).toHaveBeenCalledWith(inThread1, 'old-branch', 'allowed-user');
     });
   });
 
   describe('Claude Code slash commands', () => {
     beforeEach(() => {
-      (session.registry.findByThreadId as any).mockReturnValue({ sessionId: 'test:thread1' });
+      (session.registry.find as any).mockReturnValue({ sessionId: 'test:thread1' });
     });
 
     test('handles !context command', async () => {
@@ -1767,7 +1783,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.sendFollowUp).toHaveBeenCalledWith('thread1', '/context', undefined, undefined, undefined, { system: true });
+      expect(session.sendFollowUp).toHaveBeenCalledWith(inThread1, '/context', undefined, undefined, undefined, { system: true });
     });
 
     test('handles !cost command', async () => {
@@ -1784,7 +1800,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.sendFollowUp).toHaveBeenCalledWith('thread1', '/cost', undefined, undefined, undefined, { system: true });
+      expect(session.sendFollowUp).toHaveBeenCalledWith(inThread1, '/cost', undefined, undefined, undefined, { system: true });
     });
 
     test('handles !compact command', async () => {
@@ -1801,7 +1817,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.sendFollowUp).toHaveBeenCalledWith('thread1', '/compact', undefined, undefined, undefined, { system: true });
+      expect(session.sendFollowUp).toHaveBeenCalledWith(inThread1, '/compact', undefined, undefined, undefined, { system: true });
     });
 
     test('does not send slash commands for unauthorized user', async () => {
@@ -1825,7 +1841,7 @@ describe('handleMessage', () => {
 
     test('handles dynamic slash commands from init event', async () => {
       // Mock session with availableSlashCommands populated from init event
-      (session.registry.findByThreadId as any).mockReturnValue({
+      (session.registry.find as any).mockReturnValue({
         sessionId: 'test:thread1',
         availableSlashCommands: new Set(['context', 'cost', 'compact', 'init', 'review', 'security-review']),
       });
@@ -1843,11 +1859,11 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.sendFollowUp).toHaveBeenCalledWith('thread1', '/review', undefined, undefined, undefined, { system: true });
+      expect(session.sendFollowUp).toHaveBeenCalledWith(inThread1, '/review', undefined, undefined, undefined, { system: true });
     });
 
     test('handles dynamic slash commands with arguments', async () => {
-      (session.registry.findByThreadId as any).mockReturnValue({
+      (session.registry.find as any).mockReturnValue({
         sessionId: 'test:thread1',
         availableSlashCommands: new Set(['context', 'cost', 'compact', 'init', 'review']),
       });
@@ -1865,11 +1881,11 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect(session.sendFollowUp).toHaveBeenCalledWith('thread1', '/review --detailed', undefined, undefined, undefined, { system: true });
+      expect(session.sendFollowUp).toHaveBeenCalledWith(inThread1, '/review --detailed', undefined, undefined, undefined, { system: true });
     });
 
     test('does not pass through unknown commands', async () => {
-      (session.registry.findByThreadId as any).mockReturnValue({
+      (session.registry.find as any).mockReturnValue({
         sessionId: 'test:thread1',
         availableSlashCommands: new Set(['context', 'cost', 'compact']),
       });
@@ -1894,11 +1910,7 @@ describe('handleMessage', () => {
 
   describe('!plugin command', () => {
     beforeEach(() => {
-      (session.registry.findByThreadId as any).mockReturnValue({ sessionId: 'test:thread1' });
-      // Add mock for plugin methods
-      (session as any).pluginList = mock(() => Promise.resolve());
-      (session as any).pluginInstall = mock(() => Promise.resolve());
-      (session as any).pluginUninstall = mock(() => Promise.resolve());
+      (session.registry.find as any).mockReturnValue({ sessionId: 'test:thread1' });
     });
 
     test('handles !plugin list command', async () => {
@@ -1915,7 +1927,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect((session as any).pluginList).toHaveBeenCalledWith('thread1');
+      expect(plugin.handlePluginList).toHaveBeenCalledWith(inThread1);
     });
 
     test('handles !plugin without subcommand (defaults to list)', async () => {
@@ -1932,7 +1944,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect((session as any).pluginList).toHaveBeenCalledWith('thread1');
+      expect(plugin.handlePluginList).toHaveBeenCalledWith(inThread1);
     });
 
     test('handles !plugin install command', async () => {
@@ -1949,7 +1961,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect((session as any).pluginInstall).toHaveBeenCalledWith('thread1', 'context7', 'allowed-user');
+      expect(plugin.handlePluginInstall).toHaveBeenCalledWith(inThread1, 'context7', 'allowed-user', sessionContext);
     });
 
     test('handles !plugin uninstall command', async () => {
@@ -1966,7 +1978,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect((session as any).pluginUninstall).toHaveBeenCalledWith('thread1', 'context7', 'allowed-user');
+      expect(plugin.handlePluginUninstall).toHaveBeenCalledWith(inThread1, 'context7', 'allowed-user', sessionContext);
     });
 
     test('shows error when !plugin install missing name', async () => {
@@ -2039,7 +2051,7 @@ describe('handleMessage', () => {
 
       await handleMessage(client, session, post, user, options);
 
-      expect((session as any).pluginInstall).not.toHaveBeenCalled();
+      expect(plugin.handlePluginInstall).not.toHaveBeenCalled();
     });
   });
 
@@ -2047,7 +2059,7 @@ describe('handleMessage', () => {
     test('notifies all active sessions before shutdown', async () => {
       const onKill = mock(() => {});
       options.onKill = onKill;
-      (session.getActiveThreadIds as any).mockReturnValue(['thread1', 'thread2']);
+      (session.registry.getAll as any).mockReturnValue([activeOn(client, 'thread1'), activeOn(client, 'thread2')]);
 
       const post: PlatformPost = {
         id: 'post1',
@@ -2073,7 +2085,7 @@ describe('handleMessage', () => {
     test('posts confirmation even with no active sessions', async () => {
       const onKill = mock(() => {});
       options.onKill = onKill;
-      (session.getActiveThreadIds as any).mockReturnValue([]);
+      (session.registry.getAll as any).mockReturnValue([]);
 
       const post: PlatformPost = {
         id: 'post1',
@@ -2098,7 +2110,7 @@ describe('handleMessage', () => {
       const onKill = mock(() => {});
       options.onKill = onKill;
       // The kill is issued from thread1, which is also an active session
-      (session.getActiveThreadIds as any).mockReturnValue(['thread1', 'thread2']);
+      (session.registry.getAll as any).mockReturnValue([activeOn(client, 'thread1'), activeOn(client, 'thread2')]);
 
       const post: PlatformPost = {
         id: 'post1',
@@ -2123,10 +2135,34 @@ describe('handleMessage', () => {
       expect(session.killAllSessions).toHaveBeenCalled();
     });
 
+    test('notifies a session on another platform through that platform', async () => {
+      const other = createMockPlatform();
+      (other as { platformId: string }).platformId = 'other-platform';
+      // Same thread id on both: only the one the command came from is skipped.
+      (session.registry.getAll as any).mockReturnValue([activeOn(client, 'thread1'), activeOn(other, 'thread1')]);
+
+      const post: PlatformPost = {
+        id: 'post1',
+        platformId: 'test',
+        channelId: 'channel1',
+        userId: 'user1',
+        message: '!kill',
+        rootId: 'thread1',
+        createAt: Date.now(),
+      };
+      const user: PlatformUser = { id: 'user1', username: 'admin', displayName: 'Admin' };
+
+      await handleMessage(client, session, post, user, options);
+
+      expect(client.createPost).toHaveBeenCalledTimes(1);
+      expect(other.createPost).toHaveBeenCalledTimes(1);
+      expect((other.createPost as any).mock.calls[0]).toEqual(['🔴 **EMERGENCY SHUTDOWN** by `admin`', 'thread1']);
+    });
+
     test('continues kill even if notifying a thread fails', async () => {
       const onKill = mock(() => {});
       options.onKill = onKill;
-      (session.getActiveThreadIds as any).mockReturnValue(['thread1', 'thread2']);
+      (session.registry.getAll as any).mockReturnValue([activeOn(client, 'thread1'), activeOn(client, 'thread2')]);
       // Make the first createPost call fail
       let callCount = 0;
       (client.createPost as any).mockImplementation(async () => {
@@ -2158,7 +2194,7 @@ describe('handleMessage', () => {
 
   describe('!release-notes command', () => {
     beforeEach(() => {
-      (session.registry.findByThreadId as any).mockReturnValue({ sessionId: 'test:thread1' });
+      (session.registry.find as any).mockReturnValue({ sessionId: 'test:thread1' });
     });
 
     test('shows release notes when available', async () => {
@@ -2202,8 +2238,7 @@ describe('handleMessage', () => {
 
   describe('pending worktree prompt', () => {
     beforeEach(() => {
-      (session.registry.findByThreadId as any).mockReturnValue({ sessionId: 'test:thread1' });
-      (session.hasPendingWorktreePrompt as any).mockReturnValue(true);
+      (session.registry.find as any).mockReturnValue({ sessionId: 'test:thread1', pendingWorktreePrompt: true });
     });
 
     test('handles branch response when user is allowed', async () => {
@@ -2223,7 +2258,7 @@ describe('handleMessage', () => {
       await handleMessage(client, session, post, user, options);
 
       expect(session.handleWorktreeBranchResponse).toHaveBeenCalledWith(
-        'thread1',
+        inThread1,
         'feature/my-branch',
         'allowed-user',
         'post1'
@@ -2249,7 +2284,7 @@ describe('handleMessage', () => {
 
       expect(session.handleWorktreeBranchResponse).toHaveBeenCalled();
       // Should fall through to sendFollowUp
-      expect(session.sendFollowUp).toHaveBeenCalledWith('thread1', 'not a valid branch response', undefined, 'allowed-user', 'User');
+      expect(session.sendFollowUp).toHaveBeenCalledWith(inThread1, 'not a valid branch response', undefined, 'allowed-user', 'User');
     });
 
     test('does not handle branch response for unauthorized user', async () => {
@@ -2269,7 +2304,7 @@ describe('handleMessage', () => {
       await handleMessage(client, session, post, user, options);
 
       expect(session.handleWorktreeBranchResponse).not.toHaveBeenCalled();
-      expect(session.requestMessageApproval).toHaveBeenCalled();
+      expect(commands.requestMessageApproval).toHaveBeenCalled();
     });
   });
   describe('ack reaction (read receipt)', () => {
@@ -2309,7 +2344,7 @@ describe('handleMessage', () => {
 
     test('acks an accepted follow-up in an active session', async () => {
       (client as unknown as { ackReaction?: boolean | string }).ackReaction = true;
-      (session.registry.findByThreadId as any).mockReturnValue({
+      (session.registry.find as any).mockReturnValue({
         respondOnlyWhenMentioned: false,
       });
 
@@ -2379,7 +2414,7 @@ describe('handleMessage', () => {
 
     test('does not ack a follow-up from a user outside the session (message-approval path)', async () => {
       (client as unknown as { ackReaction?: boolean | string }).ackReaction = true;
-      (session.registry.findByThreadId as any).mockReturnValue({
+      (session.registry.find as any).mockReturnValue({
         respondOnlyWhenMentioned: false,
       });
       (session.isUserAllowedInSession as any).mockReturnValue(false);
@@ -2396,7 +2431,7 @@ describe('handleMessage', () => {
       const outsider: PlatformUser = { id: 'u2', username: 'outsider', displayName: 'X' };
       await handleMessage(client, session, post, outsider, options);
 
-      expect(session.requestMessageApproval).toHaveBeenCalled();
+      expect(commands.requestMessageApproval).toHaveBeenCalled();
       expect(session.sendFollowUp).not.toHaveBeenCalled();
       expect(client.addReaction).not.toHaveBeenCalled();
     });
@@ -2510,15 +2545,16 @@ describe('direct channel mode (DCM)', () => {
   });
 
   test('routes a message posted inside any thread to the one channel session', async () => {
-    (session.registry.findByThreadId as ReturnType<typeof mock>).mockImplementation(
-      (threadId: string) => (threadId === 'dcm:test-platform' ? { respondOnlyWhenMentioned: false } : undefined)
+    const channelSession = { respondOnlyWhenMentioned: false };
+    (session.registry.find as ReturnType<typeof mock>).mockImplementation(
+      (_platformId: string, threadId: string) => (threadId === 'dcm:test-platform' ? channelSession : undefined)
     );
 
     await handleMessage(client, session, makePost({ rootId: 'some-real-thread', message: 'and also run the tests' }), user, options);
 
     expect(session.sendFollowUp).toHaveBeenCalled();
     const call = (session.sendFollowUp as ReturnType<typeof mock>).mock.calls[0];
-    expect(call[0]).toBe('dcm:test-platform');
+    expect(call[0]).toBe(channelSession);
     expect(call[1]).toBe('and also run the tests');
     expect(session.startSession).not.toHaveBeenCalled();
   });

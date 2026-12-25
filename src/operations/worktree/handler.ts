@@ -204,7 +204,7 @@ const BRANCH_SUGGESTION_EMOJIS = ['one', 'two', 'three'] as const;
 export async function postWorktreePrompt(
   session: Session,
   reason: string,
-  registerPost: (postId: string, threadId: string) => void
+  registerPost: (postId: string, session: Session) => void
 ): Promise<void> {
   const formatter = session.platform.getFormatter();
 
@@ -282,7 +282,7 @@ export async function handleBranchSuggestionReaction(
   postId: string,
   emojiIndex: number,
   username: string,
-  createAndSwitch: (threadId: string, branch: string, username: string) => Promise<void>
+  createAndSwitch: (session: Session, branch: string, username: string) => Promise<void>
 ): Promise<boolean> {
   const pending = session.pendingWorktreeSuggestions;
   if (!pending || pending.postId !== postId) {
@@ -306,7 +306,7 @@ export async function handleBranchSuggestionReaction(
   session.pendingWorktreeSuggestions = undefined;
 
   // Create and switch to the selected branch
-  await createAndSwitch(session.threadId, selectedBranch, username);
+  await createAndSwitch(session, selectedBranch, username);
 
   return true;
 }
@@ -321,7 +321,7 @@ export async function handleWorktreeBranchResponse(
   branchName: string,
   username: string,
   responsePostId: string,
-  createAndSwitch: (threadId: string, branch: string, username: string) => Promise<void>
+  createAndSwitch: (session: Session, branch: string, username: string) => Promise<void>
 ): Promise<boolean> {
   // Check if we're handling a failure retry prompt or the initial worktree prompt
   const isFailurePrompt = !!session.pendingWorktreeFailurePrompt;
@@ -352,7 +352,7 @@ export async function handleWorktreeBranchResponse(
   session.pendingWorktreeSuggestions = undefined;
 
   // Create and switch to worktree
-  await createAndSwitch(session.threadId, branchName, username);
+  await createAndSwitch(session, branchName, username);
   return true;
 }
 
@@ -432,7 +432,7 @@ export async function createAndSwitchToWorktree(
     generateWorkSummary: (session: Session) => Promise<string | undefined>;
     getThreadMessagesForContext: (session: Session, limit: number, excludePostId?: string) => Promise<ThreadMessage[]>;
     formatContextForClaude: (messages: ThreadMessage[], previousWorkSummary?: string) => string;
-    registerPost: (postId: string, threadId: string) => void;
+    registerPost: (postId: string, session: Session) => void;
     updateStickyMessage: () => Promise<void>;
     registerWorktreeUser?: (worktreePath: string, sessionId: string) => void;
   }
@@ -738,7 +738,7 @@ export async function switchToWorktree(
   session: Session,
   branchOrPath: string,
   username: string,
-  changeDirectory: (threadId: string, newDir: string, username: string) => Promise<void>
+  changeDirectory: (session: Session, newDir: string, username: string) => Promise<void>
 ): Promise<void> {
   if (!await requireSessionOwner(session, username, 'switch worktrees')) return;
 
@@ -760,7 +760,7 @@ export async function switchToWorktree(
   }
 
   // Use changeDirectory logic to switch
-  await changeDirectory(session.threadId, target.path, username);
+  await changeDirectory(session, target.path, username);
 
   // Update worktree info
   session.worktreeInfo = {
@@ -953,7 +953,7 @@ export async function cleanupWorktreeCommand(
   session: Session,
   username: string,
   hasOtherSessionsUsingWorktree: (worktreePath: string, excludeSessionId: string) => boolean,
-  changeDirectory: (threadId: string, path: string, username: string) => Promise<void>
+  changeDirectory: (session: Session, path: string, username: string) => Promise<void>
 ): Promise<void> {
   if (!await requireSessionOwner(session, username, 'clean up worktrees')) return;
 
@@ -981,7 +981,7 @@ export async function cleanupWorktreeCommand(
 
   // Switch to original repo root first
   await post(session, 'info', `Switching back to \`${repoRoot}\` before cleanup...`);
-  await changeDirectory(session.threadId, repoRoot, username);
+  await changeDirectory(session, repoRoot, username);
 
   // Clear worktree info from session and message manager
   session.worktreeInfo = undefined;

@@ -19,6 +19,7 @@ import {
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { type PlatformType } from '../fixtures/platform-test-api.js';
+import { isInSessionThread, killSession } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -105,7 +106,7 @@ describe.skipIf(SKIP)('Session Limits', () => {
         }
 
         // Verify we have 5 active sessions
-        expect(bot.sessionManager.getActiveThreadIds().length).toBe(5);
+        expect(bot.sessionManager.registry.size).toBe(5);
 
         // Try to start sixth session (should be rejected)
         const rootPost6 = await startSession(ctx, 'Session 6 (should fail)', botUsername);
@@ -118,10 +119,10 @@ describe.skipIf(SKIP)('Session Limits', () => {
         expect(busyPost.message).toContain('Please try again later');
 
         // Sixth session should NOT be active
-        expect(bot.sessionManager.isInSessionThread(rootPost6.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost6.id)).toBe(false);
 
         // Should still have only 5 sessions
-        expect(bot.sessionManager.getActiveThreadIds().length).toBe(5);
+        expect(bot.sessionManager.registry.size).toBe(5);
       });
 
       it('should allow new session after one ends', async () => {
@@ -139,13 +140,13 @@ describe.skipIf(SKIP)('Session Limits', () => {
         }
 
         // Verify we have 5 sessions
-        expect(bot.sessionManager.getActiveThreadIds().length).toBe(5);
+        expect(bot.sessionManager.registry.size).toBe(5);
 
         // Kill one session to free up space. killSession already awaits.
-        await bot.sessionManager.killSession(rootPosts[0]);
+        await killSession(bot.sessionManager, rootPosts[0]);
 
         // Should now have 4 sessions
-        expect(bot.sessionManager.getActiveThreadIds().length).toBe(4);
+        expect(bot.sessionManager.registry.size).toBe(4);
 
         // Now starting a new session should work
         const newRootPost = await startSession(ctx, 'New session after kill', botUsername);
@@ -154,10 +155,10 @@ describe.skipIf(SKIP)('Session Limits', () => {
         await waitForSessionActive(bot.sessionManager, newRootPost.id, { timeout: startTimeout });
 
         // New session should be active
-        expect(bot.sessionManager.isInSessionThread(newRootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, newRootPost.id)).toBe(true);
 
         // Should be back at 5 sessions
-        expect(bot.sessionManager.getActiveThreadIds().length).toBe(5);
+        expect(bot.sessionManager.registry.size).toBe(5);
       });
     });
   });

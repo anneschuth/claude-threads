@@ -542,7 +542,7 @@ describe('Worktree Module', () => {
         // Should call createAndSwitch with the new branch name
         expect(createAndSwitchCalled).toBe(true);
         expect(createAndSwitch).toHaveBeenCalledWith(
-          session.threadId,
+          session,
           'new-branch-name',
           'testuser'
         );
@@ -1133,7 +1133,7 @@ describe('Worktree Module', () => {
       });
 
       const changeDirectoryCalled: string[] = [];
-      const changeDirectory = mock(async (threadId: string, path: string) => {
+      const changeDirectory = mock(async (_session: Session, path: string) => {
         changeDirectoryCalled.push(path);
       });
 

@@ -15,7 +15,7 @@ import {
 } from '../fixtures/platform-test-api.js';
 import { waitFor } from './wait-for.js';
 import type { SessionManager } from '../../../src/session/index.js';
-import { SessionStore } from '../../../src/persistence/session-store.js';
+import { getSessionStartPostId, isInSessionThread } from './session-lookup.js';
 
 /**
  * Test session context - platform agnostic
@@ -294,7 +294,7 @@ export async function waitForSessionHeader(
   if (sessionManager) {
     return waitFor(
       async () => {
-        const postId = sessionManager.getSessionStartPostId(threadId);
+        const postId = getSessionStartPostId(sessionManager, threadId);
         if (!postId) return null;
 
         // Fetch the actual post
@@ -477,7 +477,7 @@ export async function waitForReactionProcessed(
 
   // Check initial session state
   const checkState = () => {
-    const isActive = sessionManager.isInSessionThread(threadId);
+    const isActive = isInSessionThread(sessionManager, threadId);
     return expectedSessionState === 'ended' ? !isActive : isActive;
   };
 
@@ -531,7 +531,7 @@ export async function waitForSessionActive(
   const { timeout = 10000 } = options;
 
   await waitFor(
-    async () => sessionManager.isInSessionThread(threadId),
+    async () => isInSessionThread(sessionManager, threadId),
     {
       timeout,
       interval: 200,
@@ -551,7 +551,7 @@ export async function waitForSessionEnded(
   const { timeout = 5000 } = options;
 
   await waitFor(
-    async () => !sessionManager.isInSessionThread(threadId),
+    async () => !isInSessionThread(sessionManager, threadId),
     {
       timeout,
       interval: 100,

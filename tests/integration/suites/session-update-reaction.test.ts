@@ -24,6 +24,7 @@ import {
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { waitFor } from '../helpers/wait-for.js';
 import type { AutoUpdateManagerInterface } from '../../../src/operations/commands/index.js';
+import { findSession } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -136,7 +137,7 @@ describe.skipIf(SKIP)('Session Update Reaction', () => {
         bot.sessionManager.setAutoUpdateManager(mockAutoUpdateManager);
 
         // Call postUpdateAskMessage - this is the method being tested
-        await bot.sessionManager.postUpdateAskMessage([rootPost.id], '99.99.99');
+        await bot.sessionManager.postUpdateAskMessage([findSession(bot.sessionManager, rootPost.id)!.sessionId], '99.99.99');
 
         // Verify the update message was posted
         const updatePost = await waitForPostMatching(
@@ -190,7 +191,7 @@ describe.skipIf(SKIP)('Session Update Reaction', () => {
         bot.sessionManager.setAutoUpdateManager(mockAutoUpdateManager);
 
         // Call postUpdateAskMessage
-        await bot.sessionManager.postUpdateAskMessage([rootPost.id], '99.99.99');
+        await bot.sessionManager.postUpdateAskMessage([findSession(bot.sessionManager, rootPost.id)!.sessionId], '99.99.99');
 
         // Verify the update message was posted
         const updatePost = await waitForPostMatching(

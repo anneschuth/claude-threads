@@ -26,10 +26,10 @@ export interface SessionActivityInfo {
 export type GetSessionActivityFn = () => SessionActivityInfo;
 
 /** Callback to post ask messages to threads */
-export type PostAskMessageFn = (threadIds: string[], version: string) => Promise<void>;
+export type PostAskMessageFn = (sessionIds: string[], version: string) => Promise<void>;
 
 /** Callback to get active thread IDs */
-export type GetActiveThreadIdsFn = () => string[];
+export type GetActiveSessionIdsFn = () => string[];
 
 /**
  * UpdateScheduler - Determines when to apply updates
@@ -42,7 +42,7 @@ export type GetActiveThreadIdsFn = () => string[];
 export class UpdateScheduler extends EventEmitter {
   private config: AutoUpdateConfig;
   private getSessionActivity: GetSessionActivityFn;
-  private getActiveThreadIds: GetActiveThreadIdsFn;
+  private getActiveSessionIds: GetActiveSessionIdsFn;
   private postAskMessage: PostAskMessageFn;
 
   private pendingUpdate: UpdateInfo | null = null;
@@ -58,13 +58,13 @@ export class UpdateScheduler extends EventEmitter {
   constructor(
     config: AutoUpdateConfig,
     getSessionActivity: GetSessionActivityFn,
-    getActiveThreadIds: GetActiveThreadIdsFn,
+    getActiveSessionIds: GetActiveSessionIdsFn,
     postAskMessage: PostAskMessageFn
   ) {
     super();
     this.config = config;
     this.getSessionActivity = getSessionActivity;
-    this.getActiveThreadIds = getActiveThreadIds;
+    this.getActiveSessionIds = getActiveSessionIds;
     this.postAskMessage = postAskMessage;
   }
 
@@ -253,11 +253,11 @@ export class UpdateScheduler extends EventEmitter {
   }
 
   private checkAskCondition(): void {
-    const threadIds = this.getActiveThreadIds();
+    const sessionIds = this.getActiveSessionIds();
 
-    // If no active threads, proceed with update
-    if (threadIds.length === 0) {
-      log.info('No active threads, proceeding with update');
+    // If no active sessions, proceed with update
+    if (sessionIds.length === 0) {
+      log.info('No active sessions, proceeding with update');
       this.triggerCountdown();
       return;
     }
@@ -265,7 +265,7 @@ export class UpdateScheduler extends EventEmitter {
     // Post ask message if not already done
     if (!this.askStartTime && this.pendingUpdate) {
       this.askStartTime = new Date();
-      this.postAskMessage(threadIds, this.pendingUpdate.latestVersion).catch(err => {
+      this.postAskMessage(sessionIds, this.pendingUpdate.latestVersion).catch(err => {
         log.warn(`Failed to post ask message: ${err}`);
       });
       return;

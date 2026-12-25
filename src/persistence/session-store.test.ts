@@ -90,35 +90,6 @@ describe('SessionStore', () => {
     });
   });
 
-  describe('findByThread', () => {
-    it('finds a session by platform and thread ID', () => {
-      const session = createTestSession({
-        platformId: 'mattermost-main',
-        threadId: 'thread-abc',
-      });
-      store.save('mattermost-main:thread-abc', session);
-
-      const found = store.findByThread('mattermost-main', 'thread-abc');
-      expect(found).toEqual(session);
-    });
-
-    it('returns undefined for non-existent session', () => {
-      const found = store.findByThread('nonexistent', 'thread-xyz');
-      expect(found).toBeUndefined();
-    });
-
-    it('does not find session from different platform', () => {
-      const session = createTestSession({
-        platformId: 'mattermost-main',
-        threadId: 'thread-abc',
-      });
-      store.save('mattermost-main:thread-abc', session);
-
-      const found = store.findByThread('slack-main', 'thread-abc');
-      expect(found).toBeUndefined();
-    });
-  });
-
   describe('findByPostId', () => {
     it('finds a session by lifecyclePostId', () => {
       const session = createTestSession({
@@ -191,7 +162,7 @@ describe('SessionStore', () => {
       });
       store.save('mattermost-main:thread-xyz', session);
 
-      const found = store.findByThreadIdAnyState('thread-xyz');
+      const found = store.findByThreadIdAnyState('thread-xyz', 'mattermost-main');
       expect(found).toEqual(session);
     });
 
@@ -212,7 +183,7 @@ describe('SessionStore', () => {
       // load() hides it — that's by design for auto-resume on startup.
       expect(store.load().size).toBe(0);
       // But our lookup still resolves it so a user reply can resume.
-      const found = store.findByThreadIdAnyState('thread-xyz');
+      const found = store.findByThreadIdAnyState('thread-xyz', 'mattermost-main');
       expect(found).toBeDefined();
       expect(found?.threadId).toBe('thread-xyz');
       expect(found?.cleanedAt).toBeDefined();
@@ -221,14 +192,7 @@ describe('SessionStore', () => {
     it('returns undefined for unknown threadId', () => {
       const session = createTestSession({ threadId: 'thread-a' });
       store.save(`${session.platformId}:${session.threadId}`, session);
-      expect(store.findByThreadIdAnyState('thread-b')).toBeUndefined();
-    });
-
-    it('searches across platforms when no platformId is given (returns first match)', () => {
-      const mm = createTestSession({ platformId: 'mattermost-main', threadId: 'shared-id' });
-      store.save('mattermost-main:shared-id', mm);
-      const found = store.findByThreadIdAnyState('shared-id');
-      expect(found?.platformId).toBe('mattermost-main');
+      expect(store.findByThreadIdAnyState('thread-b', session.platformId)).toBeUndefined();
     });
 
     it('scopes to the given platformId (does not cross the platform boundary)', () => {
@@ -673,14 +637,6 @@ describe('SessionStore', () => {
       const loaded = tempStore.load();
       expect(loaded.size).toBe(1);
       expect(loaded.get('test-platform:recovered-thread')).toEqual(session);
-    });
-
-    it('findByThread() returns undefined with malformed file', () => {
-      writeFileSync(tempFile, '{}');
-      tempStore = new SessionStore(tempFile);
-
-      const found = tempStore.findByThread('test-platform', 'thread-123');
-      expect(found).toBeUndefined();
     });
 
     it('findByPostId() returns undefined with malformed file', () => {

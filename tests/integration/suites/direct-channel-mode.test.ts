@@ -18,6 +18,7 @@ import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { RoutinesStore, type Routine, type RoutineFireOutcome } from '../../../src/persistence/routines-store.js';
 import { waitFor, sleep } from '../helpers/wait-for.js';
 import type { PlatformTestPost } from '../fixtures/platform-test-api.js';
+import { findSession, killSession } from '../helpers/session-lookup.js';
 
 const SKIP = !process.env.INTEGRATION_TEST || (process.env.TEST_PLATFORMS || 'mattermost') === 'slack';
 
@@ -37,7 +38,7 @@ describe.skipIf(SKIP)('Direct Channel Mode', () => {
   /** The session header posts before the session is registered — wait for it. */
   const waitForDcmSession = () =>
     waitFor(
-      async () => bot.sessionManager.registry.findByThreadId(`dcm:${bot.platformId}`) ?? null,
+      async () => findSession(bot.sessionManager, `dcm:${bot.platformId}`) ?? null,
       { timeout: 30000, interval: 250, description: 'DCM session registered' },
     );
 
@@ -89,7 +90,7 @@ describe.skipIf(SKIP)('Direct Channel Mode', () => {
 
   it('routes a follow-up without mention to the same session', async () => {
     await waitForDcmSession();
-    const before = bot.sessionManager.registry.getActiveThreadIds().length;
+    const before = bot.sessionManager.registry.size;
     const since = Date.now() - 1000;
 
     await ctx.api.createPost({
@@ -99,7 +100,7 @@ describe.skipIf(SKIP)('Direct Channel Mode', () => {
     });
 
     await waitForBotChannelPost(since);
-    expect(bot.sessionManager.registry.getActiveThreadIds().length).toBe(before);
+    expect(bot.sessionManager.registry.size).toBe(before);
   });
 
   it('routes a message posted inside a thread to the channel session', async () => {
@@ -117,7 +118,7 @@ describe.skipIf(SKIP)('Direct Channel Mode', () => {
 
     // The bot still answers (at channel root) and no second session appears.
     await waitForBotChannelPost(since);
-    expect(bot.sessionManager.registry.getActiveThreadIds().length).toBe(1);
+    expect(bot.sessionManager.registry.size).toBe(1);
   });
 
   it('a routine resumes the paused channel session and reports at channel root (#550)', async () => {
@@ -141,7 +142,7 @@ describe.skipIf(SKIP)('Direct Channel Mode', () => {
     });
     if (!added.ok) throw new Error(added.error);
 
-    await bot.sessionManager.killSession(live.threadId, false);
+    await killSession(bot.sessionManager, live.threadId, false);
     await waitFor(async () => (bot.sessionManager.registry.size === 0 ? true : null), {
       timeout: 10000, interval: 100, description: 'the channel session to be paused',
     });
@@ -156,7 +157,7 @@ describe.skipIf(SKIP)('Direct Channel Mode', () => {
 
     const notice = await waitForBotChannelPost(since, /Session resumed.*by routine/);
     expect(notice.rootId ?? '').toBe('');
-    expect(bot.sessionManager.registry.getActiveThreadIds()).toEqual([live.threadId]);
+    expect(bot.sessionManager.registry.getAll().map((s) => s.threadId)).toEqual([live.threadId]);
   });
 
   it('!stop ends the channel session without a mention', async () => {
@@ -167,7 +168,7 @@ describe.skipIf(SKIP)('Direct Channel Mode', () => {
     });
 
     await waitFor(
-      async () => (bot.sessionManager.registry.getActiveThreadIds().length === 0 ? true : null),
+      async () => (bot.sessionManager.registry.size === 0 ? true : null),
       { timeout: 30000, interval: 500, description: 'session ended' },
     );
   });
@@ -203,7 +204,7 @@ describe.skipIf(SKIP)('Direct Channel Mode — respondTo: mention', () => {
 
     // Deliberate negative check: give the bot time to (not) react.
     await sleep(4000);
-    expect(bot.sessionManager.registry.getActiveThreadIds().length).toBe(0);
+    expect(bot.sessionManager.registry.size).toBe(0);
   });
 
   it('starts the DCM session when mentioned, still replying at channel root', async () => {
@@ -228,7 +229,7 @@ describe.skipIf(SKIP)('Direct Channel Mode — respondTo: mention', () => {
     // startSession registers the session — registration is deliberately late
     // (in-flight dedup). Wait for it instead of asserting the instant race.
     const dcmSession = await waitFor(
-      async () => bot.sessionManager.registry.findByThreadId(`dcm:${bot.platformId}`) ?? null,
+      async () => findSession(bot.sessionManager, `dcm:${bot.platformId}`) ?? null,
       { timeout: 15000, interval: 250, description: 'DCM session registered' },
     );
     expect(dcmSession).toBeDefined();

@@ -27,6 +27,7 @@ import {
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { type PlatformType, MattermostTestApi } from '../fixtures/platform-test-api.js';
+import { isInSessionThread } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -190,7 +191,7 @@ describe.skipIf(SKIP)('Session Permissions', () => {
         await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 10000 });
 
         // Session should be ended (no pending permission prompts blocking)
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
       });
     });
 

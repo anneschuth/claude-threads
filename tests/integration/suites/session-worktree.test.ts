@@ -26,6 +26,7 @@ import { type PlatformType } from '../fixtures/platform-test-api.js';
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { execSync } from 'child_process';
+import { isInSessionThread } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -192,7 +193,7 @@ describe.skipIf(SKIP)('Worktree Prompts', () => {
         await waitForSessionActive(bot.sessionManager, rootPost.id, { timeout: 10000 });
 
         // Verify session is active
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
 
       it('should create worktree when user provides branch name', async () => {
@@ -232,7 +233,7 @@ describe.skipIf(SKIP)('Worktree Prompts', () => {
         await waitForSessionActive(bot.sessionManager, rootPost.id, { timeout: 10000 });
 
         // Session should be active after providing branch name
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
 
         // Optionally verify worktree was created by checking for confirmation message
         const allPosts = await getThreadPosts(ctx, rootPost.id);
@@ -270,7 +271,7 @@ describe.skipIf(SKIP)('Worktree Prompts', () => {
         await waitForSessionActive(bot.sessionManager, rootPost.id, { timeout: 10000 });
 
         // Verify session is active (not blocked by worktree prompt)
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
 
         // Verify no worktree prompt was posted
         const allPosts = await getThreadPosts(ctx, rootPost.id);

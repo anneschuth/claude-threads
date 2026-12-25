@@ -11,12 +11,11 @@ import type { SessionManager } from './session/index.js';
 import {
   parseCommand,
   parseCommandWithRemainder,
-  executeCommand,
-  isDynamicSlashCommand,
-  handleDynamicSlashCommand,
   COMMAND_REGISTRY,
-  type CommandExecutorContext,
 } from './commands/index.js';
+import { executeCommand, handleDynamicSlashCommand, isDynamicSlashCommand } from './commands/executor.js';
+import type { CommandExecutorContext } from './commands/types.js';
+import { managePullRequests, requestMessageApproval } from './operations/commands/index.js';
 import type { InitialSessionOptions } from './session/types.js';
 import { logSilentError } from './utils/error-handler/index.js';
 import { dcmThreadId, resolveAckReaction, resolveDirectChannelMode, type DirectChannelModeConfig } from './platform/utils.js';
@@ -213,7 +212,7 @@ export async function handleMessage(
         tool: 'kill',
       });
       // Post confirmation to the channel where !kill was issued
-      const activeCount = session.registry.getActiveThreadIds().length;
+      const activeCount = session.registry.size;
       try {
         await client.createPost(
           `🔴 ${formatter.formatBold('EMERGENCY SHUTDOWN')} initiated by ${formatter.formatUserMention(username)} - killing ${activeCount} active session${activeCount !== 1 ? 's' : ''}`,
@@ -224,10 +223,14 @@ export async function handleMessage(
       }
 
       // Notify all other active sessions before killing
-      for (const tid of session.registry.getActiveThreadIds()) {
-        if (tid === threadRoot) continue; // Skip the thread where we already posted
+      for (const { platform, platformId: pid, threadId } of session.registry.getAll()) {
+        if (pid === platformId && threadId === threadRoot) continue; // Skip the thread where we already posted
+        // Each thread gets its notice from its own platform. A mention only
+        // means something on the platform the command came from.
+        const fmt = platform.getFormatter();
+        const by = pid === platformId ? fmt.formatUserMention(username) : fmt.formatCode(username);
         try {
-          await client.createPost(`🔴 ${formatter.formatBold('EMERGENCY SHUTDOWN')} by ${formatter.formatUserMention(username)}`, tid);
+          await platform.createPost(`🔴 ${fmt.formatBold('EMERGENCY SHUTDOWN')} by ${by}`, threadId);
         } catch (err) {
           logSilentError('kill-notify-session', err);
         }
@@ -242,14 +245,14 @@ export async function handleMessage(
 
     // Follow-up in active thread
     // Use registry to check for active session directly
-    const activeSession = session.registry.findByThreadId(threadRoot, platformId);
+    const activeSession = session.registry.find(platformId, threadRoot);
     if (activeSession) {
       // A message opening by addressing someone else is a side conversation:
       // track it (if from an approved user) and don't interrupt Claude.
       const sideMentionActive = leadingOtherUserMention(client, message);
       if (sideMentionActive) {
         if (session.isUserAllowedInSession(threadRoot, username, platformId)) {
-          session.addSideConversation(threadRoot, {
+          session.addSideConversation(activeSession, {
             fromUser: username,
             mentionedUser: sideMentionActive,
             message: message,
@@ -271,7 +274,7 @@ export async function handleMessage(
 
         // Build executor context
         const ctx: CommandExecutorContext = {
-          commandContext: 'in-session',
+          session: activeSession,
           threadId: threadRoot,
           username,
           client,
@@ -312,11 +315,11 @@ export async function handleMessage(
       // means the bot just asked the user for a branch name, so their plain reply
       // (typically without an @mention) is clearly directed at the bot and must be
       // consumed even in quiet mode. Mirrors how commands bypass the gate.
-      if (session.hasPendingWorktreePrompt(threadRoot)) {
+      if (activeSession.pendingWorktreePrompt) {
         // Only session owner can respond
         if (session.isUserAllowedInSession(threadRoot, username, platformId)) {
           const handled = await session.handleWorktreeBranchResponse(
-            threadRoot,
+            activeSession,
             content,
             username,
             post.id
@@ -337,7 +340,7 @@ export async function handleMessage(
       // Check if user is allowed in this session
       if (!session.isUserAllowedInSession(threadRoot, username, platformId)) {
         // Request approval for their message
-        if (content) await session.requestMessageApproval(threadRoot, username, content);
+        if (content) await requestMessageApproval(activeSession, username, content, session.getContext());
         return;
       }
 
@@ -346,7 +349,7 @@ export async function handleMessage(
 
       if (content || files?.length) {
         ackReceipt(client, post.id);
-        await session.sendFollowUp(threadRoot, content, files, username, user?.displayName);
+        await session.sendFollowUp(activeSession, content, files, username, user?.displayName);
       }
       return;
     }
@@ -421,7 +424,7 @@ export async function handleMessage(
         // still followed when its session has timed out. Not in the set below,
         // because it is no first-message command.
         if (pausedParsed.command === 'pr') {
-          await session.managePullRequests(platformId, threadRoot, pausedParsed.args, username);
+          await managePullRequests(platformId, threadRoot, pausedParsed.args, username, session.getContext());
           return;
         }
 
@@ -443,7 +446,6 @@ export async function handleMessage(
         }
 
         const immediateCtx: CommandExecutorContext = {
-          commandContext: 'first-message',
           threadId: threadRoot,
           username,
           client,
@@ -587,7 +589,6 @@ export async function handleMessage(
 
     // Build executor context for first-message commands
     const ctx: CommandExecutorContext = {
-      commandContext: 'first-message',
       threadId: threadRoot,
       username,
       client,

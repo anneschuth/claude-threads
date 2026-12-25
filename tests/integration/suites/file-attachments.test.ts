@@ -29,6 +29,7 @@ import {
   type TestSessionContext,
 } from '../helpers/session-helpers.js';
 import { startTestBot, stopSharedBot, type TestBot } from '../helpers/bot-starter.js';
+import { isInSessionThread } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -52,7 +53,7 @@ describe.skipIf(SKIP)('File Attachments', () => {
       const mockPort = parseInt(process.env.SLACK_MOCK_PORT || String(slackConfig.mockServerPort), 10);
 
       // Check if mock server is already running
-      let serverAlreadyRunning = false;
+      let serverAlreadyRunning: boolean;
       try {
         const response = await fetch(`http://localhost:${mockPort}/api/api.test`, { method: 'POST' });
         const data = await response.json() as { ok: boolean };
@@ -161,7 +162,7 @@ describe.skipIf(SKIP)('File Attachments', () => {
           timeout: 30000,
         });
 
-        expect(bot.sessionManager.isInSessionThread(message.ts)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, message.ts)).toBe(true);
       });
     });
 

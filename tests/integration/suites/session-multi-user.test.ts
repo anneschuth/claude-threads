@@ -31,6 +31,7 @@ import {
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { waitFor } from '../helpers/wait-for.js';
+import { findSession } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -222,7 +223,7 @@ describe.skipIf(SKIP)('Session Multi-User', () => {
         const attributedPrefix = `[@${user2Username}]:`;
         await waitFor(
           () => {
-            const session = bot.sessionManager.registry.findByThreadId(rootPost.id);
+            const session = findSession(bot.sessionManager, rootPost.id);
             const stderr = session?.claude.getLastStderr() ?? '';
             return stderr.includes(attributedPrefix) ? stderr : null;
           },

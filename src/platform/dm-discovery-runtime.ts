@@ -18,6 +18,7 @@ import type { PlatformClient, PlatformPost, PlatformUser } from './index.js';
 import type { SessionManager } from '../session/index.js';
 import type { PersistedSession } from '../persistence/session-store.js';
 import { dmPlatformId, DM_PLATFORM_SEP, deriveDmPlatformConfig } from './dm-discovery.js';
+import * as commands from '../operations/commands/index.js';
 import { _inFlightSessionStarts } from '../session/lifecycle.js';
 
 export interface DmDiscoveryDeps {
@@ -220,16 +221,17 @@ export function createDmDiscoveryRuntime(deps: DmDiscoveryDeps): DmDiscoveryRunt
               new Promise((res) => setTimeout(res, 1_000)),
             ]);
           }
-          if (session.registry.findByThreadId(threadId)) {
+          const live = session.registry.find(dmId, threadId);
+          if (live) {
             // Awaited so the session is gone before the platform vanishes.
             // One retry: the cancel path posts a notification first, and a
             // transient post failure must not leave an active session
             // registered on a removed platform.
             try {
-              await session.cancelSession(threadId, dmClient.getBotName());
+              await commands.cancelSession(live, dmClient.getBotName(), session.getContext());
             } catch {
               try {
-                await session.cancelSession(threadId, dmClient.getBotName());
+                await commands.cancelSession(live, dmClient.getBotName(), session.getContext());
               } catch (cancelErr) {
                 log('warn', `Failed to cancel stranded DM session ${threadId} (will be reaped by idle cleanup): ${cancelErr}`);
               }
@@ -243,9 +245,10 @@ export function createDmDiscoveryRuntime(deps: DmDiscoveryDeps): DmDiscoveryRunt
           // Losing that one message is within the declared failure model.
           setTimeout(() => {
             if (platforms.has(dmId)) return; // rediscovered — session is fine
-            if (!session.registry.findByThreadId(threadId)) return;
+            const stranded = session.registry.find(dmId, threadId);
+            if (!stranded) return;
             log('warn', `Sweeping session stranded on removed DM platform ${dmId}`);
-            void session.cancelSession(threadId, dmClient.getBotName()).catch(() => {});
+            void commands.cancelSession(stranded, dmClient.getBotName(), session.getContext()).catch(() => {});
           }, 2000);
         })();
       });
@@ -256,7 +259,7 @@ export function createDmDiscoveryRuntime(deps: DmDiscoveryDeps): DmDiscoveryRunt
       setTimeout(() => {
         if (platforms.get(dmId) !== dmClient) return;
         const threadId = dcmThreadId(dmId);
-        if (session.registry.findByThreadId(threadId)) return;
+        if (session.registry.find(dmId, threadId)) return;
         for (const [, p] of deps.loadPersistedSessions()) {
           if (p.threadId === threadId) return;
         }
@@ -344,7 +347,7 @@ export function createDmDiscoveryRuntime(deps: DmDiscoveryDeps): DmDiscoveryRunt
       cancelGraceTimer(dmId); // stacked session:remove events collapse to one timer
       const timer = setTimeout(() => {
         graceTimers.delete(dmId);
-        if (session.registry.findByThreadId(dcmThreadId(dmId))) return; // new session took over
+        if (session.registry.find(dmId, dcmThreadId(dmId))) return; // new session took over
         teardown(channelId, dmId, 'session ended', expectedClient);
       }, graceMs);
       graceTimers.set(dmId, timer);

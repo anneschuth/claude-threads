@@ -11,18 +11,6 @@ export {
   removeCommandFromText,
 } from './parser.js';
 
-// Executor exports
-export {
-  executeCommand,
-  isDynamicSlashCommand,
-  handleDynamicSlashCommand,
-} from './executor.js';
-
-// Types exports
-export type {
-  CommandExecutorContext,
-} from './types.js';
-
 // Registry exports (single source of truth for commands)
 export {
   COMMAND_REGISTRY,

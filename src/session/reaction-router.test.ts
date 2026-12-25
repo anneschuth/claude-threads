@@ -90,7 +90,7 @@ describe('ReactionRouter.handleReaction', () => {
       await expect(
         handleReaction(deps, 'test', 'unknown-post', 'x', 'alice', 'added'),
       ).resolves.toBeUndefined();
-      expect(deps.registry.findByPost).toHaveBeenCalledWith('unknown-post');
+      expect(deps.registry.findByPost).toHaveBeenCalledWith('test', 'unknown-post');
     });
 
     test('checks the persistence store when the emoji is a resume emoji', async () => {
@@ -296,12 +296,20 @@ describe('ReactionRouter.handleReaction', () => {
 
   describe('cross-platform isolation', () => {
     test('ignores a reaction from a different platform than the session', async () => {
-      const session = makeSession({ platformId: 'mattermost' });
-      const deps = makeDeps(session);
+      const { SessionRegistry } = await import('./registry.js');
+      const registry = new SessionRegistry({} as SessionStore);
+      const session = makeSession({ platformId: 'mattermost', sessionId: 'mattermost:thread-1', threadId: 'thread-1' });
+      registry.register(session);
+      registry.registerPost('any', session);
+      const deps = makeDeps(null, { registry });
       await handleReaction(deps, 'slack', 'any', 'x', 'alice', 'added');
       // Even though alice is allowed, the platform mismatch drops it before
       // dispatch.
       expect(session.messageManager!.handleReaction).not.toHaveBeenCalled();
+
+      // Control: from its own platform it does arrive.
+      await handleReaction(deps, 'mattermost', 'any', 'x', 'alice', 'added');
+      expect(session.messageManager!.handleReaction).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -442,7 +450,7 @@ describe('reaction arriving before the post is registered', () => {
 
     // The create response finally arrives and the id is indexed.
     await new Promise((r) => setTimeout(r, 20));
-    registry.registerPost('post-inflight', session.threadId);
+    registry.registerPost('post-inflight', session);
     done();
 
     await routing;

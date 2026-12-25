@@ -30,6 +30,7 @@ import {
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { readFileSync } from 'node:fs';
+import { hasPausedSession, isInSessionThread, killSession } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -131,11 +132,11 @@ describe.skipIf(SKIP)('Session Resume', () => {
 
         // Kill the session but preserve persistence (simulating timeout)
         // Pass false to keep the session persisted for resume
-        await bot.sessionManager.killSession(rootPost.id, false);
+        await killSession(bot.sessionManager, rootPost.id, false);
         await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 5000 });
 
         // Session should be ended
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
 
         // React with arrows_counterclockwise to resume and wait for it to be processed
         await addReaction(ctx, sessionHeaderPost.id, 'arrows_counterclockwise');
@@ -152,7 +153,7 @@ describe.skipIf(SKIP)('Session Resume', () => {
         );
 
         // Session should be resumed
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
 
       it('should resume with arrow_forward emoji', async () => {
@@ -168,10 +169,10 @@ describe.skipIf(SKIP)('Session Resume', () => {
         await new Promise((r) => setTimeout(r, 200));
 
         // Kill session but preserve for resume
-        await bot.sessionManager.killSession(rootPost.id, false);
+        await killSession(bot.sessionManager, rootPost.id, false);
         await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 5000 });
 
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
 
         // React with arrow_forward and wait for it to be processed
         await addReaction(ctx, sessionHeaderPost.id, 'arrow_forward');
@@ -187,7 +188,7 @@ describe.skipIf(SKIP)('Session Resume', () => {
           { timeout: 15000 }
         );
 
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
 
       it('should resume with repeat emoji', async () => {
@@ -203,10 +204,10 @@ describe.skipIf(SKIP)('Session Resume', () => {
         await new Promise((r) => setTimeout(r, 200));
 
         // Kill session but preserve for resume
-        await bot.sessionManager.killSession(rootPost.id, false);
+        await killSession(bot.sessionManager, rootPost.id, false);
         await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 5000 });
 
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
 
         // React with repeat and wait for it to be processed
         await addReaction(ctx, sessionHeaderPost.id, 'repeat');
@@ -222,7 +223,7 @@ describe.skipIf(SKIP)('Session Resume', () => {
           { timeout: 15000 }
         );
 
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
 
       it('should not resume if session is already active', async () => {
@@ -235,7 +236,7 @@ describe.skipIf(SKIP)('Session Resume', () => {
         const sessionHeaderPost = await waitForSessionHeader(ctx, rootPost.id, { timeout: 30000, sessionManager: bot.sessionManager });
 
         // Session is active
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
 
         // React with arrows_counterclockwise while session is still active
         await addReaction(ctx, sessionHeaderPost.id, 'arrows_counterclockwise');
@@ -244,8 +245,8 @@ describe.skipIf(SKIP)('Session Resume', () => {
         await new Promise((r) => setTimeout(r, 500));
 
         // Session should still be active (no duplicate created)
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
-        expect(bot.sessionManager.getActiveThreadIds().length).toBe(1);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
+        expect(bot.sessionManager.registry.size).toBe(1);
       });
     });
 
@@ -263,7 +264,7 @@ describe.skipIf(SKIP)('Session Resume', () => {
         });
 
         // Verify session is active
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
 
         // Save the sessions path before stopping (needed for restart)
         const savedSessionsPath = bot.sessionsPath;
@@ -289,8 +290,8 @@ describe.skipIf(SKIP)('Session Resume', () => {
 
         // The session should have been auto-resumed (bot resumes persisted sessions on start)
         // Check that it's either active OR paused (persisted for manual resume)
-        const isActive = bot.sessionManager.isInSessionThread(rootPost.id);
-        const isPaused = bot.sessionManager.hasPausedSession(rootPost.id);
+        const isActive = isInSessionThread(bot.sessionManager, rootPost.id);
+        const isPaused = hasPausedSession(bot.sessionManager, rootPost.id);
         expect(isActive || isPaused).toBe(true);
       });
 
@@ -370,8 +371,8 @@ describe.skipIf(SKIP)('Session Resume', () => {
         let sessionCameBack = false;
         while (Date.now() < resumeDeadline) {
           if (
-            bot.sessionManager.isInSessionThread(rootPost.id) ||
-            bot.sessionManager.hasPausedSession(rootPost.id)
+            isInSessionThread(bot.sessionManager, rootPost.id) ||
+            hasPausedSession(bot.sessionManager, rootPost.id)
           ) {
             sessionCameBack = true;
             break;

@@ -310,14 +310,14 @@ async function closeThreadLogger(session: Session, action?: string, details?: Re
 }
 
 /**
- * Remove all postIndex entries for a given threadId.
+ * Remove all postIndex entries of a session.
  * Call this when cleaning up a session.
  */
-function cleanupPostIndex(ctx: SessionContext, threadId: string): void {
+function cleanupPostIndex(ctx: SessionContext, sessionId: string): void {
   const postIndex = mutablePostIndex(ctx);
-  for (const [postId, tid] of postIndex.entries()) {
-    if (tid === threadId) {
-      postIndex.delete(postId);
+  for (const [key, id] of postIndex.entries()) {
+    if (id === sessionId) {
+      postIndex.delete(key);
     }
   }
 }
@@ -388,7 +388,7 @@ async function cleanupSession(
   ctx.ops.emitSessionRemove(session.sessionId);
   mutableSessions(ctx).delete(session.sessionId);
   if (doCleanupPostIndex) {
-    cleanupPostIndex(ctx, session.threadId);
+    cleanupPostIndex(ctx, session.sessionId);
   }
   keepAlive.sessionEnded();
   releaseAccountIfHeld(session, ctx);
@@ -434,7 +434,7 @@ function removeFromRegistry(session: Session, ctx: SessionContext, auditReason?:
   session.decisionBridge = undefined;
   ctx.ops.emitSessionRemove(session.sessionId);
   mutableSessions(ctx).delete(session.sessionId);
-  cleanupPostIndex(ctx, session.threadId);
+  cleanupPostIndex(ctx, session.sessionId);
   keepAlive.sessionEnded();
   releaseAccountIfHeld(session, ctx);
 }
@@ -542,7 +542,7 @@ function createMessageManager(
     toolActivity: ctx.ops.getPlatformOverhead(session.platformId).tools,
     turnMarker: ctx.ops.getPlatformOverhead(session.platformId).turnMarker,
     registerPost: (postId, options) => {
-      ctx.ops.registerPost(postId, session.threadId);
+      ctx.ops.registerPost(postId, session);
       postTracker.register(postId, session.threadId, session.sessionId, options);
     },
     beginInteractivePost: (threadId) => ctx.ops.beginInteractivePost(threadId),
@@ -744,7 +744,7 @@ function createMessageManager(
   messageManager.events.on('worktree-prompt:complete', async ({ decision, branch, worktreePath, username }) => {
     if (decision === 'join') {
       // Switch to the existing worktree
-      await ctx.ops.switchToWorktree(session.threadId, worktreePath, username);
+      await ctx.ops.switchToWorktree(session, worktreePath, username);
       sessionLog(session).info(`🌿 @${username} joined existing worktree ${branch}`);
     } else {
       sessionLog(session).info(`❌ @${username} skipped joining existing worktree ${branch}`);
@@ -1249,7 +1249,7 @@ async function startSessionImpl(
   mutableSessions(ctx).set(sessionId, session);
   releasePendingStart();
   if (startPost) {
-    ctx.ops.registerPost(startPost.id, actualThreadId);
+    ctx.ops.registerPost(startPost.id, session);
   }
   ctx.ops.emitSessionAdd(session);
   ctx.ops.recordSessionStarted();
@@ -1742,11 +1742,11 @@ async function resumeSessionImpl(
     ctx.ops.registerWorktreeUser(session.worktreeInfo.worktreePath, sessionId);
   }
   if (state.sessionStartPostId) {
-    ctx.ops.registerPost(state.sessionStartPostId, state.threadId);
+    ctx.ops.registerPost(state.sessionStartPostId, state);
   }
   // Register task post for reaction routing (task collapse toggle)
   if (state.tasksPostId) {
-    ctx.ops.registerPost(state.tasksPostId, state.threadId);
+    ctx.ops.registerPost(state.tasksPostId, state);
   }
   ctx.ops.emitSessionAdd(session);
 
@@ -2215,7 +2215,7 @@ export async function handleExit(
       transitionTo(session, 'paused');
       if (pausePost) {
         session.lifecyclePostId = pausePost.id;
-        ctx.ops.registerPost(pausePost.id, session.threadId);
+        ctx.ops.registerPost(pausePost.id, session);
       }
       ctx.ops.persistSession(session);
     }
@@ -2527,7 +2527,7 @@ export async function cleanupIdleSessions(
         );
         if (anchor && anchor.id !== postId) {
           session.lifecyclePostId = anchor.id;
-          ctx.ops.registerPost(anchor.id, session.threadId);
+          ctx.ops.registerPost(anchor.id, session);
         }
       } else {
         // Create new timeout post (no warning was posted)
@@ -2548,7 +2548,7 @@ export async function cleanupIdleSessions(
           : null;
         if (timeoutPost) {
           session.lifecyclePostId = timeoutPost.id;
-          ctx.ops.registerPost(timeoutPost.id, session.threadId);
+          ctx.ops.registerPost(timeoutPost.id, session);
         }
       }
       // Mark as paused so it won't auto-resume on bot restart
@@ -2600,7 +2600,7 @@ export async function cleanupIdleSessions(
       );
       if (warningPost) {
         session.lifecyclePostId = warningPost.id;
-        ctx.ops.registerPost(warningPost.id, session.threadId);
+        ctx.ops.registerPost(warningPost.id, session);
       }
       session.timeoutWarningPosted = true;
       sessionLog(session).debug(`⏰ Idle warning posted`);

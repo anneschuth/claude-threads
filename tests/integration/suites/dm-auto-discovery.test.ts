@@ -16,6 +16,7 @@ import {
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { waitFor } from '../helpers/wait-for.js';
+import { findSession } from '../helpers/session-lookup.js';
 
 const SKIP = !process.env.INTEGRATION_TEST || (process.env.TEST_PLATFORMS || 'mattermost') === 'slack';
 
@@ -84,14 +85,14 @@ describe.skipIf(SKIP)('DM Auto-Discovery', () => {
 
     // The session runs on the derived platform instance, DCM-keyed.
     const session = await waitFor(
-      async () => bot.sessionManager.registry.findByThreadId(dmDcmThreadId()) ?? null,
+      async () => findSession(bot.sessionManager, dmDcmThreadId()) ?? null,
       { timeout: 15000, interval: 250, description: 'derived DM session' },
     );
     expect(session).toBeDefined();
   });
 
   it('a follow-up DM reaches the same session', async () => {
-    const before = bot.sessionManager.registry.getActiveThreadIds().length;
+    const before = bot.sessionManager.registry.size;
     const since = Date.now() - 1000;
 
     await mmApi('POST', '/posts', { channel_id: dmChannelId, message: 'still me, same conversation' });
@@ -100,7 +101,7 @@ describe.skipIf(SKIP)('DM Auto-Discovery', () => {
       async () => (await botDmPosts(since))[0] ?? null,
       { timeout: 30000, interval: 500, description: 'bot reply to follow-up' },
     );
-    expect(bot.sessionManager.registry.getActiveThreadIds().length).toBe(before);
+    expect(bot.sessionManager.registry.size).toBe(before);
   });
 
   it('the channel session and the DM session coexist independently', async () => {
@@ -122,9 +123,9 @@ describe.skipIf(SKIP)('DM Auto-Discovery', () => {
 
     // Two independent sessions: the DM one and the channel one.
     await waitFor(
-      async () => (bot.sessionManager.registry.getActiveThreadIds().length >= 2 ? true : null),
+      async () => (bot.sessionManager.registry.size >= 2 ? true : null),
       { timeout: 15000, interval: 250, description: 'two coexisting sessions' },
     );
-    expect(bot.sessionManager.registry.findByThreadId(dmDcmThreadId())).toBeDefined();
+    expect(findSession(bot.sessionManager, dmDcmThreadId())).toBeDefined();
   });
 });

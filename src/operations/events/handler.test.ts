@@ -159,8 +159,7 @@ function createSessionContext(): SessionContext {
     },
     ops: {
       getSessionId: (_p, t) => t,
-      findSessionByThreadId: () => undefined,
-      registerPost: mock((_postId: string, _threadId: string) => {}),
+      registerPost: mock(() => {}),
     beginInteractivePost: mock((_threadId: string) => () => {}),
       flush: mock(async (_session: Session) => {}),
       startTyping: mock((_session: Session) => {}),
@@ -173,7 +172,7 @@ function createSessionContext(): SessionContext {
       buildMessageContent: mock(async (text: string) => ({ content: text, skipped: [] })),
       handleEvent: mock((_sessionId: string, _event: any) => {}),
       handleExit: mock(async (_sessionId: string, _code: number) => {}),
-      killSession: mock(async (_threadId: string) => {}),
+      killSession: mock(async () => {}),
       shouldPromptForWorktree: mock(async (_session: Session) => null),
       postWorktreePrompt: mock(async (_session: Session, _reason: string) => {}),
       offerContextPrompt: mock(async (_session: Session, _queuedPrompt: string) => false),

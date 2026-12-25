@@ -21,6 +21,7 @@ import {
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { type PlatformType } from '../fixtures/platform-test-api.js';
+import { isInSessionThread } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -102,7 +103,7 @@ describe.skipIf(SKIP)('Session Error Handling', () => {
 
         // Wait for session to end after error result
         await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 2000 });
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
       });
 
       it('should display error message to user', async () => {
@@ -138,7 +139,7 @@ describe.skipIf(SKIP)('Session Error Handling', () => {
         );
 
         // Either there's an end message or the session just ended
-        expect(hasEndMessage || !bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(hasEndMessage || !isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
     });
 
@@ -175,7 +176,7 @@ describe.skipIf(SKIP)('Session Error Handling', () => {
         await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 10000 });
 
         // Session should have ended cleanly
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
 
         // Should have the assistant response
         const allPosts = await getThreadPosts(ctx, rootPost.id);
@@ -237,7 +238,7 @@ describe.skipIf(SKIP)('Session Error Handling', () => {
         await waitForBotResponse(ctx, rootPost2.id, { timeout: 30000, minResponses: 1 });
 
         // Second session should be active
-        expect(bot.sessionManager.isInSessionThread(rootPost2.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost2.id)).toBe(true);
       });
     });
   });
