@@ -1,14 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <!-- Background -->
-  <rect width="32" height="32" rx="6" fill="#151517"/>
+  <rect width="32" height="32" rx="6" fill="#a9cdfb"/>
 
-  <!-- Thread spine: root node, reply branch, closing arc (light) -->
-  <circle cx="6.5" cy="8" r="2.2" fill="#8b90a0"/>
-  <path d="M6.5 10.5 V21 Q6.5 24 9.5 24" stroke="#8b90a0" stroke-width="1.6" stroke-linecap="round"/>
-  <path d="M6.5 16 H10" stroke="#8b90a0" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Thread spine: root node, reply branch, closing arc -->
+  <circle cx="6.5" cy="8" r="2.4" fill="#e2382d"/>
+  <path d="M6.5 10.5 V21 Q6.5 24 9.5 24" stroke="#e2382d" stroke-width="2" stroke-linecap="round"/>
+  <path d="M6.5 16 H10" stroke="#e2382d" stroke-width="2" stroke-linecap="round"/>
 
-  <!-- CT in heavy strokes (blue) -->
-  <path d="M20.5 9.5 H14.5 V22.5 H20.5" stroke="#4a8fe7" stroke-width="3" stroke-linecap="butt" stroke-linejoin="miter"/>
-  <path d="M23 9.5 H30.5" stroke="#4a8fe7" stroke-width="3" stroke-linecap="butt"/>
-  <path d="M26.75 9.5 V24" stroke="#4a8fe7" stroke-width="3" stroke-linecap="butt"/>
+  <!-- CT in heavy strokes -->
+  <path d="M20.5 9.5 H14.5 V22.5 H20.5" stroke="#12213f" stroke-width="3" stroke-linecap="butt" stroke-linejoin="miter"/>
+  <path d="M23 9.5 H30.5" stroke="#12213f" stroke-width="3" stroke-linecap="butt"/>
+  <path d="M26.75 9.5 V24" stroke="#12213f" stroke-width="3" stroke-linecap="butt"/>
 </svg>

@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **claude-threads.run has a light design and plainer copy.** The page opens with an example thread in which visitors can answer the permission prompt themselves. Commands, emoji, permission modes and chat tools moved to a collapsible reference at the bottom. The Node requirement on the page now says 22, matching `package.json`.
+
 ## [1.43.0] - 2026-12-24
 
 ### Added
