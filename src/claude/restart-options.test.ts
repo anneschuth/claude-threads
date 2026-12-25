@@ -30,8 +30,8 @@ describe('buildRestartCliOptions', () => {
   const deps = {
     chromeEnabled: false,
     permissionTimeoutMs: 120000,
-    account: undefined,
     ops: {
+      getClaudeAccount: () => undefined,
       getPlatformMemoryConfig: () => ({ enabled: true, repoLayer: true, channelLayer: true, distillation: true }),
       isRoutinesEnabled: () => true,
       isWatchesEnabled: () => true,
@@ -72,8 +72,8 @@ describe('buildRestartCliOptions — DCM approvals scoping', () => {
   const deps = {
     chromeEnabled: false,
     permissionTimeoutMs: 120000,
-    account: undefined,
     ops: {
+      getClaudeAccount: () => undefined,
       getPlatformMemoryConfig: () => ({ enabled: true, repoLayer: true, channelLayer: true, distillation: true }),
       isRoutinesEnabled: () => true,
       isWatchesEnabled: () => true,

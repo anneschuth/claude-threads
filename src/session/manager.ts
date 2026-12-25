@@ -1861,6 +1861,8 @@ export class SessionManager extends EventEmitter {
       isRoutinesEnabled: (pid) => this.platformRoutines.get(pid) ?? true,
       isWatchesEnabled: (pid) => this.platformWatches.get(pid) ?? true,
       getSpendLimits: () => this.limits,
+      getClaudeAccount: (id) => this.accountPool.get(id),
+      handleRateLimit: (s, hit) => lifecycle.handleRateLimit(s, hit, this.getContext()),
       registerPost: (postId, tid) => this.registerPost(postId, tid),
       updateStickyMessage: () => this.updateStickyMessage(),
       registerWorktreeUser: (path, sid) => this.registerWorktreeUser(path, sid),

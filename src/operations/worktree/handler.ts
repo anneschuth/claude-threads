@@ -30,7 +30,8 @@ import {
 } from '../../git/worktree.js';
 import type { ClaudeCliOptions, ClaudeEvent } from '../../claude/cli.js';
 import { ClaudeCli } from '../../claude/cli.js';
-import type { SpendLimits } from '../../config/types.js';
+import type { ClaudeAccount, SpendLimits } from '../../config/types.js';
+import type { RateLimitHit } from '../../claude/rate-limit-detector.js';
 import { expectTotalFromZero } from '../../session/budget.js';
 import { buildRestartCliOptions } from '../../claude/restart-options.js';
 import { buildAppendSystemPrompt } from '../../commands/system-prompt-generator.js';
@@ -454,6 +455,8 @@ export async function createAndSwitchToWorktree(
     isRoutinesEnabled: (platformId: string) => boolean;
     isWatchesEnabled: (platformId: string) => boolean;
     getSpendLimits: () => SpendLimits;
+    getClaudeAccount: (accountId: string) => ClaudeAccount | undefined;
+    handleRateLimit: (session: Session, hit: RateLimitHit) => void;
     registerPost: (postId: string, threadId: string) => void;
     updateStickyMessage: () => Promise<void>;
     registerWorktreeUser?: (worktreePath: string, sessionId: string) => void;
@@ -556,7 +559,7 @@ export async function createAndSwitchToWorktree(
           ...buildRestartCliOptions(session, {
             chromeEnabled: options.chromeEnabled,
             permissionTimeoutMs: options.permissionTimeoutMs,
-            // options structurally satisfies AgentFeatureOps.
+            // options structurally satisfies RestartContext['ops'].
             ops: options,
           }),
           workingDir: existing.path,
@@ -594,6 +597,7 @@ export async function createAndSwitchToWorktree(
         // Rebind event handlers
         newClaude.on('event', (e: ClaudeEvent) => options.handleEvent(session.sessionId, e));
         newClaude.on('exit', (code: number) => options.handleExit(session.sessionId, code, newClaude));
+        newClaude.on('rate-limit', (hit: RateLimitHit) => options.handleRateLimit(session, hit));
 
         // Start the new CLI
         newClaude.start();
@@ -738,7 +742,7 @@ export async function createAndSwitchToWorktree(
         ...buildRestartCliOptions(session, {
           chromeEnabled: options.chromeEnabled,
           permissionTimeoutMs: options.permissionTimeoutMs,
-          // options structurally satisfies AgentFeatureOps.
+          // options structurally satisfies RestartContext['ops'].
           ops: options,
         }),
         workingDir: worktreePath,
@@ -776,6 +780,7 @@ export async function createAndSwitchToWorktree(
       // Rebind event handlers (use sessionId which is the composite key)
       newClaude.on('event', (e: ClaudeEvent) => options.handleEvent(session.sessionId, e));
       newClaude.on('exit', (code: number) => options.handleExit(session.sessionId, code, newClaude));
+      newClaude.on('rate-limit', (hit: RateLimitHit) => options.handleRateLimit(session, hit));
 
       // Start the new CLI
       newClaude.start();
