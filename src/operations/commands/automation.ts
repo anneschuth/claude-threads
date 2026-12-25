@@ -130,7 +130,7 @@ export async function postRoutineConfirmation(
     `${formatter.formatBold('Task:')} ${parsed.prompt}${opts.extraNote ?? ''}\n\n` +
     `${formatter.formatItalic(`Each run ${parsed.target === 'thread' ? 'uses' : 'starts'} a full Claude session. ${choiceLine}`)}`,
     reactions,
-    (postId, threadId) => ctx.ops.registerPost(postId, threadId),
+    ctx.ops.registerPost,
   );
 
   session.messageManager?.setPendingRoutinePrompt({
@@ -465,7 +465,7 @@ export async function postWatchConfirmation(
     `${formatter.formatItalic('Only messages containing one of these keywords are considered; a semantic check then confirms each match before firing.')}\n\n` +
     `${formatter.formatItalic(`Each fire starts a full Claude session in the triggering thread (per-watch cooldown and daily cap apply). ${choiceLine}`)}`,
     reactions,
-    (postId, threadId) => ctx.ops.registerPost(postId, threadId),
+    ctx.ops.registerPost,
   );
 
   session.messageManager?.setPendingWatchPrompt({

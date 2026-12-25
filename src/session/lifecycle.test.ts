@@ -743,7 +743,7 @@ describe('cleanupIdleSessions extended', () => {
     expect(session.platform.createPost).not.toHaveBeenCalled();
     expect(session.platform.addReaction).toHaveBeenCalledWith('reply-1', 'hourglass_flowing_sand');
     expect(session.lifecyclePostId).toBe('reply-1');
-    expect(ctx.ops.registerPost).toHaveBeenCalledWith('reply-1', session.threadId);
+    expect(ctx.ops.registerPost).toHaveBeenCalledWith('reply-1', session);
 
     session.lastActivityAt = new Date(Date.now() - 40 * 60 * 1000);
     await lifecycle.cleanupIdleSessions(30 * 60 * 1000, 5 * 60 * 1000, ctx);
@@ -773,7 +773,7 @@ describe('cleanupIdleSessions extended', () => {
     expect(session.platform.createPost).not.toHaveBeenCalled();
     expect(session.platform.updatePost).toHaveBeenCalledWith('timeout-1', expect.stringContaining('Session timed out'));
     expect(session.lifecyclePostId).toBe('timeout-1');
-    expect(ctx.ops.registerPost).toHaveBeenCalledWith('timeout-1', session.threadId);
+    expect(ctx.ops.registerPost).toHaveBeenCalledWith('timeout-1', session);
   });
 });
 

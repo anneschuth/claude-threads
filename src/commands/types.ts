@@ -6,18 +6,16 @@
 
 import type { PlatformClient, PlatformFormatter, PlatformFile } from '../platform/index.js';
 import type { SessionManager } from '../session/index.js';
+import type { Session } from '../session/types.js';
 
 // =============================================================================
 // Command Context
 // =============================================================================
 
-/** Context in which a command is being executed */
-export type CommandContext = 'first-message' | 'in-session';
-
 /** Context passed to command handlers */
 export interface CommandExecutorContext {
-  /** Whether this is a first-message or in-session command */
-  commandContext: CommandContext;
+  /** The thread's running session. Absent for a first message, and in a paused thread. */
+  session?: Session;
   /** Thread ID where the command was issued */
   threadId: string;
   /** Username of the person who issued the command */
@@ -33,6 +31,9 @@ export interface CommandExecutorContext {
   /** Attached files from the post */
   files?: PlatformFile[];
 }
+
+/** The same, for a command that only exists inside a running session. */
+export type InSessionCommandContext = CommandExecutorContext & { session: Session };
 
 // =============================================================================
 // Command Result

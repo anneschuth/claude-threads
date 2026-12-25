@@ -608,7 +608,7 @@ describe('cancelSession', () => {
       expect.stringContaining('Session cancelled'),
       session.threadId
     );
-    expect(ctx.ops.killSession).toHaveBeenCalledWith(session.threadId);
+    expect(ctx.ops.killSession).toHaveBeenCalledWith(session);
   });
 });
 

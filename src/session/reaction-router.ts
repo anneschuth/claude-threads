@@ -69,7 +69,7 @@ export interface ReactionRouterDeps {
   getContextPromptHandler: () => ContextPromptHandler;
   persistSession: (session: Session) => void;
   createAndSwitchToWorktree: (
-    threadId: string,
+    session: Session,
     branch: string,
     username: string,
   ) => Promise<void>;
@@ -103,7 +103,7 @@ export async function handleReaction(
     if (resumed) return;
   }
 
-  let session = deps.registry.findByPost(postId);
+  let session = deps.registry.findByPost(platformId, postId);
   if (!session) {
     // The post id may simply be in flight: an interactive post is reactable
     // from the moment the platform stores it, which is before its create
@@ -112,8 +112,8 @@ export async function handleReaction(
     // Wait only while a create is actually outstanding — a reaction on an
     // unrelated post still returns immediately.
     const hadInFlight = deps.registry.hasInFlightInteractivePost();
-    await deps.registry.awaitPendingPost(postId, UNKNOWN_POST_GRACE_MS);
-    session = deps.registry.findByPost(postId);
+    await deps.registry.awaitPendingPost(platformId, postId, UNKNOWN_POST_GRACE_MS);
+    session = deps.registry.findByPost(platformId, postId);
     if (!session) {
       // Most reactions that land here are on unrelated posts and are meant to
       // be ignored. The one that matters is a reaction on a post that WAS
@@ -129,11 +129,6 @@ export async function handleReaction(
       return;
     }
   }
-
-  // Verify this reaction is from the same platform (composite session IDs
-  // make this cheap — a Slack post ID can't collide with a Mattermost one,
-  // but the guard protects against a future platform that reuses ID shapes).
-  if (session.platformId !== platformId) return;
 
   // SECURITY: Only process reactions from allowed users.
   // This is the primary authorization gate for all reaction-based actions.
@@ -295,7 +290,7 @@ async function dispatch(
           postId,
           emojiIndex,
           username,
-          (tid, branch, user) => deps.createAndSwitchToWorktree(tid, branch, user),
+          (s, branch, user) => deps.createAndSwitchToWorktree(s, branch, user),
         );
         if (handled) return;
       }

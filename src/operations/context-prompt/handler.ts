@@ -186,7 +186,7 @@ export async function postContextPrompt(
   queuedPrompt: string,
   queuedFiles: PlatformFile[] | undefined,
   messageCount: number,
-  registerPost: (postId: string, threadId: string) => void,
+  registerPost: (postId: string, session: Session) => void,
   onTimeout: () => void,
   queuedByUsername?: string
 ): Promise<PendingContextPrompt> {
@@ -233,7 +233,7 @@ export async function postContextPrompt(
   );
 
   // Register for reaction routing
-  registerPost(post.id, session.threadId);
+  registerPost(post.id, session);
   // Track for jump-to-bottom links
   updateLastMessage(session, post);
 
@@ -365,7 +365,7 @@ export async function updateContextPromptPost(
  * Context for handling context prompts.
  */
 export interface ContextPromptHandler {
-  registerPost: (postId: string, threadId: string) => void;
+  registerPost: (postId: string, session: Session) => void;
   startTyping: (session: Session) => void;
   persistSession: (session: Session) => void;
   injectMetadataReminder: (message: string, session: Session) => string;

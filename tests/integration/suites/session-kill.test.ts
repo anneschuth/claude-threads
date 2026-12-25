@@ -23,6 +23,7 @@ import {
   type TestSessionContext,
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
+import { isInSessionThread } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -156,7 +157,7 @@ describe.skipIf(SKIP)('!kill Command', () => {
         expect(rejectPost.message.toLowerCase()).toContain('only authorized users');
 
         // Session should still be active
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
     });
 
@@ -191,8 +192,8 @@ describe.skipIf(SKIP)('!kill Command', () => {
         await waitForSessionActive(bot.sessionManager, rootPost2.id, { timeout: 10000 });
 
         // Verify both sessions are active
-        expect(bot.sessionManager.isInSessionThread(rootPost1.id)).toBe(true);
-        expect(bot.sessionManager.isInSessionThread(rootPost2.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost1.id)).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost2.id)).toBe(true);
 
         // Send !kill command
         await sendFollowUp(ctx, rootPost1.id, '!kill');
@@ -201,8 +202,8 @@ describe.skipIf(SKIP)('!kill Command', () => {
         await new Promise((r) => setTimeout(r, 500));
 
         // Both sessions should be killed
-        expect(bot.sessionManager.isInSessionThread(rootPost1.id)).toBe(false);
-        expect(bot.sessionManager.isInSessionThread(rootPost2.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost1.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost2.id)).toBe(false);
 
         // Check for emergency shutdown message in both threads
         const shutdownPost1 = await waitForPostMatching(ctx, rootPost1.id, /EMERGENCY SHUTDOWN/i, {
@@ -244,7 +245,7 @@ describe.skipIf(SKIP)('!kill Command', () => {
         await new Promise((r) => setTimeout(r, 500));
 
         // Session should be killed
-        expect(bot.sessionManager.isInSessionThread(rootPost.id)).toBe(false);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
 
         // Check for emergency shutdown message
         const shutdownPost = await waitForPostMatching(ctx, rootPost.id, /EMERGENCY SHUTDOWN/i, {

@@ -295,7 +295,7 @@ export async function cancelSession(
   const formatter = session.platform.getFormatter();
   await post(session, 'cancelled', `${formatter.formatBold('Session cancelled')} by ${formatter.formatUserMention(username)}`);
 
-  await ctx.ops.killSession(session.threadId);
+  await ctx.ops.killSession(session);
 }
 
 /**

@@ -12,6 +12,7 @@
  */
 
 import type { Session } from '../../session/types.js';
+import type { PostOwner } from '../../session/registry.js';
 import type { ClaudeCli, ClaudeEvent } from '../../claude/cli.js';
 import type { PlatformClient, PlatformFile } from '../../platform/index.js';
 import type { SessionStore } from '../../persistence/session-store.js';
@@ -88,7 +89,7 @@ export interface SessionConfig {
 export interface SessionState {
   /** All active sessions (read-only) */
   readonly sessions: ReadonlyMap<string, Session>;
-  /** Post ID to thread ID mapping (read-only) */
+  /** Which session a post belongs to; see SessionRegistry (read-only) */
   readonly postIndex: ReadonlyMap<string, string>;
   /** All registered platforms (read-only) */
   readonly platforms: ReadonlyMap<string, PlatformClient>;
@@ -133,15 +134,12 @@ export interface SessionOperations {
   /** Get composite session ID from platform and thread IDs */
   getSessionId(platformId: string, threadId: string): string;
 
-  /** Find session by thread ID (searches across all platforms) */
-  findSessionByThreadId(threadId: string): Session | undefined;
-
   // ---------------------------------------------------------------------------
   // Post Management
   // ---------------------------------------------------------------------------
 
-  /** Register a post ID to thread ID mapping for reaction routing */
-  registerPost(postId: string, threadId: string): void;
+  /** Remember which session a post belongs to, for reaction routing */
+  registerPost(postId: string, owner: PostOwner): void;
 
   /**
    * Announce that an interactive post is being created on `threadId`, before
@@ -226,7 +224,7 @@ export interface SessionOperations {
   // ---------------------------------------------------------------------------
 
   /** Kill a session (terminate Claude CLI process) */
-  killSession(threadId: string): Promise<void>;
+  killSession(session: Session): Promise<void>;
 
   // ---------------------------------------------------------------------------
   // Worktree
@@ -248,7 +246,7 @@ export interface SessionOperations {
   hasOtherSessionsUsingWorktree(worktreePath: string, excludeSessionId: string): boolean;
 
   /** Switch session to an existing worktree directory */
-  switchToWorktree(threadId: string, branchOrPath: string, username: string): Promise<void>;
+  switchToWorktree(session: Session, branchOrPath: string, username: string): Promise<void>;
 
   // ---------------------------------------------------------------------------
   // Update Operations

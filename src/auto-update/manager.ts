@@ -35,13 +35,13 @@ export interface AutoUpdateCallbacks {
   getSessionActivity: () => SessionActivityInfo;
 
   /** Get active thread IDs (for ask mode) */
-  getActiveThreadIds: () => string[];
+  getActiveSessionIds: () => string[];
 
   /** Post update notification to all active threads */
   broadcastUpdate: (messageBuilder: MessageBuilder) => Promise<void>;
 
   /** Post ask message to specific threads */
-  postAskMessage: (threadIds: string[], version: string) => Promise<void>;
+  postAskMessage: (sessionIds: string[], version: string) => Promise<void>;
 
   /** Trigger UI update (sticky message, status bar, etc.) */
   refreshUI: () => Promise<void>;
@@ -89,7 +89,7 @@ export class AutoUpdateManager extends EventEmitter {
     this.scheduler = new UpdateScheduler(
       this.config,
       callbacks.getSessionActivity,
-      callbacks.getActiveThreadIds,
+      callbacks.getActiveSessionIds,
       callbacks.postAskMessage
     );
     this.installer = new UpdateInstaller();

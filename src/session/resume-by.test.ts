@@ -83,7 +83,7 @@ function makeHarness(settings: { approvals?: ApprovalsMode; resumeBy?: ResumeByM
 
   const manager = {
     registry: {
-      findByThreadId: () => undefined,
+      find: () => undefined,
       getPersistedByThreadId: () => persisted,
     },
     getPersistedSession: () => persisted,

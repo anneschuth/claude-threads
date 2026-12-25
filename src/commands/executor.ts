@@ -12,12 +12,16 @@ import type {
   CommandHandler,
   CommandHandlerMap,
   CommandResult,
+  InSessionCommandContext,
 } from './types.js';
 import { generateHelpMessage } from './help-generator.js';
 import { getReleaseNotes, formatReleaseNotes } from '../changelog.js';
 import { formatSponsorFooter } from '../sponsor.js';
 import { VERSION } from '../version.js';
 import { neutralizeFileMentions } from '../utils/untrusted-text.js';
+import * as commands from '../operations/commands/index.js';
+import * as plugin from '../operations/plugin/index.js';
+import * as worktrees from '../operations/worktree/index.js';
 
 // =============================================================================
 // Command Handler Registry
@@ -42,6 +46,32 @@ function getCommandDef(command: string) {
 function getSubcommandDef(command: string, subcommand: string) {
   const cmdDef = getCommandDef(command);
   return cmdDef?.subcommands?.find((s) => s.name === subcommand);
+}
+
+type InSessionHandler = (ctx: InSessionCommandContext, args?: string) => Promise<unknown>;
+
+/** A command that needs a running session. In a first message it is not a command at all. */
+function inSessionForAnyone(run: InSessionHandler): CommandHandler {
+  return async (ctx, args) => {
+    const { session } = ctx;
+    if (!session) return { handled: false };
+    await run({ ...ctx, session }, args);
+    return { handled: true };
+  };
+}
+
+/** Same, but ignored (and still consumed) when the sender has no access to the session. */
+function inSession(run: InSessionHandler): CommandHandler {
+  return inSessionForAnyone(async (ctx, args) => {
+    if (ctx.isAllowed) await run(ctx, args);
+  });
+}
+
+async function postUsage(ctx: CommandExecutorContext, ...examples: string[]): Promise<void> {
+  await ctx.client.createPost(
+    `⚠️ Usage: ${examples.map((e) => ctx.formatter.formatCode(e)).join(' or ')}`,
+    ctx.threadId
+  );
 }
 
 // =============================================================================
@@ -82,9 +112,7 @@ const handleReleaseNotes: CommandHandler = async (ctx) => {
  * Handle !update command.
  */
 const handleUpdate: CommandHandler = async (ctx, args) => {
-  const subcommand = args?.toLowerCase();
-
-  if (ctx.commandContext === 'first-message') {
+  if (!ctx.session) {
     // First message: just show status without starting session
     await ctx.sessionManager.showUpdateStatusWithoutSession(
       ctx.client.platformId,
@@ -93,20 +121,20 @@ const handleUpdate: CommandHandler = async (ctx, args) => {
     return { handled: true };
   }
 
-  // In-session: handle subcommands
-  if (subcommand === 'now') {
-    await ctx.sessionManager.forceUpdateNow(ctx.threadId, ctx.username);
-  } else if (subcommand === 'defer') {
-    await ctx.sessionManager.deferUpdate(ctx.threadId, ctx.username);
-  } else {
-    await ctx.sessionManager.showUpdateStatus(ctx.threadId, ctx.username);
+  const updates = ctx.sessionManager.getAutoUpdateManager();
+  switch (args?.toLowerCase()) {
+    case 'now':
+      await commands.forceUpdateNow(ctx.session, ctx.username, updates);
+      break;
+    case 'defer':
+      await commands.deferUpdate(ctx.session, ctx.username, updates);
+      break;
+    default:
+      await commands.showUpdateStatus(ctx.session, updates, ctx.sessionManager.getContext());
   }
   return { handled: true };
 };
 
-/**
- * Handle !stop command.
- */
 /**
  * Handle !usage / !usage all.
  *
@@ -156,67 +184,23 @@ const handleUsage: CommandHandler = async (ctx, args) => {
   return { handled: true };
 };
 
-const handleStop: CommandHandler = async (ctx) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // !stop doesn't work in first message
-  }
-  if (ctx.isAllowed) {
-    await ctx.sessionManager.cancelSession(ctx.threadId, ctx.username);
-  }
-  return { handled: true };
-};
+const handleStop = inSession((ctx) =>
+  commands.cancelSession(ctx.session, ctx.username, ctx.sessionManager.getContext()));
 
-/**
- * Handle !escape command.
- */
-const handleEscape: CommandHandler = async (ctx) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // !escape doesn't work in first message
-  }
-  if (ctx.isAllowed) {
-    await ctx.sessionManager.interruptSession(ctx.threadId, ctx.username);
-  }
-  return { handled: true };
-};
+const handleEscape = inSession((ctx) => commands.interruptSession(ctx.session, ctx.username));
 
-/**
- * Handle !approve command.
- */
-const handleApprove: CommandHandler = async (ctx) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // !approve doesn't work in first message
-  }
-  if (ctx.isAllowed) {
-    await ctx.sessionManager.approvePendingPlan(ctx.threadId, ctx.username);
-  }
-  return { handled: true };
-};
+const handleApprove = inSession((ctx) =>
+  commands.approvePendingPlan(ctx.session, ctx.username, ctx.sessionManager.getContext()));
 
-/**
- * Handle !invite command.
- */
-const handleInvite: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // !invite doesn't work in first message
-  }
-  if (args) {
-    await ctx.sessionManager.inviteUser(ctx.threadId, args, ctx.username);
-  }
-  return { handled: true };
-};
+/** `!invite @user`. The command itself checks who may invite, and answers. */
+const handleInvite = inSessionForAnyone(async (ctx, args) => {
+  if (args) await commands.inviteUser(ctx.session, args, ctx.username, ctx.sessionManager.getContext());
+});
 
-/**
- * Handle !kick command.
- */
-const handleKick: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // !kick doesn't work in first message
-  }
-  if (args) {
-    await ctx.sessionManager.kickUser(ctx.threadId, args, ctx.username);
-  }
-  return { handled: true };
-};
+/** `!kick @user`. The command itself checks who may kick, and answers. */
+const handleKick = inSessionForAnyone(async (ctx, args) => {
+  if (args) await commands.kickUser(ctx.session, args, ctx.username, ctx.sessionManager.getContext());
+});
 
 /**
  * Handle !github-email command — self-only, no isAllowed gate. Anyone in the
@@ -224,146 +208,65 @@ const handleKick: CommandHandler = async (ctx, args) => {
  * what makes the !invite onboarding flow practical. The handler itself only
  * mutates the caller's own entry so there's no privilege-escalation surface.
  */
-const handleGitHubEmail: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false };
-  }
-  await ctx.sessionManager.setGitHubEmail(ctx.threadId, ctx.username, args);
-  return { handled: true };
-};
+const handleGitHubEmail = inSessionForAnyone((ctx, args) =>
+  commands.setGitHubEmail(ctx.session, ctx.username, args, ctx.sessionManager.getContext()));
 
-/**
- * Handle !remember command — save a note to the channel's shared memory.
- */
-const handleRemember: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // Needs an existing session
-  }
-  if (!ctx.isAllowed) {
-    return { handled: true };
-  }
+/** `!remember <text>`: save a note to the channel's shared memory. */
+const handleRemember = inSession(async (ctx, args) => {
   if (!args?.trim()) {
-    await ctx.client.createPost(
-      `⚠️ Usage: ${ctx.formatter.formatCode('!remember <text>')}`,
-      ctx.threadId
-    );
-    return { handled: true };
+    await postUsage(ctx, '!remember <text>');
+    return;
   }
-  await ctx.sessionManager.rememberEntry(ctx.threadId, args, ctx.username);
-  return { handled: true };
-};
+  await commands.rememberEntry(ctx.session, args, ctx.username, ctx.sessionManager.getContext());
+});
 
-/**
- * Handle !memory command — show channel memory, or `forget <n|text>|all`.
- */
-const handleMemory: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // Needs an existing session
-  }
-  if (!ctx.isAllowed) {
-    return { handled: true };
-  }
+/** `!memory`: show channel memory, or `forget <n|text>|all`. */
+const handleMemory = inSession(async (ctx, args) => {
   const trimmed = args?.trim();
   if (!trimmed) {
-    await ctx.sessionManager.showMemory(ctx.threadId, ctx.username);
-    return { handled: true };
+    await commands.showMemory(ctx.session, ctx.username, ctx.sessionManager.getContext());
+    return;
   }
   const forgetMatch = trimmed.match(/^forget\s+([\s\S]+)$/i);
   if (forgetMatch) {
-    await ctx.sessionManager.forgetMemory(ctx.threadId, forgetMatch[1].trim(), ctx.username);
-    return { handled: true };
+    await commands.forgetMemory(ctx.session, forgetMatch[1].trim(), ctx.username, ctx.sessionManager.getContext());
+    return;
   }
-  await ctx.client.createPost(
-    `⚠️ Usage: ${ctx.formatter.formatCode('!memory')} or ${ctx.formatter.formatCode('!memory forget <n|text>')} or ${ctx.formatter.formatCode('!memory forget all')}`,
-    ctx.threadId
-  );
-  return { handled: true };
-};
+  await postUsage(ctx, '!memory', '!memory forget <n|text>', '!memory forget all');
+});
 
-/**
- * Handle !routine command — create a scheduled routine from natural language.
- */
-const handleRoutine: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // Needs an existing session
-  }
-  if (!ctx.isAllowed) {
-    return { handled: true };
-  }
+/** `!routine <natural language>`: propose a scheduled routine. */
+const handleRoutine = inSession(async (ctx, args) => {
   if (!args?.trim()) {
-    await ctx.client.createPost(
-      `⚠️ Usage: ${ctx.formatter.formatCode('!routine every weekday at 9:00, <task>')}`,
-      ctx.threadId
-    );
-    return { handled: true };
+    await postUsage(ctx, '!routine every weekday at 9:00, <task>');
+    return;
   }
-  await ctx.sessionManager.createRoutine(ctx.threadId, args, ctx.username);
-  return { handled: true };
-};
+  await commands.createRoutine(ctx.session, args, ctx.username, ctx.sessionManager.getContext());
+});
 
-/**
- * Handle !routines command — list/pause/resume/delete/run routines.
- */
-const handleRoutines: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // Needs an existing session
-  }
-  if (!ctx.isAllowed) {
-    return { handled: true };
-  }
-  await ctx.sessionManager.manageRoutines(ctx.threadId, args, ctx.username);
-  return { handled: true };
-};
+/** `!routines`: list/pause/resume/delete/run routines. */
+const handleRoutines = inSession((ctx, args) =>
+  commands.manageRoutines(ctx.session, args, ctx.username, ctx.sessionManager.getContext()));
 
-/**
- * Handle !watch command — create an event trigger from natural language.
- */
-const handleWatch: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // Needs an existing session
-  }
-  if (!ctx.isAllowed) {
-    return { handled: true };
-  }
+/** `!watch <natural language>`: propose an event trigger. */
+const handleWatch = inSession(async (ctx, args) => {
   if (!args?.trim()) {
-    await ctx.client.createPost(
-      `\u26A0\uFE0F Usage: ${ctx.formatter.formatCode('!watch when <something happens>, <task>')}`,
-      ctx.threadId
-    );
-    return { handled: true };
+    await postUsage(ctx, '!watch when <something happens>, <task>');
+    return;
   }
-  await ctx.sessionManager.createWatch(ctx.threadId, args, ctx.username);
-  return { handled: true };
-};
+  await commands.createWatch(ctx.session, args, ctx.username, ctx.sessionManager.getContext());
+});
+
+/** `!watches`: list/pause/resume/delete watches. */
+const handleWatches = inSession((ctx, args) =>
+  commands.manageWatches(ctx.session, args, ctx.username, ctx.sessionManager.getContext()));
 
 /**
- * Handle !watches command — list/pause/resume/delete watches.
+ * `!pr`: the pull requests followed in this thread. In a paused thread
+ * message-handler.ts runs the command itself.
  */
-const handleWatches: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // Needs an existing session
-  }
-  if (!ctx.isAllowed) {
-    return { handled: true };
-  }
-  await ctx.sessionManager.manageWatches(ctx.threadId, args, ctx.username);
-  return { handled: true };
-};
-
-/**
- * Handle !pr command: the pull requests followed in this thread. In a paused
- * thread message-handler.ts calls the manager itself.
- */
-const handlePullRequests: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // Needs an existing session
-  }
-  if (!ctx.isAllowed) {
-    return { handled: true };
-  }
-  await ctx.sessionManager.managePullRequests(ctx.client.platformId, ctx.threadId, args, ctx.username);
-  return { handled: true };
-};
+const handlePullRequests = inSession((ctx, args) =>
+  commands.managePullRequests(ctx.client.platformId, ctx.threadId, args, ctx.username, ctx.sessionManager.getContext()));
 
 /**
  * Handle !cd command.
@@ -373,7 +276,7 @@ const handleCd: CommandHandler = async (ctx, args) => {
     return { handled: false };
   }
 
-  if (ctx.commandContext === 'first-message') {
+  if (!ctx.session) {
     // First message: store in session options for later
     return {
       sessionOptions: { workingDir: args },
@@ -382,7 +285,7 @@ const handleCd: CommandHandler = async (ctx, args) => {
   }
 
   // In-session: change directory immediately
-  await ctx.sessionManager.changeDirectory(ctx.threadId, args, ctx.username);
+  await commands.changeDirectory(ctx.session, args, ctx.username, ctx.sessionManager.getContext());
   return { handled: true };
 };
 
@@ -419,7 +322,7 @@ function parsePermissionMode(
 const handlePermissions: CommandHandler = async (ctx, args) => {
   const mode = parsePermissionMode(args);
 
-  if (ctx.commandContext === 'first-message') {
+  if (!ctx.session) {
     if (mode) {
       return {
         sessionOptions: {
@@ -442,40 +345,23 @@ const handlePermissions: CommandHandler = async (ctx, args) => {
     return { handled: true };
   }
 
-  await ctx.sessionManager.setSessionPermissionMode(ctx.threadId, ctx.username, mode);
+  await commands.setSessionPermissionMode(ctx.session, ctx.username, mode, ctx.sessionManager.getContext());
   return { handled: true };
 };
 
-/**
- * Handle !mentions command — toggle quiet mode (respond only when @mentioned, #402).
- */
-const handleMentions: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // !mentions needs an existing session
-  }
-  if (ctx.isAllowed) {
-    await ctx.sessionManager.setRespondOnlyWhenMentioned(ctx.threadId, ctx.username, args);
-  }
-  return { handled: true };
-};
+/** `!mentions`: toggle quiet mode (respond only when @mentioned, #402). */
+const handleMentions = inSession((ctx, args) =>
+  commands.setRespondOnlyWhenMentioned(ctx.session, ctx.username, args, ctx.sessionManager.getContext()));
 
-/**
- * Handle !budget command: show or set this session's spend limit.
- */
-const handleBudget: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // !budget needs an existing session
-  }
-  if (ctx.isAllowed) {
-    await ctx.sessionManager.handleBudgetCommand(ctx.threadId, ctx.username, args);
-  }
-  return { handled: true };
-};
+/** `!budget`: show or set this session's spend limit. */
+const handleBudget = inSession((ctx, args) =>
+  commands.showOrSetBudget(ctx.session, ctx.username, args, ctx.sessionManager.getContext()));
 
 /**
  * Handle !worktree command (unified handling for subcommands and branch creation).
  */
 const handleWorktree: CommandHandler = async (ctx, args) => {
+  const { session } = ctx;
   const parts = args?.split(/\s+/) || [];
   const subcommandOrBranch = parts[0]?.toLowerCase();
   const subArgs = parts.slice(1).join(' ');
@@ -486,7 +372,7 @@ const handleWorktree: CommandHandler = async (ctx, args) => {
 
   if (subDef) {
     // Check if subcommand works in current context
-    if (ctx.commandContext === 'first-message' && !subDef.worksInFirstMessage) {
+    if (!session && !subDef.worksInFirstMessage) {
       return { handled: false };
     }
 
@@ -494,10 +380,10 @@ const handleWorktree: CommandHandler = async (ctx, args) => {
     switch (subcommandOrBranch) {
       case 'list':
         // In first-message context, use session-less version
-        if (ctx.commandContext === 'first-message') {
+        if (!session) {
           await ctx.sessionManager.listWorktreesWithoutSession(ctx.client.platformId, ctx.threadId);
         } else {
-          await ctx.sessionManager.listWorktreesCommand(ctx.threadId, ctx.username);
+          await worktrees.listWorktreesCommand(session);
         }
         return { handled: true };
 
@@ -515,7 +401,7 @@ const handleWorktree: CommandHandler = async (ctx, args) => {
         const branchName = switchParts[0];
         const remainingPrompt = switchParts.slice(1).join(' ').trim();
 
-        if (ctx.commandContext === 'first-message') {
+        if (!session) {
           // First message: if there's a prompt, start session in that worktree
           if (remainingPrompt) {
             return {
@@ -535,7 +421,7 @@ const handleWorktree: CommandHandler = async (ctx, args) => {
         }
 
         // In-session: switch to worktree
-        await ctx.sessionManager.switchToWorktree(ctx.threadId, branchName, ctx.username);
+        await ctx.sessionManager.switchToWorktree(session, branchName, ctx.username);
         return { handled: true };
       }
 
@@ -547,22 +433,24 @@ const handleWorktree: CommandHandler = async (ctx, args) => {
           );
           return { handled: true };
         }
-        await ctx.sessionManager.removeWorktreeCommand(ctx.threadId, subArgs, ctx.username);
+        if (session) await worktrees.removeWorktreeCommand(session, subArgs, ctx.username);
         return { handled: true };
 
       case 'cleanup':
-        await ctx.sessionManager.cleanupWorktreeCommand(ctx.threadId, ctx.username);
+        if (session) await ctx.sessionManager.cleanupWorktree(session, ctx.username);
         return { handled: true };
 
       case 'off':
-        await ctx.sessionManager.disableWorktreePrompt(ctx.threadId, ctx.username);
+        if (session) {
+          await worktrees.disableWorktreePrompt(session, ctx.username, ctx.sessionManager.getContext().ops.persistSession);
+        }
         return { handled: true };
     }
   }
 
   // Not a subcommand - treat as branch name
   if (originalFirstArg) {
-    if (ctx.commandContext === 'first-message') {
+    if (!session) {
       // First message: return branch name for session creation
       return {
         worktreeBranch: originalFirstArg,
@@ -572,44 +460,27 @@ const handleWorktree: CommandHandler = async (ctx, args) => {
     }
 
     // In-session: create worktree immediately
-    await ctx.sessionManager.createAndSwitchToWorktree(ctx.threadId, originalFirstArg, ctx.username);
+    await ctx.sessionManager.createAndSwitchToWorktree(session, originalFirstArg, ctx.username);
     return { handled: true };
   }
 
   return { handled: false };
 };
 
-/**
- * Handle !bug command.
- */
-const handleBug: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // !bug doesn't work in first message
-  }
-  if (ctx.isAllowed) {
-    await ctx.sessionManager.reportBug(ctx.threadId, args, ctx.username, ctx.files);
-  }
-  return { handled: true };
-};
+const handleBug = inSession((ctx, args) =>
+  commands.reportBug(ctx.session, args, ctx.username, ctx.sessionManager.getContext(), undefined, ctx.files));
 
 /**
  * Handle !plugin command.
  */
-const handlePlugin: CommandHandler = async (ctx, args) => {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false }; // !plugin doesn't work in first message
-  }
-  if (!ctx.isAllowed) {
-    return { handled: true };
-  }
-
+const handlePlugin = inSession(async (ctx, args) => {
   const parts = args?.split(/\s+/) || [];
   const subcommand = parts[0]?.toLowerCase() || 'list';
   const pluginName = parts.slice(1).join(' ');
 
   switch (subcommand) {
     case 'list':
-      await ctx.sessionManager.pluginList(ctx.threadId);
+      await plugin.handlePluginList(ctx.session);
       break;
     case 'install':
       if (!pluginName) {
@@ -618,7 +489,7 @@ const handlePlugin: CommandHandler = async (ctx, args) => {
           ctx.threadId
         );
       } else {
-        await ctx.sessionManager.pluginInstall(ctx.threadId, pluginName, ctx.username);
+        await plugin.handlePluginInstall(ctx.session, pluginName, ctx.username, ctx.sessionManager.getContext());
       }
       break;
     case 'uninstall':
@@ -628,7 +499,7 @@ const handlePlugin: CommandHandler = async (ctx, args) => {
           ctx.threadId
         );
       } else {
-        await ctx.sessionManager.pluginUninstall(ctx.threadId, pluginName, ctx.username);
+        await plugin.handlePluginUninstall(ctx.session, pluginName, ctx.username, ctx.sessionManager.getContext());
       }
       break;
     default:
@@ -637,8 +508,7 @@ const handlePlugin: CommandHandler = async (ctx, args) => {
         ctx.threadId
       );
   }
-  return { handled: true };
-};
+});
 
 /** The arguments of an invited guest get the same treatment as their messages (see `sendFollowUp`). */
 function slashCommandText(command: string, args: string | undefined, ctx: CommandExecutorContext): string {
@@ -651,19 +521,11 @@ function slashCommandText(command: string, args: string | undefined, ctx: Comman
  * are appended: `!model sonnet` → `/model sonnet`.
  */
 function createPassthroughHandler(slashCommand: string): CommandHandler {
-  return async (ctx, args) => {
-    if (ctx.commandContext === 'first-message') {
-      return { handled: false }; // Passthrough commands don't work in first message
-    }
-    if (ctx.isAllowed) {
-      const full = slashCommandText(slashCommand, args, ctx);
-      // Authorization was already verified upstream (ctx.isAllowed). Mark this
-      // as a system follow-up so the sink's identity gate (#388) does not
-      // reject it for lacking a username.
-      await ctx.sessionManager.sendFollowUp(ctx.threadId, full, undefined, undefined, undefined, { system: true });
-    }
-    return { handled: true };
-  };
+  // Authorization was already verified (inSession). Mark this as a system
+  // follow-up so the sink's identity gate (#388) does not reject it for
+  // lacking a username.
+  return inSession((ctx, args) => ctx.sessionManager.sendFollowUp(
+    ctx.session, slashCommandText(slashCommand, args, ctx), undefined, undefined, undefined, { system: true }));
 }
 
 // =============================================================================
@@ -729,7 +591,7 @@ export async function executeCommand(
   }
 
   // Check if command works in current context
-  if (ctx.commandContext === 'first-message' && !cmdDef.worksInFirstMessage) {
+  if (!ctx.session && !cmdDef.worksInFirstMessage) {
     return { handled: false };
   }
 
@@ -767,14 +629,5 @@ export async function handleDynamicSlashCommand(
   args: string | undefined,
   ctx: CommandExecutorContext
 ): Promise<CommandResult> {
-  if (ctx.commandContext === 'first-message') {
-    return { handled: false };
-  }
-  if (ctx.isAllowed) {
-    const fullCommand = slashCommandText(command, args, ctx);
-    // Authorization verified upstream (ctx.isAllowed); flag as system so the
-    // sink's identity gate (#388) does not reject this username-less call.
-    await ctx.sessionManager.sendFollowUp(ctx.threadId, fullCommand, undefined, undefined, undefined, { system: true });
-  }
-  return { handled: true };
+  return createPassthroughHandler(command)(ctx, args);
 }

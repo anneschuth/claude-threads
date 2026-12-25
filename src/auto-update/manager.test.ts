@@ -23,7 +23,7 @@ describe('auto-update/manager', () => {
         lastActivityAt: null,
         anySessionBusy: false,
       }),
-      getActiveThreadIds: () => [],
+      getActiveSessionIds: () => [],
       broadcastUpdate: mock((_msgBuilder: unknown) => Promise.resolve()),
       postAskMessage: mock(() => Promise.resolve()),
       refreshUI: mock(() => Promise.resolve()),
@@ -269,7 +269,7 @@ describe('auto-update/manager', () => {
       });
 
       it('stops a running countdown so it cannot install a second time', async () => {
-        // Ask mode with no active threads triggers the countdown at once.
+        // Ask mode with no active sessions triggers the countdown at once.
         const manager = new AutoUpdateManager({ ...config, autoRestartMode: 'ask' }, callbacks);
         const internals = manager as unknown as {
           scheduler: { scheduleUpdate(info: unknown): void; countdownTimer: unknown };

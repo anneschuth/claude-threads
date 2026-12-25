@@ -23,6 +23,7 @@ import {
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { type PlatformType, MattermostTestApi } from '../fixtures/platform-test-api.js';
+import { isInSessionThread } from '../helpers/session-lookup.js';
 
 // Skip if not running integration tests
 const SKIP = !process.env.INTEGRATION_TEST;
@@ -201,7 +202,7 @@ describe.skipIf(SKIP)('Plan Approval', () => {
         );
 
         // At minimum, session should still be active (plan was approved)
-        expect(bot.sessionManager.isInSessionThread(rootPost.id) || hasConfirmation).toBe(true);
+        expect(isInSessionThread(bot.sessionManager, rootPost.id) || hasConfirmation).toBe(true);
       });
 
       it('should reject plan when user reacts with thumbs down', async () => {
@@ -228,7 +229,7 @@ describe.skipIf(SKIP)('Plan Approval', () => {
         );
 
         // Either rejection message or the session handles it gracefully
-        expect(hasRejection || bot.sessionManager.isInSessionThread(rootPost.id)).toBe(true);
+        expect(hasRejection || isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
     });
   });

@@ -22,6 +22,7 @@ import {
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { waitFor } from '../helpers/wait-for.js';
 import { PullRequestsStore } from '../../../src/persistence/pull-requests-store.js';
+import { killSession } from '../helpers/session-lookup.js';
 
 const SKIP = !process.env.INTEGRATION_TEST;
 const TEST_PLATFORMS = (process.env.TEST_PLATFORMS || 'mattermost').split(',') as PlatformType[];
@@ -95,7 +96,7 @@ describe.skipIf(SKIP)('Following pull requests', () => {
       await minutePasses();
       await waitForPostMatching(ctx, threadId, /Following.*12/, { timeout: 10000 });
 
-      await bot.sessionManager.killSession(threadId, false);
+      await killSession(bot.sessionManager, threadId, false);
       await waitFor(() => bot.sessionManager.registry.size === 0, { timeout: 10000, description: 'the session to be paused' });
 
       github(failed);
@@ -127,7 +128,7 @@ describe.skipIf(SKIP)('Following pull requests', () => {
 
     it('!pr unfollow works in a paused thread', async () => {
       const threadId = await startAndOpenPullRequest();
-      await bot.sessionManager.killSession(threadId, false);
+      await killSession(bot.sessionManager, threadId, false);
       await waitFor(() => bot.sessionManager.registry.size === 0, { timeout: 10000, description: 'the session to be paused' });
       await sendCommand(ctx, threadId, '!pr unfollow 12');
       await waitForPostMatching(ctx, threadId, /No longer following/, { timeout: 10000 });

@@ -17,6 +17,7 @@ import {
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
 import { loadConfig } from '../setup/config.js';
+import { killSession } from '../helpers/session-lookup.js';
 
 const SKIP = !process.env.INTEGRATION_TEST ||
   !(process.env.TEST_PLATFORMS || 'mattermost').split(',').includes('slack');
@@ -92,7 +93,7 @@ describe.skipIf(SKIP)('turn_waiting marker (slack)', () => {
     const post = await waitForPostMatching(ctx, threadId, prompt, { timeout: 20000 });
     await waitForMarker(threadId, post.id, 'claude_threads_turn_waiting');
 
-    await bot!.sessionManager.killSession(threadId, true);
+    await killSession(bot!.sessionManager, threadId, true);
 
     const resumed = await waitForMarker(threadId, post.id, 'claude_threads_turn_resumed');
     expect(resumed.marker.event_payload).toMatchObject({ kind, outcome: 'cancelled' });

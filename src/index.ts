@@ -1049,7 +1049,7 @@ async function startWithoutDaemon() {
   // Initialize auto-update manager
   autoUpdateManager = new AutoUpdateManager(config.autoUpdate, {
     getSessionActivity: () => session.getActivityInfo(),
-    getActiveThreadIds: () => session.getActiveThreadIds(),
+    getActiveSessionIds: () => session.registry.getAll().map((s) => s.sessionId),
     broadcastUpdate: (msg) => session.broadcastToAll(msg),
     postAskMessage: (ids, ver) => session.postUpdateAskMessage(ids, ver),
     refreshUI: () => session.updateAllStickyMessages(),
@@ -1205,7 +1205,7 @@ async function startWithoutDaemon() {
     await session.drainOpenTurns(drainAbort.signal);
 
     // Post shutdown message to active sessions (updates existing timeout posts or creates new ones)
-    const activeCount = session.getActiveThreadIds().length;
+    const activeCount = session.registry.size;
     if (activeCount > 0) {
       ui.addLog({ level: 'info', component: '📤', message: `Notifying ${activeCount} active session(s)...` });
       await session.postShutdownMessages();

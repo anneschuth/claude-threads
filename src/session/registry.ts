@@ -23,17 +23,26 @@ export function compositeSessionId(platformId: string, threadId: string): string
   return `${platformId}:${threadId}`;
 }
 
+/** The session a post belongs to. A `Session` or `PersistedSession` fits. */
+export type PostOwner = Pick<Session, 'platformId' | 'threadId'>;
+
+/** Post ids are only unique within a platform, so the index key carries both. */
+function postKey(platformId: string, postId: string): string {
+  return `${platformId}:${postId}`;
+}
+
 /**
  * Registry for tracking active sessions and their posts.
  *
  * Responsibilities:
  * - Track active sessions by composite ID (platformId:threadId)
- * - Map post IDs to thread IDs for reaction handling
+ * - Map posts to sessions for reaction handling
  * - Provide session lookup methods
  * - Interface with persistence layer for paused sessions
  */
 export class SessionRegistry {
   private sessions: Map<string, Session> = new Map();
+  /** Post key (see `postKey`) -> composite session id. */
   private postIndex: Map<string, string> = new Map();
   private sessionStore: SessionStore;
 
@@ -52,18 +61,6 @@ export class SessionRegistry {
     return compositeSessionId(platformId, threadId);
   }
 
-  /**
-   * Parse composite session ID back to components.
-   */
-  parseSessionId(sessionId: string): { platformId: string; threadId: string } | null {
-    const colonIndex = sessionId.indexOf(':');
-    if (colonIndex === -1) return null;
-    return {
-      platformId: sessionId.substring(0, colonIndex),
-      threadId: sessionId.substring(colonIndex + 1),
-    };
-  }
-
   // ---------------------------------------------------------------------------
   // Session Lookup
   // ---------------------------------------------------------------------------
@@ -76,36 +73,11 @@ export class SessionRegistry {
   }
 
   /**
-   * Find an active session by thread ID.
-   *
-   * When the caller knows the platform, pass `platformId`: the lookup then
-   * resolves O(1) against the composite key and is scoped to that platform.
-   * platformId is the session store's privacy boundary, so a thread id that
-   * collides across platforms must not resolve to another platform's active
-   * session — security-relevant callers (the message router, the in-session
-   * authorization check) always pass it. Without a `platformId` this falls
-   * back to an unscoped scan across all platforms, kept for the callers that
-   * genuinely don't have one to hand.
-   */
-  findByThreadId(threadId: string, platformId?: string): Session | undefined {
-    if (platformId !== undefined) {
-      return this.find(platformId, threadId);
-    }
-    for (const session of this.sessions.values()) {
-      if (session.threadId === threadId) {
-        return session;
-      }
-    }
-    return undefined;
-  }
-
-  /**
    * Find active session by post ID (for reaction handling).
    */
-  findByPost(postId: string): Session | undefined {
-    const threadId = this.postIndex.get(postId);
-    if (!threadId) return undefined;
-    return this.findByThreadId(threadId);
+  findByPost(platformId: string, postId: string): Session | undefined {
+    const sessionId = this.postIndex.get(postKey(platformId, postId));
+    return sessionId === undefined ? undefined : this.sessions.get(sessionId);
   }
 
   /**
@@ -113,20 +85,6 @@ export class SessionRegistry {
    */
   get(sessionId: string): Session | undefined {
     return this.sessions.get(sessionId);
-  }
-
-  /**
-   * Check if session exists.
-   */
-  has(platformId: string, threadId: string): boolean {
-    return this.sessions.has(this.getSessionId(platformId, threadId));
-  }
-
-  /**
-   * Check if thread has an active session.
-   */
-  isActiveThread(threadId: string): boolean {
-    return this.findByThreadId(threadId) !== undefined;
   }
 
   // ---------------------------------------------------------------------------
@@ -148,15 +106,16 @@ export class SessionRegistry {
   }
 
   /**
-   * Register a post ID mapping to thread ID.
-   * Used for reaction handling - reactions come with postId, we need threadId.
+   * Remember which session a post belongs to, so a reaction on it can be
+   * routed: a reaction event carries only the post id.
    */
-  registerPost(postId: string, threadId: string): void {
-    this.postIndex.set(postId, threadId);
-    // Wake anyone parked in awaitPendingPost for this id.
-    const waiters = this.pendingPostWaiters.get(postId);
+  registerPost(postId: string, owner: PostOwner): void {
+    const key = postKey(owner.platformId, postId);
+    this.postIndex.set(key, compositeSessionId(owner.platformId, owner.threadId));
+    // Wake anyone parked in awaitPendingPost for this post.
+    const waiters = this.pendingPostWaiters.get(key);
     if (waiters) {
-      this.pendingPostWaiters.delete(postId);
+      this.pendingPostWaiters.delete(key);
       for (const resolve of waiters) resolve();
     }
   }
@@ -188,7 +147,7 @@ export class SessionRegistry {
 
   /** Threads with an interactive-post create outstanding (thread id -> depth). */
   private inFlightInteractivePosts: Map<string, number> = new Map();
-  /** postId -> resolvers parked in awaitPendingPost. */
+  /** Post key -> resolvers parked in awaitPendingPost. */
   private pendingPostWaiters: Map<string, Array<() => void>> = new Map();
 
   /** True while any thread is mid-create of an interactive post. */
@@ -218,22 +177,23 @@ export class SessionRegistry {
    * interactive-post create is actually outstanding. Resolves as soon as the
    * id lands, or when the wait elapses / nothing is in flight.
    */
-  async awaitPendingPost(postId: string, timeoutMs: number): Promise<void> {
-    if (this.postIndex.has(postId)) return;
+  async awaitPendingPost(platformId: string, postId: string, timeoutMs: number): Promise<void> {
+    const key = postKey(platformId, postId);
+    if (this.postIndex.has(key)) return;
     if (!this.hasInFlightInteractivePost()) return;
 
     await new Promise<void>((resolve) => {
-      const waiters = this.pendingPostWaiters.get(postId) ?? [];
+      const waiters = this.pendingPostWaiters.get(key) ?? [];
       let settled = false;
       const finish = () => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        const list = this.pendingPostWaiters.get(postId);
+        const list = this.pendingPostWaiters.get(key);
         if (list) {
           const idx = list.indexOf(finish);
           if (idx >= 0) list.splice(idx, 1);
-          if (list.length === 0) this.pendingPostWaiters.delete(postId);
+          if (list.length === 0) this.pendingPostWaiters.delete(key);
         }
         resolve();
       };
@@ -241,24 +201,18 @@ export class SessionRegistry {
       // Never hold the process open for this.
       (timer as unknown as { unref?: () => void }).unref?.();
       waiters.push(finish);
-      this.pendingPostWaiters.set(postId, waiters);
+      this.pendingPostWaiters.set(key, waiters);
     });
   }
 
   /**
-   * Unregister a post ID mapping.
+   * Forget all posts of a session.
    */
-  unregisterPost(postId: string): void {
-    this.postIndex.delete(postId);
-  }
-
-  /**
-   * Clear all post mappings for a thread.
-   */
-  clearPostsForThread(threadId: string): void {
-    for (const [postId, tid] of this.postIndex.entries()) {
-      if (tid === threadId) {
-        this.postIndex.delete(postId);
+  clearPosts(owner: PostOwner): void {
+    const sessionId = compositeSessionId(owner.platformId, owner.threadId);
+    for (const [key, id] of this.postIndex.entries()) {
+      if (id === sessionId) {
+        this.postIndex.delete(key);
       }
     }
   }
@@ -275,26 +229,10 @@ export class SessionRegistry {
   }
 
   /**
-   * Get all active thread IDs.
-   */
-  getActiveThreadIds(): string[] {
-    return Array.from(this.sessions.values()).map(s => s.threadId);
-  }
-
-  /**
    * Get count of active sessions.
    */
   get size(): number {
     return this.sessions.size;
-  }
-
-  /**
-   * Get sessions for a specific platform.
-   */
-  getForPlatform(platformId: string): Session[] {
-    return Array.from(this.sessions.values()).filter(
-      s => s.sessionId.startsWith(`${platformId}:`)
-    );
   }
 
   // ---------------------------------------------------------------------------
@@ -302,21 +240,7 @@ export class SessionRegistry {
   // ---------------------------------------------------------------------------
 
   /**
-   * Check if there's a paused (persisted) session for this thread.
-   */
-  hasPaused(platformId: string, threadId: string): boolean {
-    return this.sessionStore.findByThread(platformId, threadId) !== undefined;
-  }
-
-  /**
-   * Get persisted session data for a paused session.
-   */
-  getPersisted(platformId: string, threadId: string): PersistedSession | undefined {
-    return this.sessionStore.findByThread(platformId, threadId);
-  }
-
-  /**
-   * Get persisted session by thread ID alone (searches all platforms).
+   * Get the persisted session of a thread that a new message may revive.
    *
    * Intentionally includes STALE soft-deleted sessions: when a user replies in
    * a thread whose paused session was soft-deleted by `cleanStale()` on the
@@ -328,7 +252,7 @@ export class SessionRegistry {
    *
    * It excludes `'stopped'` tombstones — see the body, and `EndReason`.
    */
-  getPersistedByThreadId(threadId: string, platformId?: string): PersistedSession | undefined {
+  getPersistedByThreadId(threadId: string, platformId: string): PersistedSession | undefined {
     const persisted = this.sessionStore.findByThreadIdAnyState(threadId, platformId);
     // Live records and STALE tombstones only. A stale one is aged-out, not
     // ended, and a reply is meant to revive it — that is the whole reason this
@@ -342,13 +266,6 @@ export class SessionRegistry {
     // falls through to the new-session path and the user gets the fresh session
     // `!stop` implies.
     return persisted && isRevivable(persisted) ? persisted : undefined;
-  }
-
-  /**
-   * Get the underlying session store (for persistence operations).
-   */
-  getSessionStore(): SessionStore {
-    return this.sessionStore;
   }
 
   // ---------------------------------------------------------------------------
@@ -368,13 +285,6 @@ export class SessionRegistry {
   clear(): void {
     this.sessions.clear();
     this.postIndex.clear();
-  }
-
-  /**
-   * Get thread ID for a post ID.
-   */
-  getThreadIdForPost(postId: string): string | undefined {
-    return this.postIndex.get(postId);
   }
 
   /**

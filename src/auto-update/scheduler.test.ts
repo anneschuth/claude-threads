@@ -5,7 +5,7 @@ import { DEFAULT_AUTO_UPDATE_CONFIG, type AutoUpdateConfig, type UpdateInfo } fr
 describe('auto-update/scheduler', () => {
   let config: AutoUpdateConfig;
   let mockGetActivity: () => SessionActivityInfo;
-  let mockGetThreadIds: () => string[];
+  let mockGetSessionIds: () => string[];
   let mockPostAsk: (ids: string[], ver: string) => Promise<void>;
 
   beforeEach(() => {
@@ -15,11 +15,11 @@ describe('auto-update/scheduler', () => {
       lastActivityAt: null,
       anySessionBusy: false,
     });
-    mockGetThreadIds = () => [];
+    mockGetSessionIds = () => [];
     mockPostAsk = mock(() => Promise.resolve());
   });
 
-  const createScheduler = () => new UpdateScheduler(config, mockGetActivity, mockGetThreadIds, mockPostAsk);
+  const createScheduler = () => new UpdateScheduler(config, mockGetActivity, mockGetSessionIds, mockPostAsk);
 
   const createUpdateInfo = (version = '2.0.0'): UpdateInfo => ({
     available: true,
@@ -260,7 +260,7 @@ describe('auto-update/scheduler', () => {
         expect(intervals.filter((i) => i.live)).toHaveLength(0);
         scheduler.stop();
       });
-      // Ask mode with no active threads: the first check starts the countdown.
+      // Ask mode with no active sessions: the first check starts the countdown.
       const startCountdown = () => {
         config.autoRestartMode = 'ask';
         const scheduler = createScheduler();
@@ -288,7 +288,7 @@ describe('auto-update/scheduler', () => {
 
       it('a deferral is not undone by the ask timeout', () => {
         config.autoRestartMode = 'ask';
-        mockGetThreadIds = () => ['thread-a'];
+        mockGetSessionIds = () => ['thread-a'];
         const scheduler = createScheduler();
         let ready = 0;
         scheduler.on('ready', () => ready++);

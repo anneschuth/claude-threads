@@ -14,7 +14,6 @@ function ctxWith(isAllowed: boolean | undefined) {
   const getClaudeAccounts = mock(() => [{ id: 'seat-a', home: '/nonexistent/a' }]);
   return {
     ctx: {
-      commandContext: 'in-session',
       threadId: 'thread-1',
       username: 'stranger',
       isAllowed,

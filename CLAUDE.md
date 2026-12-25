@@ -48,7 +48,7 @@ This is a multi-platform bot that lets users interact with Claude Code through c
                       │  - Orchestrates session lifecycle           │
                       │  - Delegates to specialized modules         │
                       │  - sessions: Map<sessionId, Session>        │
-                      │  - postIndex: Map<postId, threadId>         │
+                      │  - registry: which post is whose session    │
                       └───────────────────────────┬────────────────┘
                                                   │
                               ┌───────────────────┼───────────────────┐
@@ -101,7 +101,7 @@ This is a multi-platform bot that lets users interact with Claude Code through c
 **Key Concepts**:
 
 1. **Platform Abstraction**: `PlatformClient` interface normalizes differences between platforms
-2. **Composite Session IDs**: Sessions are identified by `"platformId:threadId"` to ensure uniqueness across platforms
+2. **Composite Session IDs**: Sessions are identified by `"platformId:threadId"` to ensure uniqueness across platforms. Look a session up with `registry.find(platformId, threadId)` or `registry.findByPost(platformId, postId)`; there is no lookup by thread alone. Code that has the `Session` passes it on instead of its thread id, and commands run as `commands.x(session, ..., ctx)` without a method on `SessionManager`
 3. **Independent Credentials**: Each platform instance has its own URL, token, and channel configuration
 4. **Per-Platform MCP Servers**: Each session's MCP permission server connects to the correct platform
 

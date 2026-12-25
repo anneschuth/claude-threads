@@ -9,7 +9,7 @@
  *
  * const manager = new AutoUpdateManager(config.autoUpdate, {
  *   getSessionActivity: () => sessionManager.getActivityInfo(),
- *   getActiveThreadIds: () => sessionManager.getActiveThreadIds(),
+ *   getActiveSessionIds: () => sessionManager.registry.getAll().map((s) => s.sessionId),
  *   broadcastUpdate: (msg) => sessionManager.broadcastToAll(msg),
  *   postAskMessage: (ids, ver) => sessionManager.postAskMessage(ids, ver),
  *   refreshUI: () => updateStickyMessages(),

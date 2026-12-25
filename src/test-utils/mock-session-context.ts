@@ -106,7 +106,6 @@ export function createMockSessionContext(makePlatform: () => import('../platform
     },
     ops: {
       getSessionId: mock((platformId, threadId) => `${platformId}:${threadId}`),
-      findSessionByThreadId: mock((threadId) => sessions.get(`test-platform:${threadId}`)),
       registerPost: mock(() => {}),
     beginInteractivePost: mock(() => () => {}),
       handleEvent: mock(() => {}),

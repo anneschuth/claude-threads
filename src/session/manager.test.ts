@@ -4,9 +4,11 @@
 
 import { describe, test, expect, beforeEach, mock } from 'bun:test';
 import { SessionManager } from './manager.js';
+import { handleMessage } from '../message-handler.js';
 import type { SessionContext } from '../operations/session-context/index.js';
 import { MEMORY_DISABLED } from '../config/index.js';
 import type { PlatformClient, PlatformPost } from '../platform/index.js';
+import type { Session } from './types.js';
 import { createMockFormatter } from '../test-utils/mock-formatter.js';
 import { setLogHandler } from '../utils/logger.js';
 import * as path from 'path';
@@ -74,6 +76,8 @@ function createMockPlatform(platformId = 'test-platform') {
     getFormatter: () => createMockFormatter(),
     getMcpConfig: () => ({ type: 'mattermost', url: '', token: '', channelId: '', allowedUsers: [] }),
     isUserAllowed: mock((username: string) => username === 'admin' || username === 'allowed-user'),
+    getBotName: () => 'claude-bot',
+    isBotMentioned: (message: string) => message.includes('@claude-bot'),
     getBotUser: mock(async () => ({ id: 'bot-id', username: 'bot', displayName: 'Bot' })),
     disconnect: mock(() => {}),
     posts,
@@ -196,77 +200,15 @@ describe('SessionManager', () => {
     });
   });
 
-  describe('isSessionActive', () => {
-    test('returns false when no sessions', () => {
-      expect(manager.isSessionActive()).toBe(false);
-    });
-  });
-
-  describe('isInSessionThread', () => {
-    test('returns false for unknown thread', () => {
-      expect(manager.isInSessionThread('unknown-thread')).toBe(false);
-    });
-  });
-
-  describe('hasPausedSession', () => {
-    test('returns false for unknown thread', () => {
-      expect(manager.hasPausedSession('unknown-thread')).toBe(false);
-    });
-  });
-
   describe('getPersistedSession', () => {
     test('returns undefined for unknown thread', () => {
-      expect(manager.getPersistedSession('unknown-thread')).toBeUndefined();
-    });
-  });
-
-  describe('getActiveThreadIds', () => {
-    test('returns empty array when no sessions', () => {
-      expect(manager.getActiveThreadIds()).toEqual([]);
-    });
-  });
-
-  describe('getSessionStartPostId', () => {
-    test('returns undefined for unknown thread', () => {
-      expect(manager.getSessionStartPostId('unknown-thread', 'test-platform')).toBeUndefined();
+      expect(manager.getPersistedSession('unknown-thread', 'test-platform')).toBeUndefined();
     });
   });
 
   describe('isUserAllowedInSession', () => {
     test('returns false for unknown thread with unknown user', () => {
       expect(manager.isUserAllowedInSession('unknown-thread', 'random-user', 'test-platform')).toBe(false);
-    });
-  });
-
-  describe('hasPendingWorktreePrompt', () => {
-    test('returns false for unknown thread', () => {
-      expect(manager.hasPendingWorktreePrompt('unknown-thread')).toBe(false);
-    });
-  });
-
-  describe('hasPendingContextPrompt', () => {
-    test('returns false for unknown thread', () => {
-      expect(manager.hasPendingContextPrompt('unknown-thread')).toBe(false);
-    });
-  });
-
-  describe('isSessionInteractive', () => {
-    test('returns false when skipPermissions is true', () => {
-      // Manager was created with skipPermissions = true
-      expect(manager.isSessionInteractive('unknown-thread')).toBe(false);
-    });
-
-    test('returns true when skipPermissions is false', () => {
-      const m = new SessionManager('/test', false);
-      expect(m.isSessionInteractive('any-thread')).toBe(true);
-    });
-  });
-
-  describe('setSkipPermissions', () => {
-    test('changes skipPermissions value', () => {
-      manager.setSkipPermissions(false);
-      // After setting to false, isSessionInteractive should return true
-      expect(manager.isSessionInteractive('unknown-thread')).toBe(true);
     });
   });
 
@@ -304,72 +246,9 @@ describe('SessionManager', () => {
     });
   });
 
-  describe('killSession', () => {
-    test('does nothing for unknown thread', async () => {
-      await manager.killSession('unknown-thread');
-      // Should not throw
-    });
-  });
-
   describe('killAllSessions', () => {
     test('does nothing when no sessions', () => {
       manager.killAllSessions();
-      // Should not throw
-    });
-  });
-
-  describe('cancelSession', () => {
-    test('does nothing for unknown thread', async () => {
-      await manager.cancelSession('unknown-thread', 'user');
-      // Should not throw
-    });
-  });
-
-  describe('interruptSession', () => {
-    test('does nothing for unknown thread', async () => {
-      await manager.interruptSession('unknown-thread', 'user');
-      // Should not throw
-    });
-  });
-
-  describe('changeDirectory', () => {
-    test('does nothing for unknown thread', async () => {
-      await manager.changeDirectory('unknown-thread', '/new/path', 'user');
-      // Should not throw
-    });
-  });
-
-  describe('inviteUser', () => {
-    test('does nothing for unknown thread', async () => {
-      await manager.inviteUser('unknown-thread', 'newuser', 'inviter');
-      // Should not throw
-    });
-  });
-
-  describe('kickUser', () => {
-    test('does nothing for unknown thread', async () => {
-      await manager.kickUser('unknown-thread', 'kickeduser', 'kicker');
-      // Should not throw
-    });
-  });
-
-  describe('enableInteractivePermissions', () => {
-    test('does nothing for unknown thread', async () => {
-      await manager.enableInteractivePermissions('unknown-thread', 'user');
-      // Should not throw
-    });
-  });
-
-  describe('requestMessageApproval', () => {
-    test('does nothing for unknown thread', async () => {
-      await manager.requestMessageApproval('unknown-thread', 'user', 'message');
-      // Should not throw
-    });
-  });
-
-  describe('sendFollowUp', () => {
-    test('does nothing for unknown thread', async () => {
-      await manager.sendFollowUp('unknown-thread', 'message');
       // Should not throw
     });
   });
@@ -379,43 +258,6 @@ describe('SessionManager', () => {
       // This will try to find a persisted session which doesn't exist
       await manager.resumePausedSession('unknown-thread', 'message', undefined, 'someuser', 'test-platform');
       // Should not throw - method handles missing session internally
-    });
-  });
-
-  describe('worktree commands', () => {
-    test('handleWorktreeBranchResponse does nothing for unknown thread', async () => {
-      const result = await manager.handleWorktreeBranchResponse('unknown-thread', 'branch', 'user', 'post1');
-      expect(result).toBe(false);
-    });
-
-    test('handleWorktreeSkip does nothing for unknown thread', async () => {
-      await manager.handleWorktreeSkip('unknown-thread', 'user');
-      // Should not throw
-    });
-
-    test('createAndSwitchToWorktree does nothing for unknown thread', async () => {
-      await manager.createAndSwitchToWorktree('unknown-thread', 'branch', 'user');
-      // Should not throw
-    });
-
-    test('switchToWorktree does nothing for unknown thread', async () => {
-      await manager.switchToWorktree('unknown-thread', 'branch', 'user');
-      // Should not throw
-    });
-
-    test('listWorktreesCommand does nothing for unknown thread', async () => {
-      await manager.listWorktreesCommand('unknown-thread', 'user');
-      // Should not throw
-    });
-
-    test('removeWorktreeCommand does nothing for unknown thread', async () => {
-      await manager.removeWorktreeCommand('unknown-thread', 'branch', 'user');
-      // Should not throw
-    });
-
-    test('disableWorktreePrompt does nothing for unknown thread', async () => {
-      await manager.disableWorktreePrompt('unknown-thread', 'user');
-      // Should not throw
     });
   });
 
@@ -612,17 +454,6 @@ describe('SessionManager', () => {
   });
 
   describe('addSideConversation', () => {
-    test('does nothing for unknown thread', () => {
-      // Should not throw
-      manager.addSideConversation('unknown-thread', {
-        fromUser: 'alice',
-        mentionedUser: 'bob',
-        message: 'test message',
-        timestamp: new Date(),
-        postId: 'post1',
-      });
-    });
-
     test('tracks side conversation for known thread', () => {
       // Create a mock session in the registry
       const mockSession = {
@@ -633,7 +464,7 @@ describe('SessionManager', () => {
       // Access registry directly (it's public)
       (manager.registry as any).sessions.set('test-platform:test-thread', mockSession);
 
-      manager.addSideConversation('test-thread', {
+      manager.addSideConversation(mockSession as unknown as Session, {
         fromUser: 'alice',
         mentionedUser: 'bob',
         message: 'test message',
@@ -656,7 +487,7 @@ describe('SessionManager', () => {
 
       // Add 7 conversations (more than the 5 limit)
       for (let i = 0; i < 7; i++) {
-        manager.addSideConversation('test-thread', {
+        manager.addSideConversation(mockSession as unknown as Session, {
           fromUser: `user${i}`,
           mentionedUser: 'bob',
           message: `message ${i}`,
@@ -681,7 +512,7 @@ describe('SessionManager', () => {
 
       // Add conversations with 500 chars each (exceeds 2000 total after 5 messages)
       for (let i = 0; i < 5; i++) {
-        manager.addSideConversation('test-thread', {
+        manager.addSideConversation(mockSession as unknown as Session, {
           fromUser: `user${i}`,
           mentionedUser: 'bob',
           message: 'A'.repeat(500),
@@ -704,7 +535,7 @@ describe('SessionManager', () => {
 
       // Add an old conversation (31 minutes ago)
       const oldTimestamp = new Date(Date.now() - 31 * 60 * 1000);
-      manager.addSideConversation('test-thread', {
+      manager.addSideConversation(mockSession as unknown as Session, {
         fromUser: 'olduser',
         mentionedUser: 'bob',
         message: 'old message',
@@ -713,7 +544,7 @@ describe('SessionManager', () => {
       });
 
       // Add a recent conversation
-      manager.addSideConversation('test-thread', {
+      manager.addSideConversation(mockSession as unknown as Session, {
         fromUser: 'newuser',
         mentionedUser: 'bob',
         message: 'new message',
@@ -780,28 +611,6 @@ describe('SessionManager', () => {
     return session;
   }
 
-  describe('isSessionActive with injected session', () => {
-    test('returns true when at least one session is registered', () => {
-      injectSession(manager, platform as unknown as PlatformClient, 'thread-X');
-      expect(manager.isSessionActive()).toBe(true);
-    });
-  });
-
-  describe('isInSessionThread', () => {
-    test('returns true for a registered thread', () => {
-      injectSession(manager, platform as unknown as PlatformClient, 'thread-X');
-      expect(manager.isInSessionThread('thread-X')).toBe(true);
-    });
-  });
-
-  describe('getActiveThreadIds', () => {
-    test('returns registered thread ids', () => {
-      injectSession(manager, platform as unknown as PlatformClient, 'A');
-      injectSession(manager, platform as unknown as PlatformClient, 'B');
-      expect(manager.getActiveThreadIds().sort()).toEqual(['A', 'B']);
-    });
-  });
-
   describe('isUserAllowedInSession', () => {
     test('returns true for session owner', () => {
       injectSession(manager, platform as unknown as PlatformClient, 'thread-X', {
@@ -847,10 +656,37 @@ describe('SessionManager', () => {
     });
   });
 
+  describe('two platforms with the same thread id', () => {
+    test('a command and a reaction reach the session on their own platform', async () => {
+      const other = createMockPlatform('other-platform') as unknown as PlatformClient;
+      manager.addPlatform('other-platform', other);
+      const first = injectSession(manager, platform as unknown as PlatformClient, 'shared', { sessionStartPostId: 'p1' });
+      const second = injectSession(manager, other, 'shared', { sessionStartPostId: 'p1' }, 'other-platform');
+      for (const s of [first, second]) {
+        s.claude.interrupt = mock(() => true);
+        manager.registry.registerPost('p1', s);
+      }
+
+      const post = {
+        id: 'm1', platformId: 'other-platform', channelId: 'c', userId: 'u',
+        message: '!escape', rootId: 'shared', createAt: Date.now(),
+      } as PlatformPost;
+      const alice = { id: 'u', username: 'alice', displayName: 'Alice' };
+      await handleMessage(other, manager, post, alice, { platformId: 'other-platform' });
+      expect(second.claude.interrupt).toHaveBeenCalledTimes(1);
+      expect(first.claude.interrupt).not.toHaveBeenCalled();
+
+      // The pause reaction on the header posts, which share an id too.
+      await (manager as any).handleReaction('test-platform', 'p1', 'pause_button', 'alice', 'added');
+      expect(first.claude.interrupt).toHaveBeenCalledTimes(1);
+      expect(second.claude.interrupt).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('killSession (injected)', () => {
     test('kills an active session and drops it from registry', async () => {
       const session = injectSession(manager, platform as unknown as PlatformClient, 'thread-X');
-      await manager.killSession('thread-X');
+      await manager.killSession(manager.registry.find('test-platform', 'thread-X')!);
       expect(session.claude.kill).toHaveBeenCalled();
       expect((manager.registry as any).sessions.has('test-platform:thread-X')).toBe(false);
     });
@@ -862,9 +698,7 @@ describe('SessionManager', () => {
         sessionStartPostId: 'start-post',
         sessionAllowedUsers: new Set(['alice']),
       });
-      // Register the post so getSessionByPost finds it.
-      (manager as any).registry.postIndex = (manager as any).registry.postIndex || new Map();
-      (manager as any).registry.registerPost?.('start-post', 'thread-X', session.sessionId);
+      manager.registry.registerPost('start-post', session);
       // The test platform mock's isUserAllowed accepts 'admin'/'allowed-user'.
       // 'mallory' is NOT allowed anywhere.
       await (manager as any).handleReaction('test-platform', 'start-post', 'x', 'mallory', 'added');
@@ -877,8 +711,7 @@ describe('SessionManager', () => {
         sessionStartPostId: 'start-post',
         sessionAllowedUsers: new Set(['alice']),
       });
-      (manager as any).registry.postIndex = (manager as any).registry.postIndex || new Map();
-      (manager as any).registry.registerPost?.('start-post', 'thread-X', session.sessionId);
+      manager.registry.registerPost('start-post', session);
 
       // Logger emits through globalLogHandler when one is set (the UI layer
       // installs one at startup). In tests we install our own capture.
@@ -906,16 +739,6 @@ describe('SessionManager', () => {
       if (typeof (manager as any).handlePostDeleted === 'function') {
         expect(() => (manager as any).handlePostDeleted('test-platform', 'unknown-post')).not.toThrow();
       }
-    });
-  });
-
-  describe('setSkipPermissions + isSessionInteractive (injected session)', () => {
-    test('forceInteractivePermissions overrides a skipPermissions=true manager', () => {
-      // Fresh manager created with skipPermissions=true in outer beforeEach.
-      injectSession(manager, platform as unknown as PlatformClient, 'thread-F', {
-        forceInteractivePermissions: true,
-      });
-      expect(manager.isSessionInteractive('thread-F')).toBe(true);
     });
   });
 

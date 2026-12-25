@@ -4,12 +4,13 @@
  * teardown, orphan reaping, boot reconstruction and settling.
  */
 
-import { describe, it, expect } from 'bun:test';
+import { describe, it, expect, spyOn, afterEach, mock } from 'bun:test';
 import { createDmDiscoveryRuntime, type DmDiscoveryDeps } from './dm-discovery-runtime.js';
 import { _inFlightSessionStarts } from '../session/lifecycle.js';
 import type { MattermostPlatformConfig } from '../config/types.js';
 import type { PlatformClient, PlatformPost, PlatformUser } from './index.js';
 import type { SessionManager } from '../session/index.js';
+import * as commands from '../operations/commands/index.js';
 import { sleep } from '../../tests/integration/helpers/wait-for.js';
 
 const parentConfig: MattermostPlatformConfig = {
@@ -87,15 +88,16 @@ function makeHarness(opts: { graceMs?: number; orphanTtlMs?: number; connect?: (
   } as unknown as Harness['parent'];
 
   const session = {
-    registry: { findByThreadId: (tid: string) => (activeSessions.has(tid) ? {} : undefined) },
+    registry: { find: (_platformId: string, threadId: string) => (activeSessions.has(threadId) ? { threadId } : undefined) },
+    getContext: () => ({}),
     removePlatform: (id: string) => { removedPlatforms.push(id); },
-    cancelSession: async (tid: string) => {
-      if (opts.cancelBehavior) await opts.cancelBehavior(tid);
-      cancelled.push(tid);
-      activeSessions.delete(tid);
-    },
     addPlatform: () => {},
   } as unknown as SessionManager;
+  spyOn(commands, 'cancelSession').mockImplementation(async ({ threadId }) => {
+    if (opts.cancelBehavior) await opts.cancelBehavior(threadId);
+    cancelled.push(threadId);
+    activeSessions.delete(threadId);
+  });
 
   const deps: DmDiscoveryDeps = {
     platforms,
@@ -119,6 +121,8 @@ function makeHarness(opts: { graceMs?: number; orphanTtlMs?: number; connect?: (
 
   return { deps, platforms, parent, delivered, removedPlatforms, removedUiRows, cancelled, activeSessions, persisted, makeClient, lastRegisteredClient: () => lastClient };
 }
+
+afterEach(() => mock.restore());
 
 const DM_ID = 'mm-main--dm-dm-chan-1';
 const THREAD_ID = `dcm:${DM_ID}`;
