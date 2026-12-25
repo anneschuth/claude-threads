@@ -34,7 +34,7 @@ export function Header({ version, workingDir, claudeVersion, claudeStatus }: Hea
       <Text>
         <Text color="red">│   ─┼┼─</Text>
         <Text>   </Text>
-        <Text dimColor>Chat × Claude Code</Text>
+        <Text dimColor>Claude in your team chat</Text>
         <Text dimColor> · </Text>
         <Text color="red">♥</Text>
         <Text dimColor> github.com/sponsors/axolotl-systems</Text>

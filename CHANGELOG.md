@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **claude-threads.run has a light design and plainer copy.** The page opens with an example thread in which visitors can answer the permission prompt themselves. Commands, emoji, permission modes and chat tools moved to a collapsible reference at the bottom. The Node requirement on the page now says 22, matching `package.json`. The features are shown as one day in a channel, and the comparison is now a side-by-side with Claude Tag, including what Claude Tag does that claude-threads doesn't. The README has the same comparison; it still listed Claude Code in Slack, which has been retired.
+- **The same introduction everywhere.** The README, npm description, setup guide, setup wizard, `--help`, terminal header and Slack app manifest now describe claude-threads the way the website does. The README is shorter and links to the docs for details.
 - **New logo: the letters ct in one red thread.** It replaces the old mark on the website, in the README, in the browser tab, on the share card and in the terminal header. `website/assets/avatar.png` is a square version to use as your bot's profile picture.
 
 ## [1.43.0] - 2026-12-24

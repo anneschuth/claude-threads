@@ -1,7 +1,6 @@
 # claude-threads Setup Guide
 
-> **💡 Quick Start:** Run `claude-threads` and the interactive wizard will guide you through setup.
-> Use this guide when you need help creating bot accounts on Mattermost or Slack.
+Once this is done, your team can work on code with Claude in a Slack or Mattermost channel. Run `claude-threads` and a wizard asks for your chat details. Creating the bot account is the most work, and this guide walks you through it for each platform.
 
 ## Table of Contents
 
@@ -21,9 +20,9 @@ The whole path, for either platform:
 2. **Create a bot account** in your workspace: [Mattermost](#mattermost-setup) or [Slack](#slack-setup)
 3. **Run the wizard**: `cd /your/project && claude-threads` - it asks for the bot credentials and tests them
 4. **Mention the bot** in the configured channel: `@claude-code fix the failing test in ci.yml`
-5. **Follow the thread**: output streams in live, and permission prompts are approved with a 👍 reaction
+5. **Follow the thread**: everyone in the channel sees what Claude does, and you answer its permission requests with a 👍
 
-Prerequisites: **Bun 1.2.21+** or **Node 22+**, and the **Claude Code CLI** (check with `claude --version`).
+You need **Bun 1.2.21+** or **Node 22+**, and **Claude Code**, signed in (check with `claude --version`).
 
 ---
 
