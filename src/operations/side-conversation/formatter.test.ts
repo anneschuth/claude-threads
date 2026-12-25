@@ -170,7 +170,8 @@ describe('formatSideConversationsForClaude', () => {
 
     const result = formatSideConversationsForClaude(conversations);
 
-    expect(result).toContain('Normal message with special chars: @#$%^&*()');
+    // The zero-width space keeps the CLI from reading `@...` as a file to attach.
+    expect(result).toContain('Normal message with special chars: \u200B@#$%^&*()');
   });
 
   it('ends with separator and newlines', () => {

@@ -41,6 +41,7 @@ export {
   toolFormatterRegistry,
   shortenPath,
   parseMcpToolName,
+  formatPermissionDetails,
   formatToolForPermission,
 } from './tool-formatters/index.js';
 

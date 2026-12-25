@@ -6,7 +6,7 @@
  */
 
 import { execSync, execFileSync } from 'child_process';
-import { writeFileSync, unlinkSync, mkdtempSync, rmSync } from 'fs';
+import { writeFileSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { Redactor } from '@redactpii/node';
@@ -276,10 +276,14 @@ export function sanitizeText(text: string): string {
     .replace(/xoxb-[\w-]+/gi, '[SLACK_TOKEN]')
     .replace(/xoxp-[\w-]+/gi, '[SLACK_TOKEN]')
     .replace(/xapp-[\w-]+/gi, '[SLACK_TOKEN]')
-    .replace(/xoxa-[\w-]+/gi, '[SLACK_TOKEN]')
+    .replace(/xox[a-z](?:\.xox[a-z])?-[\w-]+/gi, '[SLACK_TOKEN]')
     // GitHub tokens
     .replace(/ghp_[\w]+/gi, '[GITHUB_TOKEN]')
-    .replace(/gho_[\w]+/gi, '[GITHUB_TOKEN]')
+    .replace(/gh[ousr]_[\w]+/gi, '[GITHUB_TOKEN]')
+    // GitLab, npm and Google
+    .replace(/glpat-[\w-]+/gi, '[GITLAB_TOKEN]')
+    .replace(/npm_[A-Za-z0-9]{30,}/g, '[NPM_TOKEN]')
+    .replace(/AIza[\w-]{30,}/g, '[GOOGLE_KEY]')
     .replace(/github_pat_[\w]+/gi, '[GITHUB_TOKEN]')
     // Stripe keys
     .replace(/sk_live_[\w]+/gi, '[STRIPE_KEY]')
@@ -299,7 +303,7 @@ export function sanitizeText(text: string): string {
     .replace(/:\/\/[^:]+:[^@]+@/g, '://[CREDENTIALS]@')
     // Note: Email addresses are handled by @redactpii/node (including obfuscated like "user [at] example [dot] com")
     // SSH private keys
-    .replace(/-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+ PRIVATE KEY-----/g, '[SSH_PRIVATE_KEY]')
+    .replace(/-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z ]+ )?PRIVATE KEY-----|$)/g, '[SSH_PRIVATE_KEY]')
     // Database connection strings
     .replace(/(?:mongodb|postgres|mysql|redis):\/\/[^\s]+/gi, '[DATABASE_URL]')
     // Generic API keys (long alphanumeric strings that look like keys)
@@ -417,8 +421,8 @@ export async function collectBugReportContext(
  * Truncates and cleans for use as GitHub issue title.
  */
 export function generateIssueTitle(description: string): string {
-  // Clean up the description
-  let title = description
+  // Clean up the description. The title is as public as the body.
+  let title = sanitizeText(description)
     .replace(/\s+/g, ' ')  // Normalize whitespace
     .trim();
 
@@ -491,11 +495,10 @@ function formatLogEntries(entries: LogEntry[]): string {
           summary = `lifecycle:${entry.action}${entry.username ? ` by ${anonymizer.anonymize(entry.username)}` : ''}`;
           break;
         case 'user_message': {
-          // Show sanitized preview of message (first 50 chars) - secrets are redacted by sanitizeText
-          const msgPreview = entry.message
-            ? sanitizeText(entry.message.slice(0, 50)) + (entry.message.length > 50 ? '...' : '')
-            : '[empty]';
-          summary = `${anonymizer.anonymize(entry.username)}: ${msgPreview}`;
+          // Length only. The issue is public by default, redaction is best
+          // effort, and the people in the thread did not write this for it.
+          const length = entry.message?.length ?? 0;
+          summary = `${anonymizer.anonymize(entry.username)}: ${length > 0 ? `message (${length} chars)` : '[empty]'}`;
           break;
         }
         case 'command': {
@@ -815,10 +818,11 @@ export async function createGitHubIssue(
   }
 
   // Write body to temp file: it is long and full of markdown
-  const bodyFile = join(tmpdir(), `bug-body-${Date.now()}.md`);
+  const bodyDir = mkdtempSync(join(tmpdir(), 'bug-body-'));
+  const bodyFile = join(bodyDir, 'body.md');
 
   const create = (issueBody: string, paths: string[]): string => {
-    writeFileSync(bodyFile, issueBody, 'utf-8');
+    writeFileSync(bodyFile, issueBody, { encoding: 'utf-8', mode: 0o600 });
     return exec(
       [
         'issue', 'create',
@@ -857,7 +861,7 @@ export async function createGitHubIssue(
   } finally {
     // Clean up temp file
     try {
-      unlinkSync(bodyFile);
+      rmSync(bodyDir, { recursive: true, force: true });
     } catch {
       // Ignore cleanup errors
     }

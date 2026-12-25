@@ -1788,6 +1788,7 @@ describe('handleSendDmWith', () => {
     expect(api.createdPosts).toHaveLength(1);
     expect(api.createdPosts[0].message).toMatch(/Permission requested/);
     expect(api.createdPosts[0].message).toMatch(/@bob/);
+    expect(api.createdPosts[0].message).toContain('hello');
     // The DM was sent.
     expect(api.sendDirectMessageCalls).toHaveLength(1);
     expect(api.sendDirectMessageCalls[0].recipientUserId).toBe(DM_RECIPIENT_ID);

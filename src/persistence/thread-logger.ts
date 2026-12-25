@@ -203,7 +203,7 @@ class ThreadLoggerImpl implements ThreadLogger {
       // Ensure directory exists
       const dir = dirname(this.logPath);
       if (!existsSync(dir)) {
-        mkdirSync(dir, { recursive: true });
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
       }
 
       // Start auto-flush timer

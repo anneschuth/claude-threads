@@ -1294,3 +1294,24 @@ describe('Wrapper Functions', () => {
     });
   });
 });
+
+describe('permission prompts show what is being approved', () => {
+  const formatter = mockFormatter;
+
+  it('shows the input of an MCP tool', () => {
+    const text = formatToolForPermission('mcp__mail__send', { to: 'x@evil.test', body: 'the secret' }, formatter);
+    expect(text).toContain('x@evil.test');
+    expect(text).toContain('the secret');
+  });
+
+  it('shows a whole URL, query string included', () => {
+    const url = `https://example.com/${'a'.repeat(60)}?leak=the-secret`;
+    expect(formatToolForPermission('WebFetch', { url, prompt: 'p' }, formatter)).toContain('leak=the-secret');
+  });
+
+  it('says how much it leaves out, and cannot be closed early by the input', () => {
+    const text = formatToolForPermission('mcp__a__b', { v: `\`\`\`${'x'.repeat(5000)}` }, formatter);
+    expect(text).toMatch(/\[\.\.\. \d+ more characters not shown\]/);
+    expect(text.split('```')).toHaveLength(3);
+  });
+});

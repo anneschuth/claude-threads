@@ -2,6 +2,7 @@ import { ChildProcess } from 'child_process';
 import { BOT_MCP_SERVER_NAME, isRemoteMcpServer, type McpServerConfig } from '../config/types.js';
 import { crossSpawn } from '../utils/spawn.js';
 import { EventEmitter } from 'events';
+import { randomUUID } from 'crypto';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { existsSync, readFileSync, watchFile, unwatchFile, unlinkSync, statSync, readdirSync, writeFileSync, realpathSync } from 'fs';
@@ -410,8 +411,10 @@ export function materializeMcpConfig(
     return { mode: 'inline', value: JSON.stringify(config) };
   }
   const dir = opts.tmpDirOverride ?? tmpdir();
-  const path = join(dir, `claude-threads-mcp-${sessionId ?? process.pid}-${Date.now()}.json`);
-  writeFileSync(path, JSON.stringify(config), { mode: 0o600 });
+  const path = join(dir, `claude-threads-mcp-${sessionId ?? process.pid}-${randomUUID()}.json`);
+  // 'wx': the file holds the bot token, so never write through a file or link
+  // that somebody else put there first.
+  writeFileSync(path, JSON.stringify(config), { mode: 0o600, flag: 'wx' });
   return { mode: 'file', path };
 }
 

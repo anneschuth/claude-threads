@@ -223,6 +223,15 @@ describe('running out', () => {
     await received('second message');
   });
 
+  test("an invited guest's @path is not expanded, the owner's is", async () => {
+    const s = setup({ sessionBudgetUsd: 5 }, record({ sessionAllowedUsers: ['anne', 'guest'] }));
+    const session = await resumed(s);
+    await lifecycle.sendFollowUp(session, 'guest says @/etc/hostname', undefined, s.ctx, 'guest');
+    await received('guest says \u200B@/etc/hostname');
+    await lifecycle.sendFollowUp(session, 'owner says @/etc/hostname', undefined, s.ctx, 'anne');
+    await received('owner says @/etc/hostname');
+  });
+
   test('a message from someone who is not allowed grants nothing', async () => {
     const s = setup({ sessionBudgetUsd: 5 }, record());
     const session = await resumed(s);

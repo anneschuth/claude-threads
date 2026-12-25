@@ -26,7 +26,7 @@ Uploads a file from the session working directory into the thread. Use it when t
 | `path` | string | Absolute path of a file inside the session working directory. |
 | `caption` | string (optional) | Message body shown alongside the file. |
 
-**Guardrail:** The path is validated to be absolute and inside the session working directory; anything outside is rejected. Uploads are capped at `outboundFiles.maxBytes` (default 100 MB), and the tool errors out when `outboundFiles.enabled` is `false`.
+**Guardrail:** The path is validated to be absolute and inside the session working directory; anything outside is rejected. Well-known credential files in the home directory (such as `~/.ssh` and the bot's own config) are rejected too. Uploads are capped at `outboundFiles.maxBytes` (default 100 MB), and the tool errors out when `outboundFiles.enabled` is `false`.
 
 ## read_post
 
