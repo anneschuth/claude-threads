@@ -123,7 +123,7 @@ Invariants:
 - A token never appears in a report, an argument or an error message.
 - Setup never writes an empty `allowedUsers` or `bypass`. A name found by display name is confirmed by username first, because anyone can pick a display name.
 - `ready` means Claude answered an attended turn, not that a process runs.
-- `tests/service-e2e` installs a real service and only runs with `SERVICE_E2E=1` (CI does, on Linux and macOS).
+- `tests/service-e2e` installs a real service and only runs with `SERVICE_E2E=1` (CI does, on Linux and macOS). A macOS job that is cancelled after 15 minutes never got a runner from GitHub: rerun it.
 
 ### Claude accounts
 
