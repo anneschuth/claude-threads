@@ -135,20 +135,6 @@ describe('MessageApprovalExecutor', () => {
   });
 
   describe('State Management', () => {
-    it('clears pending message approval', () => {
-      const approval: PendingMessageApproval = {
-        postId: 'post-123',
-        fromUser: 'unauthorized-user',
-        originalMessage: 'Hello world',
-      };
-
-      executor.setPendingMessageApproval(approval);
-      expect(executor.hasPendingMessageApproval()).toBe(true);
-
-      executor.clearPendingMessageApproval();
-      expect(executor.hasPendingMessageApproval()).toBe(false);
-    });
-
     it('resets state correctly', () => {
       const approval: PendingMessageApproval = {
         postId: 'post-123',
@@ -161,21 +147,6 @@ describe('MessageApprovalExecutor', () => {
 
       executor.reset();
       expect(executor.hasPendingMessageApproval()).toBe(false);
-    });
-
-    it('hydrates state from persisted data', () => {
-      const persisted = {
-        pendingMessageApproval: {
-          postId: 'post-456',
-          fromUser: 'persisted-user',
-          originalMessage: 'Persisted message',
-        },
-      };
-
-      executor.hydrateState(persisted);
-
-      expect(executor.hasPendingMessageApproval()).toBe(true);
-      expect(executor.getPendingMessageApproval()?.fromUser).toBe('persisted-user');
     });
   });
 

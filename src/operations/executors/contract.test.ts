@@ -23,7 +23,6 @@ import { PromptExecutor } from './prompt.js';
 import { BugReportExecutor } from './bug-report.js';
 import { SubagentExecutor } from './subagent.js';
 import { SystemExecutor } from './system.js';
-import { WorktreePromptExecutor } from './worktree-prompt.js';
 
 function makeBaseOptions(): ExecutorOptions {
   return {
@@ -54,7 +53,6 @@ const CASES: ExecutorCase[] = [
   { name: 'BugReportExecutor',         create: () => new BugReportExecutor(makeBaseOptions()),         expectsHandleReaction: true,  expectsSerialize: false },
   { name: 'SubagentExecutor',          create: () => new SubagentExecutor(makeBaseOptions()),          expectsHandleReaction: true,  expectsSerialize: false },
   { name: 'SystemExecutor',            create: () => new SystemExecutor(makeBaseOptions()),            expectsHandleReaction: false, expectsSerialize: false },
-  { name: 'WorktreePromptExecutor',    create: () => new WorktreePromptExecutor(makeBaseOptions()),    expectsHandleReaction: true,  expectsSerialize: false },
 ];
 
 describe('Executor contract', () => {

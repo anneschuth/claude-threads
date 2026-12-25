@@ -5,7 +5,7 @@ import { EventEmitter } from 'events';
 import { randomUUID } from 'crypto';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
-import { existsSync, readFileSync, watchFile, unwatchFile, unlinkSync, statSync, readdirSync, writeFileSync, realpathSync } from 'fs';
+import { existsSync, readFileSync, unlinkSync, statSync, readdirSync, writeFileSync, realpathSync } from 'fs';
 import { isDangerouslyWide } from '../mcp/path-validator.js';
 import { tmpdir, homedir } from 'os';
 import { join } from 'path';
@@ -755,36 +755,10 @@ export class ClaudeCli extends EventEmitter {
   }
 
   /**
-   * Start watching the status file for changes.
-   * Emits 'status' event when new data is available.
+   * Remove the status file.
    */
-  startStatusWatch(): void {
-    if (!this.statusFilePath) {
-      this.log.debug('No status file path, skipping status watch');
-      return;
-    }
-
-    this.log.debug(`Starting status watch: ${this.statusFilePath}`);
-
-    const checkStatus = () => {
-      const data = this.getStatusData();
-      if (data && data.timestamp !== this.lastStatusData?.timestamp) {
-        this.lastStatusData = data;
-        this.emit('status', data);
-      }
-    };
-
-    // Watch for file changes
-    watchFile(this.statusFilePath, { interval: 1000 }, checkStatus);
-  }
-
-  /**
-   * Stop watching the status file and clean up.
-   */
-  stopStatusWatch(): void {
+  private removeStatusFile(): void {
     if (this.statusFilePath) {
-      unwatchFile(this.statusFilePath);
-      // Clean up temp file
       try {
         if (existsSync(this.statusFilePath)) {
           unlinkSync(this.statusFilePath);
@@ -978,25 +952,6 @@ export class ClaudeCli extends EventEmitter {
     this.process.stdin.write(msg);
   }
 
-  // Send a tool result response
-  sendToolResult(toolUseId: string, content: unknown): void {
-    if (!this.process?.stdin) throw new Error('Not running');
-
-    const msg = JSON.stringify({
-      type: 'user',
-      message: {
-        role: 'user',
-        content: [{
-          type: 'tool_result',
-          tool_use_id: toolUseId,
-          content: typeof content === 'string' ? content : JSON.stringify(content)
-        }]
-      }
-    }) + '\n';
-    this.log.debug(`Sending tool_result for ${toolUseId}`);
-    this.process.stdin.write(msg);
-  }
-
   private parseOutput(data: string): void {
     this.buffer += data;
     const lines = this.buffer.split('\n');
@@ -1164,7 +1119,7 @@ export class ClaudeCli extends EventEmitter {
    * Returns a Promise that resolves when the process has exited.
    */
   kill(): Promise<void> {
-    this.stopStatusWatch();
+    this.removeStatusFile();
     if (!this.process) {
       this.log.debug('Kill called but process not running');
       return Promise.resolve();

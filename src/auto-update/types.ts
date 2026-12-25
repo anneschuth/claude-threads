@@ -174,9 +174,6 @@ export interface UpdateState {
 
   /** Installation error message (if failed) */
   errorMessage?: string;
-
-  /** Ask mode: threads that have approved (threadId -> boolean) */
-  askApprovals?: Map<string, boolean>;
 }
 
 // =============================================================================

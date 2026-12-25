@@ -121,15 +121,6 @@ export class ToolFormatterRegistry implements ToolFormatterRegistryInterface {
   hasFormatter(toolName: string): boolean {
     return this.findFormatter(toolName) !== undefined;
   }
-
-  /**
-   * Clear all registered formatters.
-   * Useful for testing.
-   */
-  clear(): void {
-    this.exactMatchers.clear();
-    this.wildcardMatchers = [];
-  }
 }
 
 // ---------------------------------------------------------------------------

@@ -11,7 +11,7 @@ import type { ThreadMessage, PlatformFile } from '../../platform/index.js';
 import type { PendingContextPrompt as ExecutorPendingContextPrompt, ContextPromptFile } from '../executors/types.js';
 import { postSkippedFilesFeedback, postTranscriptFeedback, type BuiltMessageContent } from '../streaming/handler.js';
 import { formatUserTurn, shouldAttributeSession } from '../user-attribution/index.js';
-import { NUMBER_EMOJIS, DENIAL_EMOJIS, getNumberEmojiIndex, isDenialEmoji } from '../../utils/emoji.js';
+import { NUMBER_EMOJIS, DENIAL_EMOJIS } from '../../utils/emoji.js';
 import { withErrorHandling } from '../../utils/error-handler/index.js';
 import { updateLastMessage } from '../post-helpers/index.js';
 import { createLogger } from '../../utils/logger.js';
@@ -259,37 +259,6 @@ export async function postContextPrompt(
     timeoutId,
     availableOptions,
   };
-}
-
-/**
- * Handle a reaction on the context prompt.
- * Returns the number of messages to include, or null if not a valid reaction.
- * Returns 0 for "no context" selection.
- *
- * @param emojiName - The emoji that was reacted with
- * @param availableOptions - The options that were shown in the prompt
- */
-export function getContextSelectionFromReaction(
-  emojiName: string,
-  availableOptions: number[]
-): number | null {
-  // Check for number emoji (1, 2, 3)
-  const numberIndex = getNumberEmojiIndex(emojiName);
-  if (numberIndex >= 0 && numberIndex < availableOptions.length) {
-    return availableOptions[numberIndex];
-  }
-
-  // Check for "no context" / denial emoji
-  if (isDenialEmoji(emojiName)) {
-    return 0;
-  }
-
-  // Also accept 'x' emoji as "no context"
-  if (emojiName === 'x') {
-    return 0;
-  }
-
-  return null; // Not a valid context selection reaction
 }
 
 /**

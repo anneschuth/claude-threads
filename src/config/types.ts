@@ -2,12 +2,12 @@
  * Configuration type definitions for claude-threads
  */
 
-import type { AutoUpdateConfig, AutoRestartMode, ScheduledWindow } from '../auto-update/types.js';
+import type { AutoUpdateConfig } from '../auto-update/types.js';
 import type { TranscriptionConfig } from '../transcription/types.js';
 import type { DirectChannelModeConfig, ApprovalsMode, ResumeByMode } from '../platform/utils.js';
 
 // Re-export auto-update types for convenience
-export type { AutoUpdateConfig, AutoRestartMode, ScheduledWindow };
+export type { AutoUpdateConfig };
 
 // =============================================================================
 // Types

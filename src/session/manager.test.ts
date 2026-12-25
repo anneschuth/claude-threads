@@ -4,6 +4,8 @@
 
 import { describe, test, expect, beforeEach, mock } from 'bun:test';
 import { SessionManager } from './manager.js';
+import type { SessionContext } from '../operations/session-context/index.js';
+import { MEMORY_DISABLED } from '../config/index.js';
 import type { PlatformClient, PlatformPost } from '../platform/index.js';
 import { createMockFormatter } from '../test-utils/mock-formatter.js';
 import { setLogHandler } from '../utils/logger.js';
@@ -173,6 +175,15 @@ describe('SessionManager', () => {
   });
 
   describe('addPlatform / removePlatform', () => {
+    test('keeps a removed platform on its own settings, not on the more permissive defaults', () => {
+      const removed = createMockPlatform('removed');
+      manager.addPlatform('removed', removed as unknown as PlatformClient, { memory: MEMORY_DISABLED, watchesEnabled: false });
+      manager.removePlatform('removed');
+      const { ops } = (manager as unknown as { getContext(): SessionContext }).getContext();
+      expect(ops.getPlatformMemoryConfig('removed').enabled).toBe(false);
+      expect(ops.isWatchesEnabled('removed')).toBe(false);
+    });
+
     test('adds platform and registers event handlers', () => {
       const newPlatform = createMockPlatform('new-platform');
       manager.addPlatform('new-platform', newPlatform as unknown as PlatformClient);

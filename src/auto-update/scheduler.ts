@@ -53,7 +53,6 @@ export class UpdateScheduler extends EventEmitter {
   private scheduledRestartAt: Date | null = null;
 
   // Ask mode state
-  private askApprovals: Map<string, boolean> = new Map();
   private askStartTime: Date | null = null;
 
   constructor(
@@ -87,21 +86,6 @@ export class UpdateScheduler extends EventEmitter {
   }
 
   /**
-   * Cancel a scheduled update.
-   */
-  cancelSchedule(): void {
-    this.stopChecking();
-    this.stopCountdown();
-    this.stopDeferTimer();
-    this.pendingUpdate = null;
-    this.idleStartTime = null;
-    this.scheduledRestartAt = null;
-    this.askApprovals.clear();
-    this.askStartTime = null;
-    log.debug('Update schedule cancelled');
-  }
-
-  /**
    * Defer the update by a specified number of minutes.
    */
   deferUpdate(minutes: number): Date {
@@ -115,7 +99,6 @@ export class UpdateScheduler extends EventEmitter {
     this.idleStartTime = null;
     // Ask again after the deferral instead of re-reading the old votes,
     // which would defer again straight away on a majority denial.
-    this.askApprovals.clear();
     this.askStartTime = null;
     if (this.pendingUpdate) {
       this.deferTimer = setTimeout(() => {
@@ -126,16 +109,6 @@ export class UpdateScheduler extends EventEmitter {
     this.emit('deferred', deferUntil);
     log.info(`Update deferred until ${deferUntil.toLocaleTimeString()}`);
     return deferUntil;
-  }
-
-  /**
-   * Record an approval/denial from a thread (for 'ask' mode).
-   */
-  recordAskResponse(threadId: string, approved: boolean): void {
-    this.askApprovals.set(threadId, approved);
-    log.debug(`Thread ${threadId.substring(0, 8)} ${approved ? 'approved' : 'denied'} update`);
-    // Check condition immediately after recording
-    this.checkAskCondition();
   }
 
   /**
@@ -150,13 +123,6 @@ export class UpdateScheduler extends EventEmitter {
    */
   getPendingUpdate(): UpdateInfo | null {
     return this.pendingUpdate;
-  }
-
-  /**
-   * Update configuration.
-   */
-  updateConfig(config: AutoUpdateConfig): void {
-    this.config = config;
   }
 
   /**
@@ -305,28 +271,6 @@ export class UpdateScheduler extends EventEmitter {
       return;
     }
 
-    // Check if we have majority approval
-    let approvals = 0;
-    let denials = 0;
-    for (const approved of this.askApprovals.values()) {
-      if (approved) approvals++;
-      else denials++;
-    }
-
-    // Majority approval
-    if (approvals > threadIds.length / 2) {
-      log.info(`Majority approved (${approvals}/${threadIds.length}), triggering update`);
-      this.triggerCountdown();
-      return;
-    }
-
-    // Majority denial
-    if (denials > threadIds.length / 2) {
-      log.info(`Majority denied (${denials}/${threadIds.length}), deferring update`);
-      this.deferUpdate(60); // Defer for 1 hour
-      return;
-    }
-
     // Check for timeout
     if (this.askStartTime) {
       const elapsedMs = Date.now() - this.askStartTime.getTime();
@@ -346,7 +290,7 @@ export class UpdateScheduler extends EventEmitter {
 
     // A countdown is already running: starting another would orphan its
     // interval, which then fires 'ready' every second forever (#601).
-    // A deferral holds off every trigger, including late ask votes.
+    // A deferral holds off every trigger, including an ask timeout.
     if (this.countdownTimer || this.deferTimer) return;
 
     // Start 60-second countdown

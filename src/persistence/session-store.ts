@@ -515,17 +515,6 @@ export class SessionStore {
   }
 
   /**
-   * Check if a specific platform is enabled
-   * @param platformId - Platform instance ID
-   * @returns true if enabled or not set (defaults to enabled), false if explicitly disabled
-   */
-  isPlatformEnabled(platformId: string): boolean {
-    const data = this.loadRaw();
-    // Default to true if not set
-    return data.platformEnabledState?.[platformId] ?? true;
-  }
-
-  /**
    * Set the enabled state for a platform
    * @param platformId - Platform instance ID
    * @param enabled - Whether the platform is enabled

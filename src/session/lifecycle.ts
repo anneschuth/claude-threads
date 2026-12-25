@@ -265,7 +265,7 @@ function mutablePostIndex(ctx: SessionContext): Map<string, string> {
 }
 
 /**
- * Clean up session timers (updateTimer, typingTimer, statusBarTimer).
+ * Clean up session timers (typingTimer, statusBarTimer).
  * Call this before removing a session from the map.
  */
 function cleanupSessionTimers(session: Session): void {
@@ -1719,33 +1719,6 @@ async function resumeSessionImpl(
   // calls hit an empty tracker and render "Task #N" placeholders instead of
   // real subjects (absent on pre-1.24.1 persisted data → starts empty).
   session.messageManager.restoreTaskTracker(state.taskTrackerState);
-
-  // Hydrate MessageManager with persisted interactive state (if any)
-  // Note: These fields may not exist in older persisted sessions
-  const persistedWithInteractive = state as PersistedSession & {
-    pendingQuestionSet?: {
-      toolUseId: string;
-      currentIndex: number;
-      currentPostId: string | null;
-      questions: Array<{
-        header: string;
-        question: string;
-        options: Array<{ label: string; description: string }>;
-        answer: string | null;
-      }>;
-    } | null;
-    pendingApproval?: {
-      postId: string;
-      type: 'plan' | 'action';
-      toolUseId: string;
-    } | null;
-  };
-  if (persistedWithInteractive.pendingQuestionSet || persistedWithInteractive.pendingApproval) {
-    session.messageManager.hydrateInteractiveState({
-      pendingQuestionSet: persistedWithInteractive.pendingQuestionSet,
-      pendingApproval: persistedWithInteractive.pendingApproval,
-    });
-  }
 
   // Log session resume
   if (resumedBy) session.lastActorUsername = resumedBy;

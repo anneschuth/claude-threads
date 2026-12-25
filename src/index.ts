@@ -10,17 +10,10 @@ import {
   loadConfigWithMigration,
   configExists as checkConfigExists,
   resolvePermissionMode,
-  resolvePresentationOverhead,
-  resolveLifecycleDelivery,
   presentationOverridesAgainstPreset,
-  resolveMemoryConfig,
   resolveAuditLogEnabled,
-  resolveRoutinesEnabled,
-  resolveWatchesEnabled,
-  resolvePullRequestsEnabled,
   resolveBugReportsEnabled,
   resolveBugReportRepo,
-  resolveTranscriptionEnabled,
   isOverheadVisibility,
   OVERHEAD_VISIBILITY_VALUES,
   type MattermostPlatformConfig,
@@ -29,11 +22,10 @@ import {
   type PermissionMode,
   type OverheadVisibility,
   resolvePlatformMcpPosture,
-  resolveToolActivity,
-  resolveTurnMarker,
 } from './config/index.js';
 import { resolveAllowedUsers, resolveBotWorkingDir, configFromCliArgs } from './config/startup.js';
 import type { CliArgs } from './config/index.js';
+import { resolveDmSettings, resolvePlatformSettings } from './config/platform-settings.js';
 import { runOnboarding } from './onboarding.js';
 import { isSetupCommand, recordConnected, runSetupCommand, SETUP_HELP } from './setup/index.js';
 import { MattermostClient, SlackClient, type PlatformClient, type PlatformPost, type PlatformUser } from './platform/index.js';
@@ -903,47 +895,7 @@ async function startWithoutDaemon() {
       ui.addLog({ level: 'error', component: 'init', message: problem });
     }
 
-    // Register with session manager (passes per-platform overhead visibility)
-    session.addPlatform(platformConfig.id, client, {
-      overhead: {
-        ...resolvePresentationOverhead(platformConfig, `platforms[${platformConfig.id}]`),
-        lifecycleDelivery: resolveLifecycleDelivery(
-          platformConfig.lifecycleDelivery,
-          `platforms[${platformConfig.id}].lifecycleDelivery`,
-        ),
-        turnMarker: resolveTurnMarker(
-          platformConfig.turnMarker,
-          platformConfig.turnMarkerEmoji,
-          platformConfig.type,
-          `platforms[${platformConfig.id}]`,
-        ),
-        tools: resolveToolActivity(
-          platformConfig.toolActivity,
-          platformConfig.toolDetails,
-          `platforms[${platformConfig.id}]`,
-        ),
-      },
-      memory: resolveMemoryConfig(
-        platformConfig.memory,
-        `platforms[${platformConfig.id}].memory`,
-      ),
-      routinesEnabled: resolveRoutinesEnabled(
-        platformConfig.routines,
-        `platforms[${platformConfig.id}].routines`,
-      ),
-      watchesEnabled: resolveWatchesEnabled(
-        platformConfig.watches,
-        `platforms[${platformConfig.id}].watches`,
-      ),
-      pullRequestsEnabled: resolvePullRequestsEnabled(
-        platformConfig.pullRequests,
-        `platforms[${platformConfig.id}].pullRequests`,
-      ),
-      transcriptionEnabled: resolveTranscriptionEnabled(
-        platformConfig.transcription,
-        `platforms[${platformConfig.id}].transcription`,
-      ),
-    });
+    session.addPlatform(platformConfig.id, client, resolvePlatformSettings(platformConfig, `platforms[${platformConfig.id}]`));
 
     // Wire up platform events
     wirePlatformEvents(platformConfig.id, client, session, ui, platformConfig.directChannelMode);
@@ -970,53 +922,7 @@ async function startWithoutDaemon() {
         enabled: true,
       });
       configureAuditLog(dmConfig.id, resolveAuditLogEnabled(dmConfig.auditLog, `dm[${dmConfig.id}].auditLog`));
-      // The derived config spreads the parent's fields, so memory/routines/
-      // watches settings MUST travel too: omitting them made addPlatform
-      // fall back to its fully-enabled defaults — a parent with
-      // `memory: false` (privacy) would still get end-of-session
-      // distillation on private DM conversations.
-      session.addPlatform(dmConfig.id, dmClient, {
-        overhead: {
-          // `addPlatform` takes a Partial<PlatformOverhead>, so the compiler
-          // still does not force this site to be complete: a field added to
-          // PlatformOverhead later and forgotten here silently falls back to
-          // its default. Resolving all three in one call closes that for the
-          // presentation fields: an omitted `lifecycle` used to reset DM
-          // channels to `full`, which are exactly the assistant-style channels
-          // #505 is about. A DM never carries a channel sticky, so that one
-          // stays pinned regardless of the preset.
-          ...resolvePresentationOverhead(dmConfig, `dm[${dmConfig.id}]`),
-          stickyMessage: 'hidden',
-          lifecycleDelivery: resolveLifecycleDelivery(dmConfig.lifecycleDelivery, `dm[${dmConfig.id}].lifecycleDelivery`),
-          // A derived DM config spreads its parent, so the parent's tool
-          // settings carry over unless the DM entry overrides them.
-          tools: resolveToolActivity(dmConfig.toolActivity, dmConfig.toolDetails, `dm[${dmConfig.id}]`),
-          // A derived DM config spreads its parent, so the parent's marker carries over.
-          turnMarker: resolveTurnMarker(dmConfig.turnMarker, dmConfig.turnMarkerEmoji, dmConfig.type, `dm[${dmConfig.id}]`),
-        },
-        memory: resolveMemoryConfig(
-          dmConfig.memory,
-          `dm[${dmConfig.id}].memory`,
-        ),
-        routinesEnabled: resolveRoutinesEnabled(
-          dmConfig.routines,
-          `dm[${dmConfig.id}].routines`,
-        ),
-        watchesEnabled: resolveWatchesEnabled(
-          dmConfig.watches,
-          `dm[${dmConfig.id}].watches`,
-        ),
-        pullRequestsEnabled: resolvePullRequestsEnabled(
-          dmConfig.pullRequests,
-          `dm[${dmConfig.id}].pullRequests`,
-        ),
-        // A derived DM instance inherits the parent's setting: the consent
-        // that matters was given when the parent channel was configured.
-        transcriptionEnabled: resolveTranscriptionEnabled(
-          dmConfig.transcription,
-          `dm[${dmConfig.id}].transcription`,
-        ),
-      });
+      session.addPlatform(dmConfig.id, dmClient, resolveDmSettings(dmConfig, `dm[${dmConfig.id}]`));
       wirePlatformEvents(dmConfig.id, dmClient, session, ui, dmConfig.directChannelMode);
       return dmClient;
     },

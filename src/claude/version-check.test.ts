@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, spyOn } from 'bun:test';
 import * as childProcess from 'child_process';
 import {
-  isVersionCompatible,
   classifyClaudeVersion,
   CLAUDE_CLI_MIN_VERSION,
   CLAUDE_CLI_VERIFIED_RANGE,
@@ -51,34 +50,6 @@ describe('version-check', () => {
     it('classifies unparseable versions as incompatible', () => {
       expect(classifyClaudeVersion('')).toBe('incompatible');
       expect(classifyClaudeVersion('invalid')).toBe('incompatible');
-    });
-  });
-
-  describe('isVersionCompatible', () => {
-    it('returns true for verified versions', () => {
-      expect(isVersionCompatible('2.0.74')).toBe(true);
-      expect(isVersionCompatible('2.0.75')).toBe(true);
-      expect(isVersionCompatible('2.0.76')).toBe(true);
-      expect(isVersionCompatible('2.1.0')).toBe(true);
-      expect(isVersionCompatible('2.1.1')).toBe(true);
-      expect(isVersionCompatible('2.1.2')).toBe(true);
-      expect(isVersionCompatible('2.1.99')).toBe(true);
-    });
-
-    it('returns true for untested same-major versions (they run with a warning)', () => {
-      expect(isVersionCompatible('2.2.0')).toBe(true);
-      expect(isVersionCompatible('2.5.0')).toBe(true);
-    });
-
-    it('returns false below the floor and on new majors', () => {
-      expect(isVersionCompatible('2.0.73')).toBe(false);
-      expect(isVersionCompatible('3.0.0')).toBe(false);
-      expect(isVersionCompatible('1.0.17')).toBe(false);
-    });
-
-    it('handles invalid version strings', () => {
-      expect(isVersionCompatible('')).toBe(false);
-      expect(isVersionCompatible('invalid')).toBe(false);
     });
   });
 

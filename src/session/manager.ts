@@ -19,7 +19,8 @@ import type { PlatformClient, PlatformUser, PlatformPost, PlatformFile } from '.
 import { SessionStore, PersistedSession, PersistedContextPrompt } from '../persistence/session-store.js';
 import type { PersistedTrackedTask } from '../operations/task-tracker.js';
 import { GitHubEmailsStore } from '../persistence/github-emails-store.js';
-import { WorktreeMode, type LimitsConfig, type ResolvedLimits, type ClaudeAccount, type UsageConfig, type PermissionMode, type OverheadVisibility, type PlatformOverhead, type ResolvedMemoryConfig, DEFAULT_OVERHEAD_VISIBILITY, DEFAULT_LIFECYCLE_DELIVERY, DEFAULT_TURN_MARKER, DEFAULT_MEMORY_CONFIG, DEFAULT_TOOL_ACTIVITY, DEFAULT_BUG_REPORT_REPO, resolveLimits, effectivePermissionMode } from '../config/index.js';
+import { WorktreeMode, type LimitsConfig, type ResolvedLimits, type ClaudeAccount, type UsageConfig, type PermissionMode, type OverheadVisibility, type PlatformOverhead, DEFAULT_BUG_REPORT_REPO, resolveLimits, effectivePermissionMode } from '../config/index.js';
+import { DEFAULT_PLATFORM_SETTINGS, type PlatformSettings } from '../config/platform-settings.js';
 import { MemoryStore } from '../memory/store.js';
 import { RoutinesStore, type Routine, type RoutineFireOutcome } from '../persistence/routines-store.js';
 import { WatchesStore } from '../persistence/watches-store.js';
@@ -158,20 +159,9 @@ export class SessionManager extends EventEmitter {
   private customDescription?: string;
   private customFooter?: string;
 
-  // Per-platform overhead visibility (sessionHeader / stickyMessage modes)
-  private platformOverhead: Map<string, PlatformOverhead> = new Map();
-
-  // Per-platform resolved memory settings (default: fully enabled)
-  private platformMemory: Map<string, ResolvedMemoryConfig> = new Map();
-
-  // Per-platform routines toggle (default: enabled)
-  private platformRoutines: Map<string, boolean> = new Map();
-
-  // Per-platform watches toggle (default: enabled)
-  private platformWatches: Map<string, boolean> = new Map();
-
-  // Per-platform pull request following toggle (default: enabled)
-  private platformPullRequests: Map<string, boolean> = new Map();
+  // Resolved per-platform settings. Kept when a platform is removed: work that
+  // is still finishing must not fall back to the defaults, which allow more.
+  private platformSettings: Map<string, PlatformSettings> = new Map();
 
   // Auto-update manager (set via setAutoUpdateManager)
   private autoUpdateManager: commands.AutoUpdateManagerInterface | null = null;
@@ -255,7 +245,7 @@ export class SessionManager extends EventEmitter {
     this.routineScheduler = new RoutineScheduler({
       store: this.routinesStore,
       listPlatformIds: () => Array.from(this.platforms.keys()),
-      isRoutinesEnabled: (pid) => this.platformRoutines.get(pid) ?? true,
+      isRoutinesEnabled: (pid) => this.settingsFor(pid).routinesEnabled,
       fireRoutine: (pid, routine) => fireRoutine(routine, pid, this.getContext()),
       notifyDisabled: async (pid, routine, reason) => {
         const platform = this.platforms.get(pid);
@@ -270,13 +260,13 @@ export class SessionManager extends EventEmitter {
 
     this.pullRequestFollower = new PullRequestFollower({
       store: this.pullRequestsStore,
-      isEnabled: (pid) => this.platformPullRequests.get(pid) ?? true,
+      isEnabled: (pid) => this.settingsFor(pid).pullRequestsEnabled,
       getContext: () => this.getContext(),
     });
 
     this.watchEvaluator = new WatchEvaluator({
       store: this.watchesStore,
-      isWatchesEnabled: (pid) => this.platformWatches.get(pid) ?? true,
+      isWatchesEnabled: (pid) => this.settingsFor(pid).watchesEnabled,
       fireWatch: (pid, watch, post, author, matched) =>
         fireWatch(watch, pid, post, author, this.getContext(), matched),
       skipReason: () => unattendedUsageReason(this.getContext()),
@@ -301,32 +291,14 @@ export class SessionManager extends EventEmitter {
   addPlatform(
     platformId: string,
     client: PlatformClient,
-    // A keyed options object, not positional params: the tail used to be
-    // two adjacent optional booleans, and a transposed call site would have
-    // silently enabled the wrong feature per platform.
-    options?: {
-      overhead?: Partial<PlatformOverhead>;
-      memory?: ResolvedMemoryConfig;
-      routinesEnabled?: boolean;
-      watchesEnabled?: boolean;
-      pullRequestsEnabled?: boolean;
-      transcriptionEnabled?: boolean;
-    },
+    settings: Partial<Omit<PlatformSettings, 'overhead'>> & { overhead?: Partial<PlatformOverhead> } = {},
   ): void {
     this.platforms.set(platformId, client);
-    this.platformOverhead.set(platformId, {
-      sessionHeader: options?.overhead?.sessionHeader ?? DEFAULT_OVERHEAD_VISIBILITY,
-      stickyMessage: options?.overhead?.stickyMessage ?? DEFAULT_OVERHEAD_VISIBILITY,
-      lifecycle: options?.overhead?.lifecycle ?? DEFAULT_OVERHEAD_VISIBILITY,
-      lifecycleDelivery: options?.overhead?.lifecycleDelivery ?? DEFAULT_LIFECYCLE_DELIVERY,
-      turnMarker: options?.overhead?.turnMarker ?? DEFAULT_TURN_MARKER,
-      tools: options?.overhead?.tools ?? DEFAULT_TOOL_ACTIVITY,
+    this.platformSettings.set(platformId, {
+      ...DEFAULT_PLATFORM_SETTINGS,
+      ...settings,
+      overhead: { ...DEFAULT_PLATFORM_SETTINGS.overhead, ...settings.overhead },
     });
-    this.platformMemory.set(platformId, options?.memory ?? DEFAULT_MEMORY_CONFIG);
-    this.platformRoutines.set(platformId, options?.routinesEnabled ?? true);
-    this.platformWatches.set(platformId, options?.watchesEnabled ?? true);
-    this.platformPullRequests.set(platformId, options?.pullRequestsEnabled ?? true);
-    this.platformTranscription.set(platformId, options?.transcriptionEnabled ?? true);
     client.on('message', (post, user) => this.handleMessage(platformId, post, user));
     client.on('thread_post', (postId, threadId) => this.noteThreadPost(platformId, postId, threadId));
     client.on('reaction', (reaction, user) => {
@@ -344,7 +316,7 @@ export class SessionManager extends EventEmitter {
     // nothing (the hidden-mode short-circuit in updateStickyMessageImpl would
     // bail anyway, but markNeedsBump leaves stale state otherwise).
     client.on('channel_post', () => {
-      if (this.platformOverhead.get(platformId)?.stickyMessage === 'hidden') {
+      if (this.settingsFor(platformId).overhead.stickyMessage === 'hidden') {
         return;
       }
       stickyMessage.markNeedsBump(platformId);
@@ -353,13 +325,12 @@ export class SessionManager extends EventEmitter {
     log.info(`📡 Platform "${platformId}" registered`);
   }
 
+  private settingsFor(platformId: string): PlatformSettings {
+    return this.platformSettings.get(platformId) ?? DEFAULT_PLATFORM_SETTINGS;
+  }
+
   removePlatform(platformId: string): void {
     this.platforms.delete(platformId);
-    this.platformOverhead.delete(platformId);
-    this.platformMemory.delete(platformId);
-    this.platformRoutines.delete(platformId);
-    this.platformWatches.delete(platformId);
-    this.platformPullRequests.delete(platformId);
     stickyMessage.clearHiddenCleanupTracking(platformId);
   }
 
@@ -540,24 +511,17 @@ export class SessionManager extends EventEmitter {
       markClaudeAccountCooling: (id, untilMs) => this.accountPool.markCooling(id, untilMs),
       getClaudeAccountPoolStatus: () => this.accountPool.status(),
 
-      getPlatformOverhead: (pid) => this.platformOverhead.get(pid) ?? {
-        sessionHeader: DEFAULT_OVERHEAD_VISIBILITY,
-        stickyMessage: DEFAULT_OVERHEAD_VISIBILITY,
-        lifecycle: DEFAULT_OVERHEAD_VISIBILITY,
-        lifecycleDelivery: DEFAULT_LIFECYCLE_DELIVERY,
-        turnMarker: DEFAULT_TURN_MARKER,
-        tools: DEFAULT_TOOL_ACTIVITY,
-      },
+      getPlatformOverhead: (pid) => this.settingsFor(pid).overhead,
 
-      getPlatformMemoryConfig: (pid) => this.platformMemory.get(pid) ?? DEFAULT_MEMORY_CONFIG,
+      getPlatformMemoryConfig: (pid) => this.settingsFor(pid).memory,
 
-      isRoutinesEnabled: (pid) => this.platformRoutines.get(pid) ?? true,
+      isRoutinesEnabled: (pid) => this.settingsFor(pid).routinesEnabled,
 
       fireRoutineNow: (pid, routine) => this.fireRoutineNowImpl(pid, routine),
 
-      isWatchesEnabled: (pid) => this.platformWatches.get(pid) ?? true,
+      isWatchesEnabled: (pid) => this.settingsFor(pid).watchesEnabled,
 
-      isPullRequestsEnabled: (pid) => this.platformPullRequests.get(pid) ?? true,
+      isPullRequestsEnabled: (pid) => this.settingsFor(pid).pullRequestsEnabled,
     };
 
     return createSessionContext(config, state, ops);
@@ -943,8 +907,8 @@ export class SessionManager extends EventEmitter {
 
   private async updateStickyMessage(): Promise<void> {
     const overheadByPlatform = new Map<string, OverheadVisibility>();
-    for (const [platformId, overhead] of this.platformOverhead) {
-      overheadByPlatform.set(platformId, overhead.stickyMessage);
+    for (const platformId of this.platforms.keys()) {
+      overheadByPlatform.set(platformId, this.settingsFor(platformId).overhead.stickyMessage);
     }
     await stickyMessage.updateAllStickyMessages(
       this.platforms,
@@ -1016,7 +980,6 @@ export class SessionManager extends EventEmitter {
   /** Set custom description and footer for the sticky channel message. */
   /** Speech-to-text for inbound audio attachments; unset = audio is a plain file. */
   private transcriber?: Transcriber;
-  private platformTranscription: Map<string, boolean> = new Map();
 
   /**
    * The transcriber for one platform, or undefined where the channel opted
@@ -1028,7 +991,7 @@ export class SessionManager extends EventEmitter {
    * and every path that could send a file to the vendor goes through this.
    */
   private transcriberFor(platformId: string): Transcriber | undefined {
-    return this.platformTranscription.get(platformId) === false ? undefined : this.transcriber;
+    return this.settingsFor(platformId).transcriptionEnabled ? this.transcriber : undefined;
   }
 
   setTranscriber(transcriber: Transcriber | undefined): void {
@@ -1115,13 +1078,13 @@ export class SessionManager extends EventEmitter {
           if (post) session.lifecyclePostId = post.id;
         } else if (
           shouldPostLifecycle(
-            this.platformOverhead.get(session.platformId)?.lifecycle ?? DEFAULT_OVERHEAD_VISIBILITY,
+            this.settingsFor(session.platformId).overhead.lifecycle,
             'paused'
           )
         ) {
           const post = await deliverLifecycleNotice(
             session,
-            this.platformOverhead.get(session.platformId)?.lifecycleDelivery ?? DEFAULT_LIFECYCLE_DELIVERY,
+            this.settingsFor(session.platformId).overhead.lifecycleDelivery,
             'paused',
             () => session.platform.createPost(pauseMessage, session.threadId),
             (id) => session.platform.updatePost(id, pauseMessage),
@@ -1578,7 +1541,7 @@ export class SessionManager extends EventEmitter {
    * and a channel with no watches pays nothing.
    */
   async transcribeForWatch(platformId: string, post: PlatformPost): Promise<string> {
-    if (this.platformWatches.get(platformId) === false) return '';
+    if (!this.settingsFor(platformId).watchesEnabled) return '';
 
     // ⚠️ Not just "is the feature on" — is there anything to fire. The flag
     // defaults to enabled, so without this every ignored voice note in every
@@ -2021,14 +1984,14 @@ export class SessionManager extends EventEmitter {
           if (post) session.lifecyclePostId = post.id;
         } else if (
           shouldPostLifecycle(
-            this.platformOverhead.get(session.platformId)?.lifecycle ?? DEFAULT_OVERHEAD_VISIBILITY,
+            this.settingsFor(session.platformId).overhead.lifecycle,
             'shutdown'
           )
         ) {
           // Create new shutdown post and store the ID
           const post = await deliverLifecycleNotice(
             session,
-            this.platformOverhead.get(session.platformId)?.lifecycleDelivery ?? DEFAULT_LIFECYCLE_DELIVERY,
+            this.settingsFor(session.platformId).overhead.lifecycleDelivery,
             'shutdown',
             () => session.platform.createPost(shutdownMessage, session.threadId),
             (id) => session.platform.updatePost(id, shutdownMessage),

@@ -93,25 +93,6 @@ export class PromptExecutor extends BaseExecutor<PromptState> {
     };
   }
 
-  /**
-   * Hydrate state from persisted session data.
-   * Used when resuming a session after bot restart.
-   */
-  hydrateState(persisted: {
-    pendingContextPrompt?: PendingContextPrompt | null;
-    pendingExistingWorktreePrompt?: PendingExistingWorktreePrompt | null;
-    pendingUpdatePrompt?: PendingUpdatePrompt | null;
-  }): void {
-    this.state = {
-      pendingContextPrompt: persisted.pendingContextPrompt ?? null,
-      pendingExistingWorktreePrompt: persisted.pendingExistingWorktreePrompt ?? null,
-      pendingUpdatePrompt: persisted.pendingUpdatePrompt ?? null,
-      // Routine/watch confirmations are transient by design — never restored.
-      pendingRoutinePrompt: null,
-      pendingWatchPrompt: null,
-    };
-  }
-
   // ---------------------------------------------------------------------------
   // Context prompt methods
   // ---------------------------------------------------------------------------
@@ -225,13 +206,6 @@ export class PromptExecutor extends BaseExecutor<PromptState> {
   }
 
   /**
-   * Clear pending existing worktree prompt state.
-   */
-  clearPendingExistingWorktreePrompt(): void {
-    this.state.pendingExistingWorktreePrompt = null;
-  }
-
-  /**
    * Handle an existing worktree prompt reaction.
    * Returns true if the reaction was handled, false otherwise.
    *
@@ -289,13 +263,6 @@ export class PromptExecutor extends BaseExecutor<PromptState> {
    */
   hasPendingUpdatePrompt(): boolean {
     return this.state.pendingUpdatePrompt !== null;
-  }
-
-  /**
-   * Clear pending update prompt state.
-   */
-  clearPendingUpdatePrompt(): void {
-    this.state.pendingUpdatePrompt = null;
   }
 
   /**
