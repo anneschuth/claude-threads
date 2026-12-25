@@ -23,10 +23,13 @@ import { WorktreeMode, type LimitsConfig, type ResolvedLimits, type ClaudeAccoun
 import { MemoryStore } from '../memory/store.js';
 import { RoutinesStore, type Routine, type RoutineFireOutcome } from '../persistence/routines-store.js';
 import { WatchesStore } from '../persistence/watches-store.js';
+import { PullRequestsStore } from '../persistence/pull-requests-store.js';
+import { PullRequestFollower } from '../pull-requests/follower.js';
 import { WatchEvaluator } from '../watches/evaluator.js';
 import { fireWatch } from '../watches/runner.js';
 import { RoutineScheduler } from '../routines/scheduler.js';
 import { fireRoutine } from '../routines/runner.js';
+import { normalizeEmojiName } from '../platform/utils.js';
 import { AccountPool } from '../claude/account-pool.js';
 import { probeAccountUsage } from '../claude/usage-probe.js';
 import { probeClaudeAiConnectors } from '../claude/connector-probe.js';
@@ -140,6 +143,9 @@ export class SessionManager extends EventEmitter {
   // Event triggers (Claude Tag-style proactiveness)
   private watchesStore!: WatchesStore;
   private watchEvaluator: WatchEvaluator | null = null;
+  // Pull requests that sessions opened
+  private pullRequestsStore!: PullRequestsStore;
+  private pullRequestFollower!: PullRequestFollower;
 
   // Background tasks
   private sessionMonitor: SessionMonitor | null = null;       // Idle timeout + sticky refresh (1 min)
@@ -163,6 +169,9 @@ export class SessionManager extends EventEmitter {
 
   // Per-platform watches toggle (default: enabled)
   private platformWatches: Map<string, boolean> = new Map();
+
+  // Per-platform pull request following toggle (default: enabled)
+  private platformPullRequests: Map<string, boolean> = new Map();
 
   // Auto-update manager (set via setAutoUpdateManager)
   private autoUpdateManager: commands.AutoUpdateManagerInterface | null = null;
@@ -219,6 +228,7 @@ export class SessionManager extends EventEmitter {
     this.memoryStore = new MemoryStore();
     this.routinesStore = new RoutinesStore();
     this.watchesStore = new WatchesStore();
+    this.pullRequestsStore = new PullRequestsStore();
     this.registry = new SessionRegistry(this.sessionStore);
     this.accountPool = new AccountPool(claudeAccounts);
     this.usageShowEmails = usage?.showEmails ?? false;
@@ -258,6 +268,12 @@ export class SessionManager extends EventEmitter {
       },
     });
 
+    this.pullRequestFollower = new PullRequestFollower({
+      store: this.pullRequestsStore,
+      isEnabled: (pid) => this.platformPullRequests.get(pid) ?? true,
+      getContext: () => this.getContext(),
+    });
+
     this.watchEvaluator = new WatchEvaluator({
       store: this.watchesStore,
       isWatchesEnabled: (pid) => this.platformWatches.get(pid) ?? true,
@@ -292,6 +308,7 @@ export class SessionManager extends EventEmitter {
       memory?: ResolvedMemoryConfig;
       routinesEnabled?: boolean;
       watchesEnabled?: boolean;
+      pullRequestsEnabled?: boolean;
       transcriptionEnabled?: boolean;
     },
   ): void {
@@ -307,6 +324,7 @@ export class SessionManager extends EventEmitter {
     this.platformMemory.set(platformId, options?.memory ?? DEFAULT_MEMORY_CONFIG);
     this.platformRoutines.set(platformId, options?.routinesEnabled ?? true);
     this.platformWatches.set(platformId, options?.watchesEnabled ?? true);
+    this.platformPullRequests.set(platformId, options?.pullRequestsEnabled ?? true);
     this.platformTranscription.set(platformId, options?.transcriptionEnabled ?? true);
     client.on('message', (post, user) => this.handleMessage(platformId, post, user));
     client.on('thread_post', (postId, threadId) => this.noteThreadPost(platformId, postId, threadId));
@@ -340,6 +358,7 @@ export class SessionManager extends EventEmitter {
     this.platformMemory.delete(platformId);
     this.platformRoutines.delete(platformId);
     this.platformWatches.delete(platformId);
+    this.platformPullRequests.delete(platformId);
     stickyMessage.clearHiddenCleanupTracking(platformId);
   }
 
@@ -444,6 +463,7 @@ export class SessionManager extends EventEmitter {
       memoryStore: this.memoryStore,
       routinesStore: this.routinesStore,
       watchesStore: this.watchesStore,
+      pullRequestsStore: this.pullRequestsStore,
       isShuttingDown: this.isShuttingDown,
     };
 
@@ -533,6 +553,8 @@ export class SessionManager extends EventEmitter {
       fireRoutineNow: (pid, routine) => this.fireRoutineNowImpl(pid, routine),
 
       isWatchesEnabled: (pid) => this.platformWatches.get(pid) ?? true,
+
+      isPullRequestsEnabled: (pid) => this.platformPullRequests.get(pid) ?? true,
     };
 
     return createSessionContext(config, state, ops);
@@ -643,6 +665,17 @@ export class SessionManager extends EventEmitter {
     username: string,
     action: 'added' | 'removed',
   ): Promise<void> {
+    // Ahead of the router: these posts outlive the session, and the router
+    // only knows posts of sessions that are running.
+    if (action === 'added') {
+      const handled = await this.pullRequestFollower
+        .handleReaction(platformId, postId, normalizeEmojiName(emojiName), username)
+        .catch((err) => {
+          log.error(`Reaction on a pull request post failed: ${(err as Error).message}`);
+          return true;
+        });
+      if (handled) return;
+    }
     await reactionRouter.handleReaction(
       this.getReactionRouterDeps(),
       platformId,
@@ -1234,6 +1267,7 @@ export class SessionManager extends EventEmitter {
     this.sessionMonitor?.start();
     this.backgroundCleanup?.start();
     this.routineScheduler?.start();
+    this.pullRequestFollower.start();
 
     // Clean up stale sessions that timed out while bot was down
     // Use 2x timeout to be generous (bot might have been down for a while)
@@ -1493,6 +1527,11 @@ export class SessionManager extends EventEmitter {
   /** `!watches [subcommand]` — list/pause/resume/delete watches. */
   async manageWatches(threadId: string, args: string | undefined, username: string): Promise<void> {
     return this.withSession(threadId, (session) => commands.manageWatches(session, args, username, this.getContext()));
+  }
+
+  /** `!pr [follow <url>|unfollow <number>]` — pull requests followed in a thread. */
+  async managePullRequests(platformId: string, threadId: string, args: string | undefined, username: string): Promise<void> {
+    await commands.managePullRequests(platformId, threadId, args, username, this.getContext());
   }
 
   /**
@@ -2201,6 +2240,7 @@ export class SessionManager extends EventEmitter {
     this.sessionMonitor?.stop();
     this.backgroundCleanup?.stop();
     this.routineScheduler?.stop();
+    this.pullRequestFollower.stop();
 
     // Post shutdown message to all active sessions
     if (message) {

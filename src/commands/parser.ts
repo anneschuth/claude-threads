@@ -82,6 +82,9 @@ const COMMAND_PATTERNS: Array<[string, RegExp]> = [
   ['watches', /^!watches(?:\s+([\s\S]+))?$/i],
   ['watch', /^!watch\s+([\s\S]+)$/i],
 
+  // Pull requests followed in this thread
+  ['pr', /^!pr(?:\s+([\s\S]+))?$/i],
+
   // Updates
   ['update', /^!update(?:\s+(now|defer))?\s*$/i],
 

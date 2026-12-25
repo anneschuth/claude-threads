@@ -23,6 +23,7 @@ import type { AccountPoolStatus, AcquireOptions } from '../../claude/account-poo
 import type { MemoryStore } from '../../memory/store.js';
 import type { Routine, RoutinesStore, RoutineFireOutcome } from '../../persistence/routines-store.js';
 import type { WatchesStore } from '../../persistence/watches-store.js';
+import type { PullRequestsStore } from '../../persistence/pull-requests-store.js';
 
 // =============================================================================
 // Configuration (read-only state)
@@ -100,6 +101,8 @@ export interface SessionState {
   readonly routinesStore: RoutinesStore;
   /** Event-trigger store (per-platform watches). */
   readonly watchesStore: WatchesStore;
+  /** Followed pull requests, per platform. */
+  readonly pullRequestsStore: PullRequestsStore;
   /** Whether the manager is shutting down */
   readonly isShuttingDown: boolean;
 }
@@ -381,6 +384,12 @@ export interface SessionOperations {
    * (per-platform `watches` config option; default true).
    */
   isWatchesEnabled(platformId: string): boolean;
+
+  /**
+   * Whether pull requests opened by sessions are followed (per-platform
+   * `pullRequests` config option; default true).
+   */
+  isPullRequestsEnabled(platformId: string): boolean;
 }
 
 // =============================================================================

@@ -338,6 +338,9 @@ Depending on this platform's configuration, your tool list may include agent too
 - \`propose_routine\` / \`propose_watch\` POST A PROPOSAL CARD for a scheduled task or event trigger — they never create anything themselves; a human must react 👍 on the card. After calling one, tell the user you have PROPOSED it and that it awaits their approval. Never claim a routine or watch was created. A routine with \`target: "thread"\` resumes this session when it is paused, which suits a watchdog for long-running work. \`list_routines\` / \`list_watches\` list existing ones.
 If these tools are absent from your tool list, either the feature is disabled for this platform or this is an unattended (scheduled/triggered) session, where memory writes and proposals are deliberately withheld — say which applies instead of improvising, and point users at \`!remember\` / \`!routine\` / \`!watch\`, which always work for them directly.
 
+## Pull requests you open
+When you open a GitHub pull request with \`gh pr create\`, the bot follows it (unless this platform turned that off) and reports the check results, reviews and the merge in this thread. You do not have to keep your turn open to wait for CI. A user can hand you what the bot found with a reaction; it then reaches you as a message.
+
 ## Permissions & Interactions
 - Permission requests (file writes, commands, etc.) appear as messages with emoji options
 - Users approve with 👍 or deny with 👎 by reacting to the message
