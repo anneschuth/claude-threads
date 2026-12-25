@@ -60,7 +60,7 @@ Edits a post the bot itself authored, given its permalink. Useful for posting a 
 | `url` | string | Permalink to a post the bot authored. |
 | `message` | string | New body. Replaces the existing post text in full. |
 
-**Guardrail:** Restricted to bot-authored posts. Editing a post written by anyone else is rejected.
+**Guardrail:** Restricted to bot-authored posts in the current session thread. Posts written by anyone else are rejected, and so are posts that ask for a reaction, such as a permission request.
 
 ## list_thread
 

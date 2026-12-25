@@ -267,10 +267,10 @@ async function startInSlot(
   // the bot-wide default; `!cd` below still wins.
   const channelWorkingDir = platform.getMcpConfig().workingDir;
   let workingDir = resolveChannelWorkingDir(channelWorkingDir, ctx.config.workingDir);
-  // Start from the bot-wide default. The legacy `skipPermissions` boolean is
+  // Start from the platform's mode. The legacy `skipPermissions` boolean is
   // still consumed by some callers, but the effective mode is what drives
   // Claude CLI spawn below.
-  let permissionMode = ctx.config.permissionMode;
+  let permissionMode = ctx.ops.getPermissionMode(platformId);
   let forceInteractivePermissions = false;
   // Per-session override tracked on the Session object so the header + any
   // subsequent `effectivePermissionMode` call sees the mode the user chose

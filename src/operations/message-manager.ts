@@ -981,20 +981,6 @@ export class MessageManager {
   }
 
   /**
-   * Get pending bug report state.
-   */
-  getPendingBugReport(): PendingBugReport | null {
-    return this.bugReportExecutor.getPendingBugReport();
-  }
-
-  /**
-   * Clear pending bug report state.
-   */
-  clearPendingBugReport(): void {
-    this.bugReportExecutor.clearPendingBugReport();
-  }
-
-  /**
    * Whether a lifecycle notice may ride on `postId` as a reaction. Only posts
    * this session registered as a reply or a status post qualify; anything
    * else, including a post it does not know, gets the notice as its own post.

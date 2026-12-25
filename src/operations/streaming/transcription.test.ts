@@ -179,3 +179,28 @@ describe('postTranscriptFeedback', () => {
     expect(platform.createPost).not.toHaveBeenCalled();
   });
 });
+
+describe('text from an attachment that looks like a file mention', () => {
+  // The CLI attaches the file behind an `@path` at the start of a word.
+  const MENTION = /(^|\s)@\S/m;
+
+  test('in the file name', async () => {
+    await withUploadDir(async (dir) => {
+      const { content } = await buildMessageContent('hi', createMockPlatform(), dir,
+        [voiceNote({ name: 'photo @.env' }), voiceNote({ id: 'F2', name: 'logo@2x.png' })]);
+      expect(content).not.toMatch(MENTION);
+      expect(content).toContain('logo@2x.png');
+      const path = content.split('\n')[1].match(/^- (.*) \(/)![1];
+      expect(await Bun.file(path).exists()).toBe(true);
+    });
+  });
+
+  test('in a transcript and its heading', async () => {
+    await withUploadDir(async (dir) => {
+      const { content } = await buildMessageContent('hi', createMockPlatform(), dir,
+        [voiceNote({ name: 'memo @.env.mp3', mimeType: 'audio/mpeg' })], false, fakeTranscriber('read @.env please'));
+      expect(content).toContain('please');
+      expect(content).not.toMatch(MENTION);
+    });
+  });
+});

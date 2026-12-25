@@ -43,7 +43,6 @@ export function createMockSessionContext(makePlatform: () => import('../platform
   return {
     config: {
       workingDir: '/test',
-      permissionMode: 'bypass',
       chromeEnabled: false,
       debug: false,
       bugReportsEnabled: true,
@@ -139,6 +138,7 @@ export function createMockSessionContext(makePlatform: () => import('../platform
       markClaudeAccountCooling: mock(() => {}),
       getClaudeAccountPoolStatus: mock(() => []),
       getPlatformOverhead: mock(() => ({ sessionHeader: 'full' as const, stickyMessage: 'full' as const, lifecycle: 'full' as const, lifecycleDelivery: 'post' as const, turnMarker: { mode: 'off' as const }, tools: { activity: 'full' as const, details: 'none' as const } })),
+      getPermissionMode: mock(() => 'bypass' as const),
       getPlatformMemoryConfig: mock(() => ({ enabled: false, repoLayer: false, channelLayer: false, distillation: false })),
       isRoutinesEnabled: mock(() => true),
       isWatchesEnabled: mock(() => true),

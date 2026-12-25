@@ -19,7 +19,7 @@ import type { PlatformClient, PlatformUser, PlatformPost, PlatformFile } from '.
 import { SessionStore, PersistedSession, PersistedContextPrompt } from '../persistence/session-store.js';
 import type { PersistedTrackedTask } from '../operations/task-tracker.js';
 import { GitHubEmailsStore } from '../persistence/github-emails-store.js';
-import { WorktreeMode, type LimitsConfig, type ResolvedLimits, type ClaudeAccount, type UsageConfig, type PermissionMode, type OverheadVisibility, type PlatformOverhead, DEFAULT_BUG_REPORT_REPO, resolveLimits } from '../config/index.js';
+import { WorktreeMode, type LimitsConfig, type ResolvedLimits, type ClaudeAccount, type UsageConfig, type PermissionMode, type PlatformOverhead, DEFAULT_BUG_REPORT_REPO, resolveLimits } from '../config/index.js';
 import { DEFAULT_PLATFORM_SETTINGS, type PlatformSettings } from '../config/platform-settings.js';
 import { MemoryStore } from '../memory/store.js';
 import { RoutinesStore, type Routine, type RoutineFireOutcome } from '../persistence/routines-store.js';
@@ -328,6 +328,11 @@ export class SessionManager extends EventEmitter {
     log.info(`📡 Platform "${platformId}" registered`);
   }
 
+  /** What a session on this platform runs with, unless the session itself chose a mode. */
+  private permissionModeFor(platformId: string): PermissionMode {
+    return this.settingsFor(platformId).permissionMode ?? this.permissionMode;
+  }
+
   private settingsFor(platformId: string): PlatformSettings {
     return this.platformSettings.get(platformId) ?? DEFAULT_PLATFORM_SETTINGS;
   }
@@ -400,7 +405,6 @@ export class SessionManager extends EventEmitter {
   getContext(): SessionContext {
     const config: SessionConfig = {
       workingDir: this.workingDir,
-      permissionMode: this.permissionMode,
       chromeEnabled: this.chromeEnabled,
       respondOnlyWhenMentioned: this.respondOnlyWhenMentioned,
       userAttribution: this.userAttribution,
@@ -478,8 +482,8 @@ export class SessionManager extends EventEmitter {
       deferUpdate: (min) => this.autoUpdateManager?.deferUpdate(min),
 
       // Bug report operations
-      handleBugReportApproval: (s, approved, user) =>
-        commands.handleBugReportApproval(s, approved, user, this.getContext()),
+      handleBugReportApproval: (s, report, approved, user) =>
+        commands.handleBugReportApproval(s, report, approved, user, this.getContext()),
 
       // Context prompt (inlined - no wrapper method needed)
       offerContextPrompt: (s, q, f, e, sender, autoInclude) => contextPrompt.offerContextPrompt(s, q, f, this.getContextPromptHandler(), e, sender, autoInclude),
@@ -503,6 +507,7 @@ export class SessionManager extends EventEmitter {
       getPlatformOverhead: (pid) => this.settingsFor(pid).overhead,
 
       getPlatformMemoryConfig: (pid) => this.settingsFor(pid).memory,
+      getPermissionMode: (pid) => this.permissionModeFor(pid),
 
       isRoutinesEnabled: (pid) => this.settingsFor(pid).routinesEnabled,
 
@@ -879,9 +884,12 @@ export class SessionManager extends EventEmitter {
   // ---------------------------------------------------------------------------
 
   private async updateStickyMessage(): Promise<void> {
-    const overheadByPlatform = new Map<string, OverheadVisibility>();
+    const perPlatform = new Map<string, stickyMessage.PlatformStickySettings>();
     for (const platformId of this.platforms.keys()) {
-      overheadByPlatform.set(platformId, this.settingsFor(platformId).overhead.stickyMessage);
+      perPlatform.set(platformId, {
+        overhead: this.settingsFor(platformId).overhead.stickyMessage,
+        permissionMode: this.permissionModeFor(platformId),
+      });
     }
     await stickyMessage.updateAllStickyMessages(
       this.platforms,
@@ -898,7 +906,7 @@ export class SessionManager extends EventEmitter {
         accountPoolStatus: this.accountPool.isEmpty ? undefined : this.accountPool.status(),
         connectorsOff: this.connectorsOff ?? undefined,
       },
-      overheadByPlatform,
+      perPlatform,
     );
   }
 
@@ -977,10 +985,11 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
-   * Set the effective permission mode.
+   * Set the permission mode of every platform.
    */
   setPermissionMode(mode: PermissionMode): void {
     this.permissionMode = mode;
+    for (const settings of this.platformSettings.values()) settings.permissionMode = mode;
   }
 
   setChromeEnabled(value: boolean): void {

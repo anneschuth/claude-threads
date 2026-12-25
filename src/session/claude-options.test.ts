@@ -148,3 +148,12 @@ describe('CHAT_PLATFORM_PROMPT', () => {
     expect(CHAT_PLATFORM_PROMPT).not.toContain('[SESSION_DESCRIPTION:');
   });
 });
+
+describe('who may answer permission prompts with approvals: owner', () => {
+  it('always names the owner, because the MCP server reads an empty list as everyone', async () => {
+    const session = makeSession({ sessionAllowedUsers: new Set() });
+    (session.platform as { approvals?: string }).approvals = 'owner';
+    const options = await buildClaudeOptions(session, ctx, process);
+    expect(options.platformConfig?.allowedUsers).toEqual(['alice']);
+  });
+});

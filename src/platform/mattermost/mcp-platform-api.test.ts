@@ -214,6 +214,17 @@ describe('MattermostMcpPlatformApi.getFormatter', () => {
 // -----------------------------------------------------------------------------
 
 describe('MattermostMcpPlatformApi.readPost', () => {
+  it('says who reacted, and that it does not know when the server leaves that out', async () => {
+    let extra: object = {};
+    fetchResponder = () => jsonResponse({ id: 'post-1', channel_id: 'c', message: 'hi', ...extra });
+    const reactedBy = async () => (await makeApi().readPost!('post-1'))!.reactedBy;
+    expect(await reactedBy()).toEqual([]);
+    extra = { has_reactions: true, metadata: { reactions: [{ user_id: 'bot' }, { user_id: 'u-1' }] } };
+    expect(await reactedBy()).toEqual(['bot', 'u-1']);
+    extra = { has_reactions: true };
+    expect(await reactedBy()).toBeUndefined();
+  });
+
   it('GETs /posts/{id} with Bearer auth and resolves the username', async () => {
     fetchResponder = (url) => {
       if (url.endsWith('/posts/post-1')) {

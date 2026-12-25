@@ -97,7 +97,8 @@ function sessionAgentFeatures(
 function scopedMcpConfig(session: SessionIdentity): ReturnType<Session['platform']['getMcpConfig']> {
   const platformMcpConfig = session.platform.getMcpConfig();
   if (resolveApprovals(session.platform.approvals, isDcmThreadId(session.threadId)) === 'owner') {
-    platformMcpConfig.allowedUsers = Array.from(session.sessionAllowedUsers);
+    // The MCP server reads an empty list as "everyone", so always name the owner.
+    platformMcpConfig.allowedUsers = Array.from(new Set([session.startedBy, ...session.sessionAllowedUsers]));
   }
   return platformMcpConfig;
 }

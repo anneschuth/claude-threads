@@ -285,8 +285,8 @@ export function createMessageManager(
     ctx.ops.persistSession(session);
   });
 
-  messageManager.events.on('bug-report:complete', async ({ decision, report: _report }) => {
-    await ctx.ops.handleBugReportApproval(session, decision === 'approve', session.startedBy);
+  messageManager.events.on('bug-report:complete', async ({ decision, report, username }) => {
+    await ctx.ops.handleBugReportApproval(session, report, decision === 'approve', username);
   });
 
   // Task updates - refresh sticky message to show updated progress and active task

@@ -78,7 +78,7 @@ export async function mayClaudeMoveTo(session: Session, dir: string, ctx: Sessio
   const mode = effectivePermissionMode({
     override: session.permissionModeOverride,
     sessionHasInteractiveOverride: session.forceInteractivePermissions,
-    botWideMode: ctx.config.permissionMode,
+    platformMode: ctx.ops.getPermissionMode(session.platformId),
   });
   if (mode === 'bypass') return true;
 

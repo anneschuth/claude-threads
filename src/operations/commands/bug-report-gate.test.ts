@@ -39,7 +39,7 @@ function sessionWith() {
       downloadFile,
       getFormatter: () => createMockFormatter(),
     } as unknown as PlatformClient,
-    messageManager: { setPendingBugReport, getPendingBugReport: () => null } as never,
+    messageManager: { setPendingBugReport } as never,
   } as unknown as Session;
   return { session, createPost, setPendingBugReport, downloadFile };
 }
@@ -94,12 +94,10 @@ describe('bugReports: false', () => {
     // and serialize() does not persist one — which is precisely why it needs
     // a test, or the next reader removes it as dead code (maintainer review).
     const { session } = sessionWith();
-    const clearPendingBugReport = mock(() => {});
     const updatePost = mock(async () => {});
-    (session.messageManager as unknown as Record<string, unknown>).getPendingBugReport = () => ({
+    const report = {
       postId: 'card-1', title: 'T', body: 'B', description: 'd', screenshots: [],
-    });
-    (session.messageManager as unknown as Record<string, unknown>).clearPendingBugReport = clearPendingBugReport;
+    } as never;
     (session.platform as unknown as Record<string, unknown>).updatePost = updatePost;
 
     // Stub the subprocess. Without this the mutation that proves this gate is
@@ -109,7 +107,7 @@ describe('bugReports: false', () => {
     // #586 made the command injectable.
     const exec = mock(() => 'https://github.com/anneschuth/claude-threads/issues/999\n');
 
-    await commands.handleBugReportApproval(session, true, 'alice', ctxWithBugReports(false), exec);
+    await commands.handleBugReportApproval(session, report, true, 'alice', ctxWithBugReports(false), exec);
 
     // The direct assertion: the gate is upstream of the subprocess, so the
     // command is never even built, let alone run.
@@ -120,7 +118,6 @@ describe('bugReports: false', () => {
     const edits = updatePost.mock.calls.map((c) => String((c as unknown[])[1])).join('\n');
     expect(edits).not.toContain('github.com');
     expect(edits.toLowerCase()).not.toContain('submitted');
-    expect(clearPendingBugReport).toHaveBeenCalled();
   });
 
   it('files through the injected command when bug reports are enabled', async () => {
@@ -129,19 +126,17 @@ describe('bugReports: false', () => {
     // Without this case, a stub that is never wired up would pass the test
     // above for the wrong reason.
     const { session } = sessionWith();
-    const clearPendingBugReport = mock(() => {});
     const updatePost = mock(async () => {});
-    (session.messageManager as unknown as Record<string, unknown>).getPendingBugReport = () => ({
+    const report = {
       postId: 'card-1', title: 'T', body: 'B', description: 'd', screenshots: [],
-    });
-    (session.messageManager as unknown as Record<string, unknown>).clearPendingBugReport = clearPendingBugReport;
+    } as never;
     (session.platform as unknown as Record<string, unknown>).updatePost = updatePost;
 
     // Answers the `gh --version` / `gh auth status` probes too, so the test
     // does not need a real authenticated CLI on the runner.
     const exec = mock(() => 'https://github.com/anneschuth/claude-threads/issues/999\n');
 
-    await commands.handleBugReportApproval(session, true, 'alice', ctxWithBugReports(true), exec);
+    await commands.handleBugReportApproval(session, report, true, 'alice', ctxWithBugReports(true), exec);
 
     const ranCommands = exec.mock.calls.map((c) => ((c as unknown[])[0] as string[]).join(' '));
     expect(ranCommands.some((c) => c.startsWith('issue create'))).toBe(true);
@@ -206,10 +201,8 @@ describe('bug report screenshots', () => {
     });
 
   function pendingCard(session: Session, screenshots: unknown[]) {
-    const manager = session.messageManager as unknown as Record<string, unknown>;
-    manager.getPendingBugReport = () => ({ postId: 'card-1', title: 'T', body: 'B', userDescription: 'd', screenshots });
-    manager.clearPendingBugReport = mock(() => {});
     (session.platform as unknown as Record<string, unknown>).updatePost = mock(async () => {});
+    return { postId: 'card-1', title: 'T', body: 'B', userDescription: 'd', screenshots } as never;
   }
 
   it('sends nothing anywhere before someone approves the preview', async () => {
@@ -227,10 +220,10 @@ describe('bug report screenshots', () => {
 
   it('files on the configured repository with the screenshot attached', async () => {
     const { session, downloadFile } = sessionWith();
-    pendingCard(session, [screenshot]);
+    const report = pendingCard(session, [screenshot]);
     const exec = gh();
 
-    await commands.handleBugReportApproval(session, true, 'alice', ctxWithBugReports(true), exec);
+    await commands.handleBugReportApproval(session, report, true, 'alice', ctxWithBugReports(true), exec);
 
     expect(downloadFile).toHaveBeenCalledWith('f1');
     const create = exec.mock.calls.map(([args]) => args).find((args) => args[0] === 'issue')!;
@@ -240,10 +233,10 @@ describe('bug report screenshots', () => {
 
   it('does not download a screenshot when the report is cancelled', async () => {
     const { session, downloadFile } = sessionWith();
-    pendingCard(session, [screenshot]);
+    const report = pendingCard(session, [screenshot]);
     const exec = gh();
 
-    await commands.handleBugReportApproval(session, false, 'alice', ctxWithBugReports(true), exec);
+    await commands.handleBugReportApproval(session, report, false, 'alice', ctxWithBugReports(true), exec);
 
     expect(downloadFile).not.toHaveBeenCalled();
     expect(exec).not.toHaveBeenCalled();
@@ -253,13 +246,27 @@ describe('bug report screenshots', () => {
     // No `screenshots` field on a card written by an older version.
     const { session } = sessionWith();
     pendingCard(session, []);
-    (session.messageManager as unknown as Record<string, unknown>).getPendingBugReport = () => ({
+    const report = {
       postId: 'card-1', title: 'T', body: 'B', userDescription: 'd', imageUrls: [], imageErrors: [],
-    });
+    } as never;
     const exec = gh();
 
-    await commands.handleBugReportApproval(session, true, 'alice', ctxWithBugReports(true), exec);
+    await commands.handleBugReportApproval(session, report, true, 'alice', ctxWithBugReports(true), exec);
 
+    expect(exec.mock.calls.some(([args]) => args[0] === 'issue')).toBe(true);
+  });
+
+  it('lets an invited guest cancel a report but not send it out', async () => {
+    const { session } = sessionWith();
+    (session as { sessionAllowedUsers: Set<string> }).sessionAllowedUsers = new Set(['alice', 'guest']);
+    (session.platform as { isUserAllowed: unknown }).isUserAllowed = (u: string) => u === 'bob';
+    const report = pendingCard(session, []);
+    const exec = gh();
+
+    await commands.handleBugReportApproval(session, report, true, 'guest', ctxWithBugReports(true), exec);
+    expect(exec).not.toHaveBeenCalled();
+
+    await commands.handleBugReportApproval(session, report, true, 'bob', ctxWithBugReports(true), exec);
     expect(exec.mock.calls.some(([args]) => args[0] === 'issue')).toBe(true);
   });
 });

@@ -322,21 +322,21 @@ describe('effectivePermissionMode', () => {
   const noOverride = undefined;
 
   it('returns bot-wide mode when no session-level overrides are set', () => {
-    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: false, botWideMode: 'default' })).toBe('default');
-    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: false, botWideMode: 'auto' })).toBe('auto');
-    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: false, botWideMode: 'bypass' })).toBe('bypass');
+    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: false, platformMode: 'default' })).toBe('default');
+    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: false, platformMode: 'auto' })).toBe('auto');
+    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: false, platformMode: 'bypass' })).toBe('bypass');
   });
 
   it('forceInteractivePermissions forces default, even over auto or bypass bot-wide', () => {
-    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: true, botWideMode: 'default' })).toBe('default');
-    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: true, botWideMode: 'auto' })).toBe('default');
-    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: true, botWideMode: 'bypass' })).toBe('default');
+    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: true, platformMode: 'default' })).toBe('default');
+    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: true, platformMode: 'auto' })).toBe('default');
+    expect(effectivePermissionMode({ override: noOverride, sessionHasInteractiveOverride: true, platformMode: 'bypass' })).toBe('default');
   });
 
   it('explicit override wins over both sticky flag and bot-wide', () => {
-    expect(effectivePermissionMode({ override: 'auto', sessionHasInteractiveOverride: false, botWideMode: 'bypass' })).toBe('auto');
-    expect(effectivePermissionMode({ override: 'bypass', sessionHasInteractiveOverride: true, botWideMode: 'default' })).toBe('bypass');
-    expect(effectivePermissionMode({ override: 'default', sessionHasInteractiveOverride: false, botWideMode: 'auto' })).toBe('default');
+    expect(effectivePermissionMode({ override: 'auto', sessionHasInteractiveOverride: false, platformMode: 'bypass' })).toBe('auto');
+    expect(effectivePermissionMode({ override: 'bypass', sessionHasInteractiveOverride: true, platformMode: 'default' })).toBe('bypass');
+    expect(effectivePermissionMode({ override: 'default', sessionHasInteractiveOverride: false, platformMode: 'auto' })).toBe('default');
   });
 });
 

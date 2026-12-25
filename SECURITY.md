@@ -55,6 +55,8 @@ Claude-threads uses a multi-layer authorization model:
 | `!worktree` management     | Yes           | No           | Yes            | No              |
 | `!update` force/defer      | Yes           | No           | Yes            | No              |
 | `!plugin` install/uninstall | Yes          | No           | Yes            | No              |
+| `!worktree list`, `!update` status | Yes   | Yes          | Yes            | No              |
+| `!bug` report: send it out | Yes           | No           | Yes            | No              |
 | Update prompt (reaction)   | No            | No           | Yes            | No              |
 | `!kill` emergency shutdown | N/A           | N/A          | Yes            | No              |
 | Answer question (reaction) | Yes           | Yes          | Yes            | No              |
@@ -113,7 +115,7 @@ The Claude CLI permission system works via MCP (Model Context Protocol):
 
 Text from people outside `allowedUsers` reaches Claude in several ways: an invited
 guest's message, an approved message, earlier messages in a thread, a message that
-matches a watch. The Claude CLI attaches the file behind an `@path` in its input
+matches a watch, the name of an attachment, a transcript. The Claude CLI attaches the file behind an `@path` in its input
 without asking, so all of that text goes through `src/utils/untrusted-text.ts`.
 Anything new that puts such text in a prompt has to do the same.
 
@@ -125,6 +127,8 @@ Other limits that follow from this:
   creator's own name.
 - With interactive permissions, Claude may only `!cd` within the session's own directories.
 - `send_file` refuses well-known credential files in the home directory.
+- `update_own_post` only edits posts in the session's own thread, and never a post that
+  asks for a reaction.
 
 ## Security Principles
 

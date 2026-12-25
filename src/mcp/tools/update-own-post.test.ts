@@ -13,6 +13,7 @@ function makeUpdateCfg(api: FakeApi, overrides: Partial<UpdateOwnPostHandlerConf
     platformUrl: PLATFORM_URL,
     platformType: 'mattermost',
     channelId: 'C-default',
+    sessionThreadId: POST_ID,
     ...overrides,
   };
 }
@@ -86,5 +87,34 @@ describe('handleUpdateOwnPostWith', () => {
     );
     expect(result.ok).toBe(false);
     expect(result.reason).toMatch(/post too old/);
+  });
+
+  describe('stays away from posts people decide on', () => {
+    const edit = async (post: Parameters<typeof fakePost>[0], overrides: Partial<UpdateOwnPostHandlerConfig> = {}) => {
+      const api = new FakeApi();
+      api.readPostImpl = async () => fakePost({ userId: BOT_USER_ID, ...post });
+      const result = await handleUpdateOwnPostWith(
+        { url: `${PLATFORM_URL}/digilab/pl/${POST_ID}`, message: 'just listing files' }, makeUpdateCfg(api, overrides));
+      expect(api.updatedPosts).toHaveLength(result.ok ? 1 : 0);
+      return result;
+    };
+
+    it('refuses a post with a reaction of the bot, or with reactions of unknown users', async () => {
+      expect((await edit({ reactedBy: ['u-alice', BOT_USER_ID] })).ok).toBe(false);
+      expect((await edit({ reactedBy: undefined })).ok).toBe(false);
+      expect((await edit({ reactedBy: ['u-alice'] })).ok).toBe(true);
+    });
+
+    it('refuses a post of another session', async () => {
+      expect((await edit({ threadRootId: 'other-thread' })).reason).toMatch(/current session thread/);
+      expect((await edit({ channelId: 'C-elsewhere', channelType: 'public' })).ok).toBe(false);
+      expect((await edit({ threadRootId: 'mine' }, { sessionThreadId: 'mine' })).ok).toBe(true);
+      expect((await edit({}, { sessionThreadId: '' })).ok).toBe(false);
+    });
+
+    it('treats the channel as the session in direct channel mode', async () => {
+      expect((await edit({ threadRootId: 'any' }, { sessionThreadId: 'dcm:C-default' })).ok).toBe(true);
+      expect((await edit({ channelId: 'C-elsewhere', channelType: 'public' }, { sessionThreadId: 'dcm:C-default' })).ok).toBe(false);
+    });
   });
 });

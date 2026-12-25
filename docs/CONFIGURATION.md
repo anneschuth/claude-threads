@@ -465,7 +465,7 @@ Limitations: the thread-context prompt ("include previous messages?") is skipped
 
 ### Permission Modes
 
-The `permissionMode` field controls how the bot handles a session's tool-use requests.
+The `permissionMode` field controls how the bot handles a session's tool-use requests. Each platform entry has its own; an entry without one uses `default`. `--permission-mode` on the command line and the toggle in the terminal set the mode for all platforms.
 
 | Mode | Behavior |
 |------|----------|

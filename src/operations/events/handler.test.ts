@@ -110,7 +110,6 @@ function createSessionContext(): SessionContext {
     config: {
       debug: false,
       workingDir: '/test',
-      permissionMode: 'bypass',
       chromeEnabled: false,
       bugReportsEnabled: true,
       bugReportRepo: 'test-owner/test-repo',
@@ -176,6 +175,7 @@ function createSessionContext(): SessionContext {
       markClaudeAccountCooling: mock(() => {}),
       getClaudeAccountPoolStatus: mock(() => []),
       getPlatformOverhead: mock(() => ({ sessionHeader: 'full' as const, stickyMessage: 'full' as const, lifecycle: 'full' as const, lifecycleDelivery: 'post' as const, turnMarker: { mode: 'off' as const }, tools: { activity: 'full' as const, details: 'none' as const } })),
+      getPermissionMode: mock(() => 'bypass' as const),
       getPlatformMemoryConfig: mock(() => ({ enabled: false, repoLayer: false, channelLayer: false, distillation: false })),
       isRoutinesEnabled: mock(() => true),
       isWatchesEnabled: mock(() => true),
@@ -806,7 +806,7 @@ describe("Claude's own !cd", () => {
     const session = createTestSession(platform);
     session.workingDir = work;
     const ctx = createSessionContext();
-    (ctx.config as any).permissionMode = mode;
+    ctx.ops.getPermissionMode = () => mode;
     (ctx.config as any).workingDir = work;
     return { work, session, ctx };
   }

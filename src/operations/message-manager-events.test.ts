@@ -127,6 +127,7 @@ describe('TypedEventEmitter', () => {
     it('emits and receives bug-report:complete event', () => {
       const handler = mock(() => {});
       const payload: MessageManagerEventMap['bug-report:complete'] = {
+        username: 'alice',
         decision: 'approve',
         report: {
           postId: 'post-1',
@@ -498,6 +499,7 @@ describe('Event Payload Types', () => {
   it('handles bug-report:complete with deny decision', () => {
     const handler = mock(() => {});
     const payload: MessageManagerEventMap['bug-report:complete'] = {
+        username: 'alice',
       decision: 'deny',
       report: {
         postId: 'post-1',

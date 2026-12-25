@@ -133,6 +133,32 @@ describe('decision-bridge listener wiring', () => {
   });
 });
 
+describe('bug report card', () => {
+  useEnv('CLAUDE_PATH', HARMLESS_CLI);
+
+  it('hands the approved report and the person who approved it to the command', async () => {
+    const platform = createMockPlatform({
+      getMcpConfig: mock(() => ({ type: 'mattermost', url: 'https://chat.example.com', token: 't', channelId: 'c', allowedUsers: ['alice'] })) as any,
+    });
+    const sessions = new Map<string, Session>();
+    const ctx = createMockSessionContext(sessions);
+    (ctx.config as { workingDir: string }).workingDir = '/tmp';
+    (ctx.state.platforms as Map<string, PlatformClient>).set('test-platform', platform);
+    await startSession({ prompt: 'x' }, 'alice', 'Alice', 'thread-bug', 'test-platform', ctx);
+    const session = sessions.get('test-platform:thread-bug')!;
+    try {
+      const report = { postId: 'card-1', title: 'T', body: 'B', userDescription: 'd' };
+      session.messageManager!.setPendingBugReport(report);
+      expect(await session.messageManager!.handleReaction('card-1', '+1', 'guest', 'added')).toBe(true);
+      expect(ctx.ops.handleBugReportApproval).toHaveBeenCalledWith(session, report, true, 'guest');
+    } finally {
+      await session.claude.kill().catch(() => {});
+      session.messageManager?.dispose();
+      await session.decisionBridge?.close().catch(() => {});
+    }
+  });
+});
+
 describe('context-prompt reaction route keeps queued attachments', () => {
   useEnv('CLAUDE_PATH', HARMLESS_CLI);
 

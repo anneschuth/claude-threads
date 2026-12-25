@@ -19,6 +19,7 @@ import {
   resolvePresentationOverhead,
   type PlatformOverhead,
 } from './presentation.js';
+import { resolvePermissionMode, type PermissionMode } from './permission-mode.js';
 import { DEFAULT_TOOL_ACTIVITY, resolveToolActivity } from './tool-activity.js';
 import { DEFAULT_TURN_MARKER, resolveTurnMarker } from './turn-marker.js';
 import { type PlatformInstanceConfig } from './types.js';
@@ -30,6 +31,8 @@ export interface PlatformSettings {
   watchesEnabled: boolean;
   pullRequestsEnabled: boolean;
   transcriptionEnabled: boolean;
+  /** Absent when the platform was registered without a config entry: the bot-wide mode applies. */
+  permissionMode?: PermissionMode;
 }
 
 /** What a platform gets when its config sets nothing. */
@@ -65,6 +68,7 @@ export function resolvePlatformSettings(config: PlatformInstanceConfig, path: st
     watchesEnabled: resolveWatchesEnabled(config.watches, `${path}.watches`),
     pullRequestsEnabled: resolvePullRequestsEnabled(config.pullRequests, `${path}.pullRequests`),
     transcriptionEnabled: resolveTranscriptionEnabled(config.transcription, `${path}.transcription`),
+    permissionMode: resolvePermissionMode(config as { permissionMode?: PermissionMode; skipPermissions?: boolean }),
   };
 }
 

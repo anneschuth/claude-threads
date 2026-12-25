@@ -143,7 +143,7 @@ jobs:
       # Trusted publishing needs npm >= 11.5.1; Node 22 bundles npm 10.
       - name: Install npm with trusted publishing support
         if: steps.check.outputs.release == 'true'
-        run: npm install -g npm@11
+        run: npm install -g npm@11.21.3
 
       # No token: npm exchanges the job's OIDC identity for a short-lived one.
       # The trusted publisher on npmjs.com is tied to this workflow's filename,

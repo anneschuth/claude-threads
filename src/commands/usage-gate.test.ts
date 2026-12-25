@@ -71,3 +71,19 @@ describe('!usage authorization', () => {
     expect(getClaudeAccounts).toHaveBeenCalled();
   });
 });
+
+describe('commands that show the state of the machine in a running session', () => {
+  it.each([['worktree', 'list'], ['update', undefined]])('!%s %s answers nobody outside the session', async (command, args) => {
+    const { ctx, createPost } = ctxWith(false);
+    const touched = mock(() => { throw new Error('should not be reached'); });
+    const session = new Proxy({} as Record<string, unknown>, { get: touched });
+    (ctx.sessionManager as unknown as Record<string, unknown>).getAutoUpdateManager = () => null;
+    (ctx.sessionManager as unknown as Record<string, unknown>).getContext = () => ({});
+
+    const result = await executeCommand(command, args, { ...ctx, session: session as never });
+
+    expect(result.handled).toBe(true);
+    expect(touched).not.toHaveBeenCalled();
+    expect(createPost).not.toHaveBeenCalled();
+  });
+});

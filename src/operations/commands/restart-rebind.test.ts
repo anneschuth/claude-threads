@@ -146,7 +146,7 @@ function makePermSession(userAttribution: boolean): Session {
 
 function makePermCtx(): SessionContext {
   return {
-    config: { chromeEnabled: false, permissionTimeoutMs: 30000, permissionMode: 'default' } as SessionContext['config'],
+    config: { chromeEnabled: false, permissionTimeoutMs: 30000 } as SessionContext['config'],
     state: {
       githubEmailsStore: { get: () => undefined },
       memoryStore: { buildChannelMemoryBlock: () => null },
@@ -157,6 +157,7 @@ function makePermCtx(): SessionContext {
       handleEvent: mock(() => {}),
       handleExit: mock(async () => {}),
       getClaudeAccount: mock(() => undefined),
+      getPermissionMode: mock(() => 'default'),
       getPlatformMemoryConfig: mock(() => ({ enabled: false, repoLayer: false, channelLayer: false, distillation: false })),
       isRoutinesEnabled: mock(() => true),
       isWatchesEnabled: mock(() => true),

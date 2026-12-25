@@ -5,9 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.46.0] - 2026-12-25
+
+### Security
+This release follows a second security review of the whole codebase. Updating is recommended, in particular when you run more than one platform entry or invite people from outside `allowedUsers`.
+- ⚠️ **Each platform uses its own `permissionMode`.** The mode of the first entry in `config.yaml` applied to every platform, so a first entry with `bypass` turned off permission prompts everywhere. An entry without a `permissionMode` now asks for permission (`default`), as the documentation said. Check your entries if you relied on the first one.
+- **The name of an attachment and the transcript of a voice message can no longer attach a file.** An `@path` in them was read by Claude Code as a file to include.
+- **Claude can only edit its own posts in the thread it is working in,** and never a post that asks for a reaction. The text of a permission prompt stays what the bot wrote.
+- **`!worktree list` and `!update` in a running session answer only people who may use that session.**
+- **`send_file` refuses more files:** the bot's logs, and the login of a pooled Claude account wherever its home is.
 
 ### Fixed
+- **Approving a `!bug` report files it.** The 👍 on the preview closed the card without creating the issue. The session owner or an allowed user can send a report; an invited guest can prepare or cancel one. The preview now names everything the issue contains.
 - **`!kill` tells every open thread, on every platform.** With more than one platform configured, the shutdown notice for all threads was sent through the platform the command came from, so threads elsewhere heard nothing.
 - **A session that fails to start leaves nothing behind.** A failed start could keep its place in `limits.maxSessions`, so the bot reported "Too busy" too early until a restart. It also kept the computer awake, and with `claudeAccounts` it could keep its account marked as in use.
 - **Settings changed in the terminal survive an update.** After an update restart the terminal showed the permission mode, Chrome and keep-awake settings you had chosen there, but new sessions used the ones from `config.yaml`.

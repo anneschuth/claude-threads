@@ -17,6 +17,7 @@ import type { PlatformClient, PlatformFile, PlatformPost } from '../../platform/
 import { isTranscribable, type Transcriber, type Transcript } from '../../transcription/index.js';
 import { createLogger } from '../../utils/logger.js';
 import { sanitizeFilename, dedupeFilename, formatBytes } from '../../utils/safe-filename.js';
+import { neutralizeFileMentions } from '../../utils/untrusted-text.js';
 
 const log = createLogger('streaming');
 
@@ -121,6 +122,15 @@ function sanitizeForPrompt(value: string): string {
 }
 
 /**
+ * The saved name ends up in the prompt, where the CLI would read a ` @x` in it
+ * as a file to attach. Change the name itself: the path in the prompt has to
+ * match the file on disk. `logo@2x.png` stays as it is.
+ */
+function withoutFileMention(name: string): string {
+  return name.replace(/(?<!\w)@/g, '_');
+}
+
+/**
  * Download each file and write it to a fresh subdirectory under uploadDir.
  * Each call gets its own subdirectory so two messages uploading the same
  * filename don't collide.
@@ -177,7 +187,7 @@ export async function saveFilesToUploadDir(
       const buffer = await platform.downloadFile(file.id);
       // Resolve a unique name BEFORE writing so the 'wx' flag stays meaningful
       // for symlink-race protection rather than tripping on our own dupes.
-      const safeName = dedupeFilename(sanitizeFilename(file.name), usedNames);
+      const safeName = dedupeFilename(withoutFileMention(sanitizeFilename(file.name)), usedNames);
       const absolutePath = join(messageDir, safeName);
       // 'wx' = O_CREAT | O_EXCL: fail rather than follow a pre-existing
       // symlink at the target. Together with the per-message mkdtemp this
@@ -238,13 +248,13 @@ export async function buildMessageContent(
   }
 
   const fileLines = saved.map(
-    f => `- ${f.absolutePath} (${sanitizeForPrompt(f.mimeType) || 'application/octet-stream'}, ${formatBytes(f.size)})`,
+    f => `- ${f.absolutePath} (${neutralizeFileMentions(sanitizeForPrompt(f.mimeType)) || 'application/octet-stream'}, ${formatBytes(f.size)})`,
   );
   const header = `${FILE_LIST_HEADER}\n${fileLines.join('\n')}`;
 
   const transcripts = transcriber ? await transcribeAudio(transcriber, saved, skipped) : [];
   const transcriptBlocks = transcripts.map(
-    t => `[Transcript of ${sanitizeForPrompt(t.name)} (${t.provider}):]\n${sanitizeTranscript(t.text)}`,
+    t => `[Transcript of ${neutralizeFileMentions(sanitizeForPrompt(t.name))} (${t.provider}):]\n${neutralizeFileMentions(sanitizeTranscript(t.text))}`,
   );
 
   const parts = [header, ...transcriptBlocks];

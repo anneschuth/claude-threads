@@ -893,6 +893,15 @@ export function formatBugPreview(
     }
   }
 
+  // The preview is a summary, so name what else is in the issue.
+  const logEntries = context.recentLogEntries?.length ?? 0;
+  lines.push('');
+  lines.push(formatter.formatBold('Also in the issue:'));
+  lines.push(formatter.formatListItem(
+    `Working directory, worktree and log file path, all recent events` +
+    (logEntries > 0 ? ` and the last ${logEntries} log entries` : '')
+  ));
+
   // What leaves this machine, and where it goes (#577)
   lines.push('');
   lines.push(formatter.formatBold('Destination:'));

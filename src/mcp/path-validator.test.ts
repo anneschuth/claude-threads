@@ -230,7 +230,7 @@ describe('credential files under a home directory', () => {
 
   beforeAll(async () => {
     home = await realpath(await mkdtemp(join(tmpdir(), 'path-validator-home-')));
-    for (const file of ['.ssh/id_ed25519', '.config/claude-threads/config.yaml', '.claude/.credentials.json', 'notes.txt', 'proj/.npmrc']) {
+    for (const file of ['.ssh/id_ed25519', '.config/claude-threads/config.yaml', '.claude/.credentials.json', '.claude-threads/logs/p/s.jsonl', 'accounts/two/.claude/.credentials.json', '.claude-threads/worktrees/w/plot.png', 'notes.txt', 'proj/.npmrc']) {
       await mkdir(join(home, file, '..'), { recursive: true });
       await writeFile(join(home, file), 'x');
     }
@@ -242,7 +242,7 @@ describe('credential files under a home directory', () => {
     await rm(home, { recursive: true, force: true });
   });
 
-  it.each(['.ssh/id_ed25519', '.config/claude-threads/config.yaml', '.claude/.credentials.json', 'harmless.txt'])(
+  it.each(['.ssh/id_ed25519', '.config/claude-threads/config.yaml', '.claude/.credentials.json', '.claude-threads/logs/p/s.jsonl', 'accounts/two/.claude/.credentials.json', 'harmless.txt'])(
     'refuses %s for a session that works in the home directory',
     async (file) => {
       const result = await validateOutboundPath(join(home, file), { allowedRoots: [home], maxBytes: MAX });
@@ -250,7 +250,7 @@ describe('credential files under a home directory', () => {
     },
   );
 
-  it.each(['notes.txt', 'proj/.npmrc'])('still uploads %s', async (file) => {
+  it.each(['notes.txt', 'proj/.npmrc', '.claude-threads/worktrees/w/plot.png'])('still uploads %s', async (file) => {
     expect((await validateOutboundPath(join(home, file), { allowedRoots: [home], maxBytes: MAX })).ok).toBe(true);
   });
 });
