@@ -22,11 +22,6 @@ export type {
 export {
   DEFAULT_MEMORY_CONFIG,
   MEMORY_DISABLED,
-  resolveMemoryConfig,
-  resolveRoutinesEnabled,
-  resolveTranscriptionEnabled,
-  resolveWatchesEnabled,
-  resolvePullRequestsEnabled,
   resolveAuditLogEnabled,
   resolveBugReportsEnabled,
   resolveBugReportRepo,
@@ -41,14 +36,7 @@ export {
   DEFAULT_OVERHEAD_VISIBILITY,
   isOverheadVisibility,
   resolveOverheadVisibility,
-  DEFAULT_TOOL_ACTIVITY,
-  resolveToolActivity,
-  resolvePresentationOverhead,
-  resolveLifecycleDelivery,
   presentationOverridesAgainstPreset,
-  DEFAULT_TURN_MARKER,
-  DEFAULT_LIFECYCLE_DELIVERY,
-  resolveTurnMarker,
   resolveReconnectPolicy,
 } from './types.js';
 
