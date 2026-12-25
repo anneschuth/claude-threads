@@ -283,16 +283,11 @@ describe.skipIf(SKIP)('Session Resume', () => {
           debug: process.env.DEBUG === '1',
           clearPersistedSessions: false, // Keep persisted sessions
           sessionsPath: savedSessionsPath, // Reuse same sessions file
+          platformIdOverride: bot.platformId, // As config.yaml does in production
         }, ctx));
 
-        // Wait for initialization and auto-resume
-        await new Promise((r) => setTimeout(r, 1000));
-
-        // The session should have been auto-resumed (bot resumes persisted sessions on start)
-        // Check that it's either active OR paused (persisted for manual resume)
-        const isActive = isInSessionThread(bot.sessionManager, rootPost.id);
-        const isPaused = hasPausedSession(bot.sessionManager, rootPost.id);
-        expect(isActive || isPaused).toBe(true);
+        // The bot resumes persisted sessions when it starts
+        await waitForSessionActive(bot.sessionManager, rootPost.id, { timeout: 15000 });
       });
 
       it('should keep real task subjects after restart (TaskTracker restore)', async () => {
