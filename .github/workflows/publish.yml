@@ -36,7 +36,7 @@ jobs:
       - run: bun run build
 
       # Trusted publishing needs npm >= 11.5.1; Node 22 bundles npm 10.
-      - run: npm install -g npm@11
+      - run: npm install -g npm@11.21.3
 
       # No token: the trusted publisher on npmjs.com is tied to this workflow's
       # filename, so renaming publish.yml breaks publishing.

@@ -46,6 +46,8 @@ interface MattermostApiPost {
   root_id?: string;
   user_id?: string;
   create_at?: number;
+  has_reactions?: boolean;
+  metadata?: { reactions?: Array<{ user_id: string }> };
 }
 
 interface MattermostApiChannel {
@@ -726,6 +728,7 @@ function toMcpPost(
     createAt: post.create_at ?? 0,
     threadRootId: post.root_id || undefined,
     channelType,
+    reactedBy: post.metadata?.reactions?.map((r) => r.user_id) ?? (post.has_reactions ? undefined : []),
   };
 }
 

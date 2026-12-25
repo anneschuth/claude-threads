@@ -188,6 +188,17 @@ describe('SessionManager', () => {
       expect(ops.isWatchesEnabled('removed')).toBe(false);
     });
 
+    test('gives each platform its own permission mode, until one is set for all', () => {
+      const m = new SessionManager('/test', 'bypass');
+      m.addPlatform('open', createMockPlatform('open') as unknown as PlatformClient, { permissionMode: 'bypass' });
+      m.addPlatform('strict', createMockPlatform('strict') as unknown as PlatformClient, { permissionMode: 'default' });
+      m.addPlatform('unset', createMockPlatform('unset') as unknown as PlatformClient);
+      const modes = () => ['open', 'strict', 'unset'].map((id) => m.getContext().ops.getPermissionMode(id));
+      expect(modes()).toEqual(['bypass', 'default', 'bypass']);
+      m.setPermissionMode('auto');
+      expect(modes()).toEqual(['auto', 'auto', 'auto']);
+    });
+
     test('adds platform and registers event handlers', () => {
       const newPlatform = createMockPlatform('new-platform');
       manager.addPlatform('new-platform', newPlatform as unknown as PlatformClient);

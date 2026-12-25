@@ -91,7 +91,7 @@ export function permissionModeDescription(mode: PermissionMode): string {
  *      on this session. Not persisted.
  *   2. `sessionHasInteractiveOverride` — sticky `default` opt-in flag
  *      (persists across bot restart via `PersistedSession.forceInteractivePermissions`).
- *   3. `botWideMode` — the bot's current default mode.
+ *   3. `platformMode` — the bot's current default mode.
  *
  * Used both for user-facing display (session header, `isSessionInteractive`)
  * and for choosing the mode when respawning Claude after `!cd` / plugin
@@ -101,9 +101,9 @@ export function permissionModeDescription(mode: PermissionMode): string {
 export function effectivePermissionMode(input: {
   override?: PermissionMode;
   sessionHasInteractiveOverride: boolean;
-  botWideMode: PermissionMode;
+  platformMode: PermissionMode;
 }): PermissionMode {
   if (input.override) return input.override;
   if (input.sessionHasInteractiveOverride) return 'default';
-  return input.botWideMode;
+  return input.platformMode;
 }

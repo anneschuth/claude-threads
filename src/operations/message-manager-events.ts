@@ -145,6 +145,8 @@ export interface MessageManagerEventMap {
   'bug-report:complete': {
     decision: 'approve' | 'deny';
     report: PendingBugReport;
+    /** Who answered. */
+    username: string;
   };
 
   /**

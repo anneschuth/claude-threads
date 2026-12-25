@@ -229,7 +229,7 @@ async function resumeSessionImpl(
   // Each scheduled run has its own budget, like one that starts a session.
   if (routineTrigger) grantBudget(state);
   const resumePermissionMode: PermissionMode =
-    state.forceInteractivePermissions || routineForcesInteractive ? 'default' : ctx.config.permissionMode;
+    state.forceInteractivePermissions || routineForcesInteractive ? 'default' : ctx.ops.getPermissionMode(state.platformId);
   // Resume MUST re-use the same Claude account the session started on —
   // for OAuth accounts the conversation history lives under that HOME.
   // acquireClaudeAccount honors preferredId even if it is currently cooling.

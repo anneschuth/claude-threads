@@ -2,6 +2,7 @@ import { lstat, realpath, stat } from 'fs/promises';
 import { homedir, userInfo } from 'os';
 import { join, sep, isAbsolute } from 'path';
 import { sanitizeFilename, formatBytes } from '../utils/safe-filename.js';
+import { stateHome } from '../utils/state-home.js';
 
 export interface ValidatedPath {
   ok: true;
@@ -88,15 +89,20 @@ const CREDENTIAL_PATHS = [
   '.ssh', '.gnupg', '.aws', '.azure', '.kube', '.netrc', '.git-credentials', '.npmrc', '.pypirc',
   '.docker/config.json', '.config/gh', '.config/gcloud', '.config/claude-threads',
   '.claude/.credentials.json', '.claude.json',
+  '.claude-threads/logs', '.claude-threads/audit',
 ];
 
+/** The login of a pooled account, whose home can be anywhere. */
+const ACCOUNT_LOGIN = join(sep, '.claude', '.credentials.json');
+
 function isCredentialPath(path: string, homes: string[]): boolean {
+  if (path.endsWith(ACCOUNT_LOGIN)) return true;
   return homes.some((home) => CREDENTIAL_PATHS.some((entry) => isUnderRoot(path, join(home, entry))));
 }
 
 /** Home directories as `realpath` spells them. The account pool moves HOME, so also ask the OS. */
 async function homeDirs(): Promise<string[]> {
-  const candidates = new Set([homedir(), process.env.HOME, userInfo().homedir]);
+  const candidates = new Set([homedir(), process.env.HOME, userInfo().homedir, stateHome()]);
   const resolved = await Promise.all(
     [...candidates].filter((dir): dir is string => !!dir).map((dir) => realpath(dir).catch(() => dir)),
   );

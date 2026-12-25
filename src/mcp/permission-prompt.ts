@@ -30,7 +30,7 @@ import { registerJsonTool } from './tools/register.js';
 //   - send_file: path validation
 //   - read_post / list_thread / react_to_post / read_channel_history /
 //     search_messages: scope predicate (bot's channel ∪ public channels)
-//   - update_own_post: author check
+//   - update_own_post: author check, own thread only, never a prompt
 //   - send_dm: recipient-scoped permission prompt (handler asks the user
 //     directly and remembers the decision per recipient — the standard
 //     per-call prompt would lose the recipient-keyed memory)
@@ -123,7 +123,7 @@ export async function handlePermissionWith(
   //   - read_post / list_thread / react_to_post / read_channel_history /
   //     search_messages: scope predicate (bot's channel ∪ public channels
   //     on the same instance)
-  //   - update_own_post: author check (post.userId === botUserId)
+  //   - update_own_post: author check (post.userId === botUserId), own thread, never a prompt
   //   - send_dm: recipient must be a channel member, plus a per-recipient
   //     interactive permission prompt with allow-once / allow-all / deny
   //

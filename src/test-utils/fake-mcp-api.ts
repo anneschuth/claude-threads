@@ -176,6 +176,7 @@ export function fakePost(overrides: Partial<McpPost> = {}): McpPost {
     message: 'hello world',
     createAt: 1_000,
     threadRootId: undefined,
+    reactedBy: [],
     ...overrides,
   };
 }

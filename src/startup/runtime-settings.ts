@@ -11,6 +11,7 @@ import {
 } from '../config/index.js';
 
 export interface RuntimeDefaults {
+  /** The first platform's mode: what the terminal UI shows until somebody toggles it. */
   permissionMode: PermissionMode;
   chromeEnabled: boolean;
   keepAliveEnabled: boolean;
@@ -29,27 +30,26 @@ export function resolveRuntimeDefaults(config: Config, cliArgs: CliArgs): Runtim
     if (restored.debugEnabled) process.env.DEBUG = '1';
   }
 
+  // A mode toggled in the terminal UI or given on the command line is for every
+  // platform; otherwise each platform keeps the mode of its own config entry.
+  // `skipPermissions` is what older versions saved.
+  const forced = restored?.permissionMode ?? modeFromSkipFlag(restored?.skipPermissions)
+    ?? cliArgs.permissionMode ?? modeFromSkipFlag(cliArgs.skipPermissions);
+  if (forced) {
+    for (const platform of config.platforms as Array<MattermostPlatformConfig | SlackPlatformConfig>) {
+      platform.permissionMode = forced;
+      platform.skipPermissions = forced === 'bypass';
+    }
+  }
+
   return {
-    // `skipPermissions` is what older versions saved.
-    permissionMode: restored?.permissionMode
-      ?? (restored?.skipPermissions === true ? 'bypass'
-        : restored?.skipPermissions === false ? 'default'
-        : configuredPermissionMode(config, cliArgs)),
+    permissionMode: resolvePermissionMode(config.platforms[0] as MattermostPlatformConfig | SlackPlatformConfig),
     chromeEnabled: restored?.chromeEnabled ?? config.chrome ?? false,
     keepAliveEnabled: restored?.keepAliveEnabled ?? config.keepAlive !== false,
   };
 }
 
-/**
- * The first platform's mode is the bot-wide default (for backwards
- * compatibility with single-platform setups). Precedence: --permission-mode >
- * --skip-permissions / --no-skip-permissions (legacy) > the platform's
- * `permissionMode` > its legacy `skipPermissions` > 'default'.
- */
-function configuredPermissionMode(config: Config, cliArgs: CliArgs): PermissionMode {
-  const firstPlatform = config.platforms[0] as MattermostPlatformConfig | SlackPlatformConfig;
-  return resolvePermissionMode({
-    permissionMode: cliArgs.permissionMode ?? firstPlatform.permissionMode,
-    skipPermissions: cliArgs.skipPermissions ?? firstPlatform.skipPermissions,
-  });
+function modeFromSkipFlag(skip: boolean | undefined): PermissionMode | undefined {
+  if (skip === undefined) return undefined;
+  return skip ? 'bypass' : 'default';
 }

@@ -3,9 +3,10 @@
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { McpPlatformApi } from '../../platform/mcp-platform-api.js';
+import type { McpPlatformApi, McpPost } from '../../platform/mcp-platform-api.js';
+import { isDcmThreadId } from '../../platform/utils.js';
 import { mcpLogger } from '../../utils/logger.js';
-import { PLATFORM_CHANNEL_ID, PLATFORM_TYPE, PLATFORM_URL, getApi } from '../server-env.js';
+import { PLATFORM_CHANNEL_ID, PLATFORM_THREAD_ID, PLATFORM_TYPE, PLATFORM_URL, getApi } from '../server-env.js';
 import { registerJsonTool } from './register.js';
 import { resolvePostFromUrl } from './resolve-post.js';
 
@@ -30,6 +31,15 @@ export interface UpdateOwnPostHandlerConfig {
   platformUrl: string;
   platformType: string;
   channelId: string;
+  /** The session's own thread; the only one whose posts may be edited. */
+  sessionThreadId: string;
+}
+
+/** Whether the post belongs to this session. In direct channel mode the channel is the session. */
+function isInSession(post: McpPost, cfg: UpdateOwnPostHandlerConfig): boolean {
+  if (post.channelId !== cfg.channelId) return false;
+  if (isDcmThreadId(cfg.sessionThreadId)) return true;
+  return cfg.sessionThreadId !== '' && (post.threadRootId ?? post.id) === cfg.sessionThreadId;
 }
 
 export async function handleUpdateOwnPostWith(
@@ -62,6 +72,18 @@ export async function handleUpdateOwnPostWith(
     };
   }
 
+  // The same bot account posts for every session, and nobody approves this
+  // tool, so the edit stays inside the thread it was asked in.
+  if (!isInSession(resolved.post, cfg)) {
+    return { ok: false, reason: 'can only edit posts in the current session thread' };
+  }
+
+  // The bot puts its own reactions on everything that asks a person something.
+  // That text is what they decide on, so it stays what the bot wrote.
+  if (!resolved.post.reactedBy || resolved.post.reactedBy.includes(botUserId)) {
+    return { ok: false, reason: 'cannot edit a post that asks for a reaction' };
+  }
+
   try {
     await cfg.api.updatePost(resolved.post.id, args.message);
     return { ok: true };
@@ -78,14 +100,15 @@ async function handleUpdateOwnPost(args: { url: string; message: string }): Prom
     platformUrl: PLATFORM_URL,
     platformType: PLATFORM_TYPE,
     channelId: PLATFORM_CHANNEL_ID,
+    sessionThreadId: PLATFORM_THREAD_ID,
   });
 }
 
 export function registerUpdateOwnPost(server: McpServer): void {
   registerJsonTool(server, 'update_own_post',
     'Edit a post the bot itself authored, given its permalink. Useful for posting a "working on ' +
-      'it..." placeholder and rewriting it as the answer arrives. Refuses to edit posts authored by ' +
-      'anyone else. Returns { ok: true } on success or { ok: false, reason } on failure.',
+      'it..." placeholder and rewriting it as the answer arrives. Only posts in the current session ' +
+      'thread; refuses posts authored by anyone else and posts that ask for a reaction. Returns { ok: true } on success or { ok: false, reason } on failure.',
     updateOwnPostInputSchema,
     async ({ url, message }) => handleUpdateOwnPost({ url, message }));
 }

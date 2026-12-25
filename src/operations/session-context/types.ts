@@ -17,6 +17,7 @@ import type { ClaudeCli, ClaudeEvent } from '../../claude/cli.js';
 import type { PlatformClient, PlatformFile } from '../../platform/index.js';
 import type { SessionStore } from '../../persistence/session-store.js';
 import type { GitHubEmailsStore } from '../../persistence/github-emails-store.js';
+import type { PendingBugReport } from '../executors/types.js';
 import type { SessionInfo } from '../../ui/types.js';
 import type { BuiltMessageContent } from '../streaming/handler.js';
 import type { SpendLimits } from '../../config/limits.js';
@@ -45,8 +46,6 @@ export interface SessionConfig {
   bugReportRepo: string;
   /** Base working directory for sessions */
   workingDir: string;
-  /** Effective permission mode. See `PermissionMode` for semantics. */
-  permissionMode: PermissionMode;
   /** Whether Chrome browser automation is enabled */
   chromeEnabled: boolean;
   /**
@@ -263,7 +262,7 @@ export interface SessionOperations {
   // ---------------------------------------------------------------------------
 
   /** Handle bug report approval/denial */
-  handleBugReportApproval(session: Session, approved: boolean, username: string): Promise<void>;
+  handleBugReportApproval(session: Session, report: PendingBugReport, approved: boolean, username: string): Promise<void>;
 
   // ---------------------------------------------------------------------------
   // Context Prompt
@@ -374,6 +373,9 @@ export interface SessionOperations {
    * the platform was registered without an explicit `memory` option.
    */
   getPlatformMemoryConfig(platformId: string): ResolvedMemoryConfig;
+
+  /** The platform's permission mode, for a session that did not choose its own. */
+  getPermissionMode(platformId: string): PermissionMode;
 
   /**
    * Whether scheduled routines are enabled for a platform (default true).

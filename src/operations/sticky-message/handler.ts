@@ -186,6 +186,8 @@ export interface StickyMessageConfig {
   overhead?: OverheadVisibility;
 }
 
+export type PlatformStickySettings = Required<Pick<StickyMessageConfig, 'overhead' | 'permissionMode'>>;
+
 // Store sticky post IDs per platform (in-memory cache)
 const stickyPostIds: Map<string, string> = new Map();
 
@@ -1048,19 +1050,17 @@ async function updateStickyMessageImpl(
  * Update sticky messages for all platforms.
  * Called whenever sessions change.
  *
- * @param overheadByPlatform - Optional per-platform sticky visibility map.
- *   When a platform isn't in the map, it inherits `config.overhead` (or the
- *   `'full'` default).
+ * @param perPlatform - What differs per platform. A platform that isn't in the
+ *   map gets the values of `config`.
  */
 export async function updateAllStickyMessages(
   platforms: Map<string, PlatformClient>,
   sessions: Map<string, Session>,
   config: StickyMessageConfig,
-  overheadByPlatform?: Map<string, OverheadVisibility>
+  perPlatform?: Map<string, PlatformStickySettings>
 ): Promise<void> {
   const updates = [...platforms.values()].map(platform => {
-    const overhead = overheadByPlatform?.get(platform.platformId) ?? config.overhead;
-    return updateStickyMessage(platform, sessions, { ...config, overhead });
+    return updateStickyMessage(platform, sessions, { ...config, ...perPlatform?.get(platform.platformId) });
   });
   await Promise.all(updates);
 }

@@ -12,7 +12,13 @@ const OFF: Partial<PlatformInstanceConfig> = {
 
 describe('resolvePlatformSettings', () => {
   it('gives an entry that sets nothing the defaults', () => {
-    expect(resolvePlatformSettings(entry(), 'platforms[mm]')).toEqual(DEFAULT_PLATFORM_SETTINGS);
+    expect(resolvePlatformSettings(entry(), 'platforms[mm]')).toEqual({ ...DEFAULT_PLATFORM_SETTINGS, permissionMode: 'default' });
+  });
+
+  it('reads the permission mode of the entry itself, the old field included', () => {
+    const mode = (extra: object) => resolvePlatformSettings(entry(extra), 'platforms[mm]').permissionMode;
+    expect([mode({ permissionMode: 'auto' }), mode({ skipPermissions: true }), mode({ skipPermissions: false })])
+      .toEqual(['auto', 'bypass', 'default']);
   });
 
   it('names the place in the config when a value is wrong', () => {

@@ -75,6 +75,11 @@ export interface McpPost {
    * which the resolver treats as "private" — fail-safe.
    */
   channelType?: 'public' | 'private';
+  /**
+   * Ids of the users with a reaction on the post. Undefined when the platform
+   * says there are reactions without saying whose.
+   */
+  reactedBy?: string[];
 }
 
 /**

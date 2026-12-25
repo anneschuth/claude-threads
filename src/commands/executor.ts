@@ -130,7 +130,7 @@ const handleUpdate: CommandHandler = async (ctx, args) => {
       await commands.deferUpdate(ctx.session, ctx.username, updates);
       break;
     default:
-      await commands.showUpdateStatus(ctx.session, updates, ctx.sessionManager.getContext());
+      if (ctx.isAllowed) await commands.showUpdateStatus(ctx.session, updates, ctx.sessionManager.getContext());
   }
   return { handled: true };
 };
@@ -383,7 +383,8 @@ const handleWorktree: CommandHandler = async (ctx, args) => {
         if (!session) {
           await ctx.sessionManager.listWorktreesWithoutSession(ctx.client.platformId, ctx.threadId);
         } else {
-          await worktrees.listWorktreesCommand(session);
+          // Branches and paths on the bot's machine: not for everyone in the channel.
+          if (ctx.isAllowed) await worktrees.listWorktreesCommand(session);
         }
         return { handled: true };
 

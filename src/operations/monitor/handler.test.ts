@@ -19,7 +19,6 @@ function createMockContext(): SessionContext {
     },
     config: {
       workingDir: '/tmp',
-      permissionMode: 'bypass',
       chromeEnabled: false,
       debug: false,
       bugReportsEnabled: true,

@@ -61,6 +61,7 @@ import {
   updatePostError,
   updatePostCancelled,
 } from '../post-helpers/index.js';
+import type { PendingBugReport } from '../executors/types.js';
 import { auditCommand, requireSessionOwner, sessionOwnerRefusal } from './guards.js';
 import { createLogger } from '../../utils/logger.js';
 import { createSessionLog } from '../../utils/session-log.js';
@@ -117,7 +118,7 @@ export async function respawnClaude(
     permissionMode: permissionMode ?? effectivePermissionMode({
       override: session.permissionModeOverride,
       sessionHasInteractiveOverride: session.forceInteractivePermissions,
-      botWideMode: ctx.config.permissionMode,
+      platformMode: ctx.ops.getPermissionMode(session.platformId),
     }),
     // Before Claude's first response there is no conversation yet, and the CLI
     // rejects `--resume` with "No conversation found with session ID".
@@ -1063,7 +1064,7 @@ export async function buildSessionHeaderStatusBar(
   const effectiveMode = effectivePermissionMode({
     override: session.permissionModeOverride,
     sessionHasInteractiveOverride: session.forceInteractivePermissions,
-    botWideMode: ctx.config.permissionMode,
+    platformMode: ctx.ops.getPermissionMode(session.platformId),
   });
   const permMode = permissionModeDisplay(effectiveMode).chip;
 
@@ -1500,10 +1501,12 @@ export async function reportBug(
 
 /**
  * Handle approval/denial of a pending bug report.
- * Called via MessageManager callback when user reacts to the preview.
+ * Called when somebody reacts to the preview; by then the executor has let go of
+ * the report, so it arrives here as an argument.
  */
 export async function handleBugReportApproval(
   session: Session,
+  pending: PendingBugReport,
   isApproved: boolean,
   username: string,
   ctx: SessionContext,
@@ -1511,10 +1514,6 @@ export async function handleBugReportApproval(
   // filing a real issue. See the note on `createGitHubIssue` (#586).
   exec?: GhExec
 ): Promise<void> {
-  // Read from MessageManager (sole source of truth)
-  const pending = session.messageManager?.getPendingBugReport();
-  if (!pending) return;
-
   // The second door to `gh issue create`: this is the only caller, and it
   // does not pass through `reportBug`, so the gate there does not cover it.
   // Approval becomes a denial — the card is cleared and nothing is filed —
@@ -1524,6 +1523,14 @@ export async function handleBugReportApproval(
   }
 
   const formatter = session.platform.getFormatter();
+
+  // Filing sends session data out under the operator's GitHub login. An invited
+  // guest may ask for a report, not decide that it goes out.
+  const refusal = isApproved ? sessionOwnerRefusal(session, username, 'submit bug reports') : null;
+  if (refusal) {
+    await updatePostError(session, pending.postId, `${refusal}. Nothing was sent; run ${formatter.formatCode('!bug')} again to retry.`);
+    return;
+  }
 
   if (isApproved) {
     const saved = await saveScreenshots(
@@ -1564,7 +1571,4 @@ export async function handleBugReportApproval(
     );
     sessionLog(session).info(`🐛 Bug report cancelled by @${username}`);
   }
-
-  // Clear pending bug report
-  session.messageManager?.clearPendingBugReport();
 }

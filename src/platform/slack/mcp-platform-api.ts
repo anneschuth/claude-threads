@@ -602,6 +602,7 @@ function slackMessageToMcpPost(
     message: message.text ?? '',
     createAt: Number.isFinite(createAt) ? createAt : 0,
     threadRootId: message.thread_ts && message.thread_ts !== message.ts ? message.thread_ts : undefined,
+    reactedBy: (message.reactions ?? []).flatMap((r) => r.users ?? []),
   };
 }
 

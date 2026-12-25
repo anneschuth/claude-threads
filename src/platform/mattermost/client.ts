@@ -340,7 +340,7 @@ export class MattermostClient extends BasePlatformClient {
   async getUserByUsername(username: string): Promise<PlatformUser | null> {
     try {
       log.debug(`Looking up user by username: @${username}`);
-      const user = await this.api<MattermostUser>('GET', `/users/username/${username}`);
+      const user = await this.api<MattermostUser>('GET', `/users/username/${encodeURIComponent(username)}`);
       this.userCache.set(user.id, user);
       log.debug(`User @${username} found: ${user.id}`);
       return this.normalizePlatformUser(user);

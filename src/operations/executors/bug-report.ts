@@ -113,7 +113,7 @@ export class BugReportExecutor extends BaseExecutor<BugReportState> {
         return `❌ ${ctx.formatter.formatBold('Bug report cancelled')}`;
       },
       clear: () => { this.state.pendingBugReport = null; },
-      emit: (report) => this.events?.emit('bug-report:complete', { decision, report }),
+      emit: (report) => this.events?.emit('bug-report:complete', { decision, report, username }),
     });
   }
 
