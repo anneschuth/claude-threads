@@ -66,7 +66,7 @@ process.stdin.on('end', () => {
       // Write to temp file
       const filePath = join(tmpdir(), `claude-threads-status-${sessionId}.json`);
       mkdirSync(dirname(filePath), { recursive: true });
-      writeFileSync(filePath, JSON.stringify(output, null, 2));
+      writeFileSync(filePath, JSON.stringify(output, null, 2), { mode: 0o600 });
     }
   } catch {
     // Silently ignore parse errors

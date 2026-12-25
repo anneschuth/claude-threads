@@ -1496,6 +1496,12 @@ export class SlackClient extends BasePlatformClient {
       throw new Error(`No download URL available for file ${fileId}`);
     }
 
+    // A file that lives elsewhere (an "external" file) carries a URL its
+    // creator chose. The bot token must not go there.
+    if (!this.isSlackFileUrl(downloadUrl)) {
+      throw new Error(`File ${fileId} is not hosted by Slack`);
+    }
+
     // Download with bot token authorization
     const response = await fetch(downloadUrl, {
       headers: {
@@ -1511,6 +1517,18 @@ export class SlackClient extends BasePlatformClient {
     const arrayBuffer = await response.arrayBuffer();
     log.debug(`Downloaded file ${fileId}: ${arrayBuffer.byteLength} bytes`);
     return Buffer.from(arrayBuffer);
+  }
+
+  /** Slack's own file hosts over https, or the origin of a configured API URL. */
+  private isSlackFileUrl(url: string): boolean {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return false;
+    }
+    if (parsed.origin === new URL(this.apiUrl).origin) return true;
+    return parsed.protocol === 'https:' && /(^|\.)slack(-files)?\.com$/.test(parsed.hostname);
   }
 
   /**

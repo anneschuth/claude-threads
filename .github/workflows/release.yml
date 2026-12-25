@@ -91,7 +91,7 @@ jobs:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
 
-      - run: bun install
+      - run: bun install --frozen-lockfile
         if: steps.check.outputs.release == 'true'
 
       # Verify here rather than gating on the CI workflow: CI starts from the

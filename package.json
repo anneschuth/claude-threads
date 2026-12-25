@@ -1,6 +1,6 @@
 {
   "name": "claude-threads",
-  "version": "1.44.0",
+  "version": "1.44.1",
   "description": "Work on code with Claude, together, in the Slack or Mattermost channel your team already uses.",
   "main": "dist/index.js",
   "type": "module",

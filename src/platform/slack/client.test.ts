@@ -459,7 +459,7 @@ describe('SlackClient API methods', () => {
         second = true;
         return ok({
           file: {
-            url_private: 'https://files.test/abc',
+            url_private: 'https://files.slack.com/abc',
             id: 'F1', name: 'x', size: 3, mimetype: 'text/plain',
           },
         });
@@ -469,6 +469,19 @@ describe('SlackClient API methods', () => {
     const buf = await makeClient().downloadFile('F1');
     expect(buf.length).toBe(3);
   });
+
+  it.each(['https://evil.test/abc', 'http://files.slack.com/abc', 'https://evilslack.com/abc', 'https://slack.com.evil.test/abc'])(
+    'downloadFile never sends the bot token to %s',
+    async (url) => {
+      const fetched: string[] = [];
+      fetchResponder = (u) => {
+        fetched.push(String(u));
+        return ok({ file: { url_private: url, id: 'F1', name: 'x', size: 3, mimetype: 'text/plain' } });
+      };
+      await expect(makeClient().downloadFile('F1')).rejects.toThrow(/not hosted by Slack/);
+      expect(fetched).not.toContain(url);
+    },
+  );
 
   it('downloadFile throws when no download URL is available', async () => {
     fetchResponder = () => ok({ file: { id: 'F1', name: 'x', size: 0, mimetype: '' } });

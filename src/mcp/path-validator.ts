@@ -1,5 +1,6 @@
 import { lstat, realpath, stat } from 'fs/promises';
-import { sep, isAbsolute } from 'path';
+import { homedir, userInfo } from 'os';
+import { join, sep, isAbsolute } from 'path';
 import { sanitizeFilename, formatBytes } from '../utils/safe-filename.js';
 
 export interface ValidatedPath {
@@ -79,11 +80,36 @@ export function isDangerouslyWide(root: string): boolean {
 }
 
 /**
+ * Credential files under a home directory, for a session that works in that
+ * home directory itself (or was moved there): nothing in the thread should be
+ * able to upload these without anyone approving it.
+ */
+const CREDENTIAL_PATHS = [
+  '.ssh', '.gnupg', '.aws', '.azure', '.kube', '.netrc', '.git-credentials', '.npmrc', '.pypirc',
+  '.docker/config.json', '.config/gh', '.config/gcloud', '.config/claude-threads',
+  '.claude/.credentials.json', '.claude.json',
+];
+
+function isCredentialPath(path: string, homes: string[]): boolean {
+  return homes.some((home) => CREDENTIAL_PATHS.some((entry) => isUnderRoot(path, join(home, entry))));
+}
+
+/** Home directories as `realpath` spells them. The account pool moves HOME, so also ask the OS. */
+async function homeDirs(): Promise<string[]> {
+  const candidates = new Set([homedir(), process.env.HOME, userInfo().homedir]);
+  const resolved = await Promise.all(
+    [...candidates].filter((dir): dir is string => !!dir).map((dir) => realpath(dir).catch(() => dir)),
+  );
+  return resolved;
+}
+
+/**
  * Validate that a caller-supplied absolute path is safe to upload.
  *
  * Rejection branches:
  *   - not absolute
  *   - resolved path escapes the allowed roots (covers symlink traversal)
+ *   - credential file under a home directory
  *   - non-regular file (FIFO, socket, device, directory)
  *   - SUID/SGID bit set
  *   - size > maxBytes
@@ -139,6 +165,10 @@ export async function validateOutboundPath(
       reason:
         'path is outside the session working directory. Move the file into the working directory and retry.',
     };
+  }
+
+  if (isCredentialPath(resolvedPath, await homeDirs())) {
+    return { ok: false, reason: 'refusing to upload a credential file' };
   }
 
   // lstat the original (pre-realpath) too — defense in depth against odd

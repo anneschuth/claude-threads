@@ -8,9 +8,13 @@
  * This module handles session-specific side effects that wrap MessageManager.
  */
 
+import { realpathSync } from 'fs';
+import { isAbsolute, relative, resolve, sep } from 'path';
 import type { Session, SessionUsageStats, ModelTokenUsage } from '../../session/types.js';
 import { getSessionStatus, markClaudeResponded } from '../../session/types.js';
-import type { ClaudeEvent } from '../../claude/cli.js';
+import { expandHomeDir, type ClaudeEvent } from '../../claude/cli.js';
+import { effectivePermissionMode } from '../../config/index.js';
+import { getMainRepositoryRoot, listWorktrees } from '../../git/worktree.js';
 import { shortenPath } from '../index.js';
 import { withErrorHandling } from '../../utils/error-handler/index.js';
 import { resetSessionActivity, post, postError, updatePost } from '../post-helpers/index.js';
@@ -60,6 +64,54 @@ function detectAndExecuteClaudeCommands(
 }
 
 /**
+ * Whether Claude may run `!cd <dir>` itself.
+ *
+ * The working directory is a permission boundary: inside it Claude reads files
+ * without asking and `send_file` uploads them without asking. Claude's output
+ * can be steered by whatever it has read, so it may move between the
+ * directories the session already has (the bot's or channel's configured ones,
+ * its repository and that repository's worktrees), and nowhere else. In bypass
+ * mode there is no boundary to protect.
+ */
+export async function mayClaudeMoveTo(session: Session, dir: string, ctx: SessionContext): Promise<boolean> {
+  const mode = effectivePermissionMode({
+    override: session.permissionModeOverride,
+    sessionHasInteractiveOverride: session.forceInteractivePermissions,
+    botWideMode: ctx.config.permissionMode,
+  });
+  if (mode === 'bypass') return true;
+
+  const target = realPath(expandHomeDir(dir));
+  if (!target) return true; // changeDirectory reports that it does not exist
+
+  const platformConfig = session.platform.getMcpConfig();
+  const roots = [
+    session.workingDir,
+    ctx.config.workingDir,
+    platformConfig.workingDir,
+    ...(platformConfig.additionalDirectories ?? []),
+  ];
+  const repoRoot = await getMainRepositoryRoot(session.workingDir);
+  if (repoRoot) {
+    roots.push(repoRoot, ...(await listWorktrees(repoRoot).catch(() => [])).map((w) => w.path));
+  }
+  return roots.some((root) => {
+    const real = root ? realPath(root) : null;
+    if (!real) return false;
+    const rel = relative(real, target);
+    return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+  });
+}
+
+function realPath(path: string): string | null {
+  try {
+    return realpathSync(resolve(path));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Execute a command on behalf of Claude.
  * Posts a visibility message and runs the command.
  * For commands that produce output, sends the result back to Claude.
@@ -91,6 +143,16 @@ async function executeClaudeCommand(
     case 'cd':
       // Use session owner's permissions
       // Note: This restarts Claude, so no result can be sent back
+      if (!await mayClaudeMoveTo(session, args, ctx)) {
+        await post(session, 'warning',
+          `Claude asked to move to ${formatter.formatCode(args)}, which is outside this session's directories. ` +
+          `Type ${formatter.formatCode(`!cd ${args}`)} to allow it.`);
+        sessionLog(session).warn(`📂 Refused Claude's own !cd ${args}: outside the session's directories`);
+        if (session.claude?.isRunning()) {
+          session.claude.sendMessage(`<command-result command="!cd">\nRefused: ${args} is outside this session's directories. A user has to type the command.\n</command-result>`);
+        }
+        break;
+      }
       await changeDirectory(session, args, session.startedBy, ctx);
       break;
 

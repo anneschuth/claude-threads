@@ -13,7 +13,9 @@
 import type { Session } from '../session/types.js';
 import type { SessionContext } from '../operations/session-context/index.js';
 import { quickQuery } from '../claude/quick-query.js';
+import type { ThreadMessage } from '../platform/index.js';
 import { isDcmThreadId } from '../platform/utils.js';
+import { isAuthorizedForSession } from '../session/authorization.js';
 import { createLogger } from '../utils/logger.js';
 import type { ChannelMemoryEntry, MemoryStore } from './store.js';
 
@@ -126,8 +128,17 @@ export function scheduleDistillation(
   // Snapshot before teardown — the promise below outlives the session.
   const { platformId, threadId, platform } = session;
   const store = ctx.state.memoryStore;
+  const sessionAllowedUsers = new Set(session.sessionAllowedUsers);
+  const botUserId = platform.getBotUser().then((bot) => bot.id, () => undefined);
 
-  void distillThread(store, platformId, threadId, platform)
+  // SECURITY: a thread is open to everyone in the channel, also to people whose
+  // messages never got past the approval prompt. What they write must not end
+  // up in the system prompt of every future session.
+  const isTrusted = async (msg: ThreadMessage): Promise<boolean> =>
+    isAuthorizedForSession({ username: msg.username, platform, sessionAllowedUsers }) ||
+    msg.userId === await botUserId;
+
+  void distillThread(store, platformId, threadId, platform, isTrusted)
     .then((added) => {
       if (added > 0) {
         log.debug(`Distilled ${added} memory entries from ${platformId}:${threadId} (${reason})`);
@@ -147,11 +158,14 @@ export async function distillThread(
   platformId: string,
   threadId: string,
   platform: Pick<Session['platform'], 'getThreadHistory'>,
+  isTrusted: (msg: ThreadMessage) => Promise<boolean>,
 ): Promise<number> {
-  const messages = await platform.getThreadHistory(threadId, {
+  const history = await platform.getThreadHistory(threadId, {
     limit: DISTILL_MESSAGE_LIMIT,
     excludeBotMessages: false,
   });
+  const trusted = await Promise.all(history.map(isTrusted));
+  const messages = history.filter((_, i) => trusted[i]);
   if (messages.length < MIN_THREAD_MESSAGES) return 0;
 
   const existing = store.listChannelEntries(platformId).slice(-DISTILL_EXISTING_LIMIT);
