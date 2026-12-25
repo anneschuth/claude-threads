@@ -20,7 +20,7 @@ import {
   DEFAULT_OVERHEAD_VISIBILITY,
 } from './config/index.js';
 import { bold, dim, green } from './utils/colors.js';
-import { validateClaudeCli } from './claude/version-check.js';
+import { validateClaudeCli, isClaudeSignedIn } from './claude/version-check.js';
 
 /**
  * Common choices list for the three-way permission-mode picker, reused by
@@ -283,6 +283,18 @@ export function pruneDefaultFalseFlags(config: Config): void {
 }
 
 export async function runOnboarding(reconfigure = false): Promise<void> {
+  // The prompts need a terminal. Without one the first question is never
+  // answered and node exits 0, which a script or an agent reads as success.
+  if (!process.stdin.isTTY) {
+    console.error('');
+    console.error('  ❌ The setup wizard needs an interactive terminal. Nothing was configured.');
+    console.error('     Run `claude-threads --setup` in a terminal, or write the config file yourself:');
+    console.error(`     ${CONFIG_PATH}`);
+    console.error('     https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md');
+    console.error('');
+    process.exit(1);
+  }
+
   console.log('');
   console.log(bold('  claude-threads setup'));
   console.log(dim('  ─────────────────────────────────'));
@@ -390,6 +402,13 @@ export async function runOnboarding(reconfigure = false): Promise<void> {
     console.log(dim('  This may work fine - Claude was installed in a non-standard way.'));
   } else {
     console.log(dim(`  ✓ Claude Code CLI ${claudeCheck.version}`));
+  }
+
+  if (isClaudeSignedIn() === false) {
+    console.log('');
+    console.log(dim('  ⚠️  Claude Code is not signed in, so the bot cannot start a session yet.'));
+    console.log(dim('     Sign in from another terminal: claude auth login'));
+    console.log(dim('     Skip this if you will configure claudeAccounts with their own credentials.'));
   }
 
   console.log('');
@@ -1557,10 +1576,22 @@ export async function validateSlackCredentials(
     const botUsername = authData.user;
     const teamName = authData.team;
 
-    // Test 2: Validate app token by checking Socket Mode is enabled
-    // We can't fully validate Socket Mode without connecting, but we can check the token format
+    // Test 2: Validate the app token by asking for a Socket Mode URL. Nothing
+    // connects to it; Slack only hands one out for a valid token with
+    // connections:write on an app that has Socket Mode enabled.
     if (!appToken.startsWith('xapp-')) {
       return { success: false, error: 'App token must start with xapp-' };
+    }
+    const socketResponse = await fetch('https://slack.com/api/apps.connections.open', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${appToken}` },
+    });
+    if (!socketResponse.ok) {
+      return { success: false, error: `Cannot check app token: HTTP ${socketResponse.status}` };
+    }
+    const socketData = await socketResponse.json();
+    if (!socketData.ok) {
+      return { success: false, error: `App token rejected: ${socketData.error}` };
     }
 
     // Test 3: Check bot can access the channel
@@ -1583,9 +1614,14 @@ export async function validateSlackCredentials(
         return { success: false, error: 'Channel not found (check channel ID or invite bot)' };
       }
       if (channelData.error === 'missing_scope') {
-        return { success: false, error: 'Missing OAuth scope: channels:read' };
+        return { success: false, error: 'Missing OAuth scope: channels:read (groups:read for a private channel)' };
       }
       return { success: false, error: `Channel error: ${channelData.error}` };
+    }
+    // Slack describes a public channel to any app, but only sends its
+    // messages to members.
+    if (channelData.channel?.is_member === false) {
+      return { success: false, error: 'Bot is not in the channel (type /invite @your-bot-name there)' };
     }
 
     return {

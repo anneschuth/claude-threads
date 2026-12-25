@@ -143,6 +143,10 @@ Socket Mode allows real-time communication without exposing a public URL.
    - `channels:read` - View basic channel information
    - `chat:write` - Send messages
    - `files:read` - Access file content
+   - `groups:history` - Read messages from private channels
+   - `groups:read` - View basic private channel information
+   - `pins:read` - Find the channel's sticky message
+   - `pins:write` - Pin the task list and sticky message
    - `reactions:read` - View emoji reactions
    - `reactions:write` - Add/remove emoji reactions
    - `users:read` - View users in the workspace
@@ -163,6 +167,7 @@ Socket Mode allows real-time communication without exposing a public URL.
 3. Scroll to **Subscribe to bot events**
 4. Click **Add Bot User Event** and add:
    - `message.channels` - Listen to messages in public channels
+   - `message.groups` - Listen to messages in private channels
    - `reaction_added` - Listen to emoji reactions being added
    - `reaction_removed` - Listen to emoji reactions being removed
 5. Click **Save Changes**
@@ -356,7 +361,7 @@ platforms:
 - **Verify** the bot has `channels:read` and `channels:history` scopes
 
 #### Bot doesn't respond to messages
-- **Check** Event Subscriptions are enabled with `message.channels`
+- **Check** Event Subscriptions are enabled with `message.channels`, and `message.groups` for a private channel
 - **Verify** Socket Mode is enabled (required for receiving events)
 - **Invite the bot** to the channel if not already a member
 - **Look at** claude-threads logs (`DEBUG=1 claude-threads`)
@@ -364,7 +369,7 @@ platforms:
 #### "missing_scope" errors
 - **Review** OAuth scopes in Step 3 above
 - **Reinstall** the app after adding missing scopes
-- **Required scopes**: `channels:history`, `channels:read`, `chat:write`, `files:read`, `reactions:read`, `reactions:write`, `users:read`
+- **Required scopes**: `channels:history`, `channels:read`, `chat:write`, `files:read`, `groups:history`, `groups:read`, `pins:read`, `pins:write`, `reactions:read`, `reactions:write`, `users:read`
 
 ### General Issues
 

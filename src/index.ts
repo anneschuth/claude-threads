@@ -32,6 +32,7 @@ import {
   resolveToolActivity,
   resolveTurnMarker,
 } from './config/index.js';
+import { resolveAllowedUsers, resolveBotWorkingDir, configFromCliArgs } from './config/startup.js';
 import type { CliArgs } from './config/index.js';
 import { runOnboarding } from './onboarding.js';
 import { MattermostClient, SlackClient, type PlatformClient, type PlatformPost, type PlatformUser } from './platform/index.js';
@@ -175,9 +176,9 @@ program
   .name('claude-threads')
   .version(VERSION)
   .description('Work on code with Claude, together, in your team chat (Slack or Mattermost)')
-  .option('--url <url>', 'Mattermost server URL')
-  .option('--token <token>', 'Mattermost bot token')
-  .option('--channel <id>', 'Mattermost channel ID')
+  .option('--url <url>', 'Mattermost server URL (only without a config file)')
+  .option('--token <token>', 'Mattermost bot token (only without a config file)')
+  .option('--channel <id>', 'Mattermost channel ID (only without a config file)')
   .option('--bot-name <name>', 'Bot mention name (default: claude-code)')
   .option('--allowed-users <users>', 'Comma-separated allowed usernames')
   .option('--permission-mode <mode>', 'Permission mode: default | auto | bypass (default: from config)')
@@ -205,6 +206,14 @@ const opts = program.opts();
 // since background jobs (&) lose TTY assignment even when the parent terminal is interactive.
 const forcedInteractive = !!process.env.CLAUDE_THREADS_INTERACTIVE;
 const isHeadless = opts.headless || (!forcedInteractive && (!process.stdout.isTTY || !process.stdin.isTTY));
+
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 // Check if required args are provided via CLI
 function hasRequiredCliArgs(args: typeof opts): boolean {
@@ -389,12 +398,27 @@ async function startWithoutDaemon() {
     await runOnboarding(false); // first-time mode
   }
 
-  const workingDir = process.cwd();
-  const newConfig = loadConfigWithMigration();
+  const cwd = process.cwd();
+  let newConfig = loadConfigWithMigration();
+  const startupWarnings: string[] = [];
 
-  if (!newConfig) {
-    throw new Error('No configuration found. Run with --setup to configure.');
+  if (newConfig) {
+    if (opts.url || opts.token || opts.channel || opts.botName || opts.allowedUsers) {
+      startupWarnings.push(
+        '  ⚠️  --url, --token, --channel, --bot-name and --allowed-users only apply without a config file. Using config.yaml.',
+      );
+    }
+  } else {
+    try {
+      newConfig = configFromCliArgs(cliArgs, cwd);
+    } catch (err) {
+      console.error(red(`  ❌ ${err instanceof Error ? err.message : String(err)}`));
+      process.exit(1);
+    }
   }
+
+  const { workingDir, warning: workingDirWarning } = resolveBotWorkingDir(newConfig.workingDir, cwd, isDirectory);
+  if (workingDirWarning) startupWarnings.push(`  ⚠️  ${workingDirWarning}`);
 
   // CLI args can override global settings
   if (cliArgs.chrome !== undefined) {
@@ -452,9 +476,12 @@ async function startWithoutDaemon() {
   // is a plain startup error with the field path, like a bad
   // --permission-mode, not a throw from inside the platform loop. Derived DM
   // instances spread these entries, so they inherit the validated values.
-  let startupWarnings: string[] = [];
   try {
-    startupWarnings = resolvePlatformMcpPosture(newConfig.platforms, newConfig.mcpServers).warnings;
+    for (const p of newConfig.platforms) {
+      const entry = p as MattermostPlatformConfig | SlackPlatformConfig;
+      entry.allowedUsers = resolveAllowedUsers(entry.allowedUsers, `platforms[${p.id}].allowedUsers`);
+    }
+    startupWarnings.push(...resolvePlatformMcpPosture(newConfig.platforms, newConfig.mcpServers).warnings);
   } catch (err) {
     console.error(red(`  ❌ ${err instanceof Error ? err.message : String(err)}`));
     process.exit(1);
@@ -861,13 +888,7 @@ async function startWithoutDaemon() {
     if (!client) throw new Error(`No client was built for platform ${platformConfig.id}`);
     platforms.set(platformConfig.id, client);
     configureAuditLog(platformConfig.id, resolveAuditLogEnabled(platformConfig.auditLog, `platforms[${platformConfig.id}].auditLog`));
-    for (const problem of findChannelDirProblems(platformConfig, (path) => {
-      try {
-        return statSync(path).isDirectory();
-      } catch {
-        return false;
-      }
-    })) {
+    for (const problem of findChannelDirProblems(platformConfig, isDirectory)) {
       ui.addLog({ level: 'error', component: 'init', message: problem });
     }
 
@@ -1090,6 +1111,11 @@ async function startWithoutDaemon() {
   );
   if (successfulConnections.length === 0) {
     ui.addLog({ level: 'error', component: 'init', message: '⚠️ No platforms connected. Check your configuration and credentials.' });
+    // Without a terminal nobody can retry from the UI, and a bot that hears
+    // nothing looks just like a healthy one. Exit before any session state is
+    // touched, so a supervisor retries and a script sees the failure. Platforms
+    // that are all switched off were switched off on purpose: keep running.
+    if (isHeadless && enabledPlatforms.length > 0) process.exit(1);
   }
 
   // Resume any persisted sessions from before restart

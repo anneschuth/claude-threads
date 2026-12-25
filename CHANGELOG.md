@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Models with a 1M context window show their version number again.** `claude-opus-5-6[1m]` appeared in the session header as just "Opus" and now reads "Opus 5.6". The same goes for every other model with the `[1m]` suffix.
+- **`workingDir` in the config is used.** The setup wizard asked for a default working directory, but the bot always worked in the directory it was started in. ⚠️ If you start the bot somewhere else than the `workingDir` in your `config.yaml`, new sessions now start in the configured directory. The bot names both at startup. A `workingDir` that does not exist is reported and ignored.
+- **A headless bot that cannot connect to any platform exits with an error.** It used to log "Bot ready and listening for messages" and stay up without hearing anything. Now a supervisor can retry, for example when the network is not up yet at boot.
+- **A missing `allowedUsers` is a startup error.** Until now the bot started and answered every message with "Cannot read properties of undefined". An empty list still means everyone in the channel. `allowedUsers: alice` without brackets is read as a list.
+- **The setup wizard no longer reports success when there is no terminal.** Run from a script or by an agent, it stopped at the first question with exit code 0. It now says what to do and exits with 1.
+- **The setup wizard catches more mistakes.** It checks that Claude Code is signed in, that Slack accepts the app token, and that the Slack bot is in the channel.
+- **Private Slack channels work with the app manifest.** It lacked the `groups:history` and `groups:read` scopes and the `message.groups` event. To use an existing app in a private channel, add those three and reinstall the app.
+- **`--url`, `--token`, `--channel` and `--allowed-users` work without a config file**, as the documentation said. With a config file they are ignored, and the bot says so.
 
 ## [1.44.0] - 2026-12-25
 

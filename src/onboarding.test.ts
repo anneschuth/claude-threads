@@ -320,6 +320,8 @@ describe('validateMattermostCredentials', () => {
   });
 });
 
+const slackOk = (body: object) => ({ ok: true, json: () => Promise.resolve({ ok: true, ...body }) }) as Response;
+
 describe('validateSlackCredentials', () => {
   beforeEach(() => {
       // @ts-expect-error - Mock does not need full fetch type
@@ -345,6 +347,7 @@ describe('validateSlackCredentials', () => {
               }),
           } as Response);
         }
+        if (url.includes('apps.connections.open')) return Promise.resolve(slackOk({ url: 'wss://x' }));
         if (url.includes('conversations.info')) {
           return Promise.resolve({
             ok: true,
@@ -440,6 +443,29 @@ describe('validateSlackCredentials', () => {
     });
   });
 
+  test('returns error when Slack rejects the app token', async () => {
+    // @ts-expect-error - Mock does not need full fetch type
+    globalThis.fetch = mock((url: string) => Promise.resolve(
+      url.includes('apps.connections.open')
+        ? ({ ok: true, json: () => Promise.resolve({ ok: false, error: 'invalid_auth' }) } as Response)
+        : slackOk({ user: 'bot', team: 'Team' })));
+
+    const result = await validateSlackCredentials('xoxb-1', 'xapp-1', 'C0123456789');
+
+    expect(result).toEqual({ success: false, error: 'App token rejected: invalid_auth' });
+  });
+
+  test('returns error when the bot is not in the channel', async () => {
+    // @ts-expect-error - Mock does not need full fetch type
+    globalThis.fetch = mock((url: string) => Promise.resolve(
+      slackOk(url.includes('conversations.info') ? { channel: { is_member: false } } : { user: 'bot' })));
+
+    const result = await validateSlackCredentials('xoxb-1', 'xapp-1', 'C0123456789');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Bot is not in the channel');
+  });
+
   describe('channel access errors', () => {
     test('returns error on channel_not_found', async () => {
       // @ts-expect-error - Mock does not need full fetch type
@@ -455,6 +481,7 @@ describe('validateSlackCredentials', () => {
               }),
           } as Response);
         }
+        if (url.includes('apps.connections.open')) return Promise.resolve(slackOk({ url: 'wss://x' }));
         if (url.includes('conversations.info')) {
           return Promise.resolve({
             ok: true,
@@ -492,6 +519,7 @@ describe('validateSlackCredentials', () => {
               }),
           } as Response);
         }
+        if (url.includes('apps.connections.open')) return Promise.resolve(slackOk({ url: 'wss://x' }));
         if (url.includes('conversations.info')) {
           return Promise.resolve({
             ok: true,
@@ -512,7 +540,7 @@ describe('validateSlackCredentials', () => {
       );
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Missing OAuth scope: channels:read');
+      expect(result.error).toBe('Missing OAuth scope: channels:read (groups:read for a private channel)');
     });
 
     test('returns generic channel error for other errors', async () => {
@@ -529,6 +557,7 @@ describe('validateSlackCredentials', () => {
               }),
           } as Response);
         }
+        if (url.includes('apps.connections.open')) return Promise.resolve(slackOk({ url: 'wss://x' }));
         if (url.includes('conversations.info')) {
           return Promise.resolve({
             ok: true,
@@ -566,6 +595,7 @@ describe('validateSlackCredentials', () => {
               }),
           } as Response);
         }
+        if (url.includes('apps.connections.open')) return Promise.resolve(slackOk({ url: 'wss://x' }));
         if (url.includes('conversations.info')) {
           return Promise.resolve({
             ok: false,
@@ -798,6 +828,9 @@ describe('validateSlackCredentials token validation', () => {
             }),
         } as Response);
       }
+      if (url.includes('apps.connections.open')) {
+        return Promise.resolve(slackOk({ url: 'wss://x' }));
+      }
       if (url.includes('conversations.info')) {
         return Promise.resolve({
           ok: true,
@@ -838,6 +871,9 @@ describe('validateSlackCredentials token validation', () => {
               team: 'Team',
             }),
         } as Response);
+      }
+      if (url.includes('apps.connections.open')) {
+        return Promise.resolve(slackOk({ url: 'wss://x' }));
       }
       if (url.includes('conversations.info')) {
         return Promise.resolve({

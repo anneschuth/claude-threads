@@ -8,6 +8,7 @@ import {
   CLAUDE_CLI_SUPPORTED_MAJOR,
   validateClaudeCli,
   getClaudeCliVersion,
+  parseSignedIn,
   getClaudePath, _resetClaudePathCache } from './version-check.js';
 
 describe('version-check', () => {
@@ -297,5 +298,18 @@ describe('version-check', () => {
       expect(result.status).toBe('ok');
       expect(result.message).toContain('2.0.76 ✓');
     });
+  });
+});
+
+describe('parseSignedIn', () => {
+  it('reads the answer of claude auth status --json', () => {
+    expect(parseSignedIn('{"loggedIn": true, "authMethod": "api_key"}')).toBe(true);
+    expect(parseSignedIn('{"loggedIn": false, "authMethod": "none"}')).toBe(false);
+  });
+
+  it('is unknown for anything else, so an older CLI raises no false alarm', () => {
+    for (const output of ['', "error: unknown command 'auth'", 'null', '{}', '{"loggedIn": "no"}']) {
+      expect(parseSignedIn(output)).toBeNull();
+    }
   });
 });
