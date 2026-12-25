@@ -161,6 +161,8 @@ threadLogs:
 
 Customize the text of the channel sticky message. This is distinct from the per-platform `stickyMessage: <mode>` visibility field documented under [Platform Settings](#platform-settings).
 
+The sticky lists the active and recent sessions of its own platform. The session count in the status bar covers all platforms, because they share `limits.maxSessions`.
+
 ```yaml
 stickyMessage:
   description: "Porygon — Mixpanel analytics bot"

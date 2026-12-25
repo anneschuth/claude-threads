@@ -245,37 +245,44 @@ describe('buildStickyMessage', () => {
     expect(result).toContain('Help me with this');
   });
 
-  it('shows sessions from all platforms with cross-platform indicator', async () => {
-    const sessions = new Map<string, Session>();
-
-    // Session for test-platform (this platform)
-    const session1 = createMockSession({
+  it('lists only the sessions of its own platform', async () => {
+    const own = createMockSession({
       platformId: 'test-platform',
       sessionId: 'test-platform:thread1',
       firstPrompt: 'Session 1',
     });
-    sessions.set(session1.sessionId, session1);
-
-    // Session for other-platform (different platform)
-    const session2 = createMockSession({
+    const other = createMockSession({
       platformId: 'other-platform',
       sessionId: 'other-platform:thread2',
-      firstPrompt: 'Session 2',
+      sessionTitle: 'Title elsewhere',
+      sessionDescription: 'Description elsewhere',
+      startedByDisplayName: 'Person elsewhere',
+      pullRequestUrl: 'https://github.com/acme/elsewhere/pull/7',
     });
-    sessions.set(session2.sessionId, session2);
+    const sessions = new Map([own, other].map(s => [s.sessionId, s]));
 
     const result = await buildStickyMessage(sessions, 'test-platform', testConfig, mockFormatter, (threadId) => `/_redirect/pl/${threadId}`);
 
-    // Now shows all sessions from all platforms (cross-platform visibility)
-    expect(result).toContain('(2)');
-    expect(result).toContain('Session 1');
-    expect(result).toContain('Session 2');
-    // Session 1 (this platform) should have a link
+    expect(result).toContain('Active Claude Threads (1)');
     expect(result).toContain('[Session 1]');
-    // Session 2 (other platform) should NOT have a link, just plain text
-    expect(result).not.toContain('[Session 2]');
-    // Session 2 should show the platform name
-    expect(result).toContain('Test Platform');
+    expect(result).not.toContain('elsewhere');
+    expect(result).not.toContain('#7');
+    // The session limit is shared by all platforms, so the count still is too.
+    expect(result).toContain(`2/${testConfig.maxSessions} sessions`);
+  });
+
+  it('says there are no active sessions when only another platform has one', async () => {
+    const other = createMockSession({
+      platformId: 'other-platform',
+      sessionId: 'other-platform:thread2',
+      firstPrompt: 'Work elsewhere',
+    });
+
+    const result = await buildStickyMessage(new Map([[other.sessionId, other]]), 'test-platform', testConfig, mockFormatter, (threadId) => `/_redirect/pl/${threadId}`);
+
+    expect(result).toContain('No active sessions');
+    expect(result).not.toContain('elsewhere');
+    expect(result).toContain(`1/${testConfig.maxSessions} sessions`);
   });
 
   it('sorts sessions by start time (newest first)', async () => {

@@ -584,7 +584,7 @@ function appendMilestoneCelebration(lines: string[], formatter: PlatformFormatte
 }
 
 /**
- * Build the sticky message content showing all active sessions
+ * Build the sticky message content: the active and recent sessions of one platform
  */
 export async function buildStickyMessage(
   sessions: Map<string, Session>,
@@ -619,14 +619,13 @@ export async function buildStickyMessage(
     return lines.join('\n');
   }
 
-  // Get all sessions and separate by platform
-  const allSessions = [...sessions.values()];
-  const thisPlatformSessions = allSessions.filter(s => s.platformId === platformId);
-  const otherPlatformSessions = allSessions.filter(s => s.platformId !== platformId);
-  const totalCount = allSessions.length;
+  // Only this platform's own sessions are listed: the people who read this
+  // channel need not be the people who can read the others.
+  const platformSessions = [...sessions.values()].filter(s => s.platformId === platformId);
 
-  // Build status bar (shown even when no sessions) - show total count
-  const statusBar = await buildStatusBar(totalCount, config, formatter, platformId);
+  // The status bar counts every session, because `limits.maxSessions` is
+  // shared by all platforms.
+  const statusBar = await buildStatusBar(sessions.size, config, formatter, platformId);
 
   // `minimal` mode: status bar only. Skip sessions list, description, footer,
   // history, and the "Mention me" hint. Caller still posts the result so the
@@ -643,7 +642,7 @@ export async function buildStickyMessage(
   const activeSessionIds = new Set(sessions.keys());
   const historySessions = sessionStore ? sessionStore.getHistory(platformId, activeSessionIds).slice(0, 5) : [];
 
-  if (totalCount === 0) {
+  if (platformSessions.length === 0) {
     const lines = [
       formatter.formatHorizontalRule(),
       statusBar,
@@ -684,30 +683,29 @@ export async function buildStickyMessage(
     return lines.join('\n');
   }
 
-  // Sort all sessions by start time (newest first)
-  thisPlatformSessions.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
-  otherPlatformSessions.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
+  // Newest first
+  platformSessions.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
 
   const lines: string[] = [
     formatter.formatHorizontalRule(),
     statusBar,
     '',
-    formatter.formatBold(`Active Claude Threads (${totalCount})`),
+    formatter.formatBold(`Active Claude Threads (${platformSessions.length})`),
     '',
   ];
 
   appendDescription(lines, config);
 
   // Helper to format a session entry
-  const formatSessionEntry = (session: Session, isThisPlatform: boolean) => {
+  const formatSessionEntry = (session: Session) => {
     const platformIcon = getPlatformIcon(session.platform.platformType);
     const topic = getSessionTopic(session, formatter);
 
-    // Only create clickable link for sessions on this platform
     // Use lastMessageId/lastMessageTs to jump to bottom of thread if available
-    const topicDisplay = isThisPlatform
-      ? formatter.formatLink(topic, session.platform.getThreadLink(session.threadId, session.lastMessageId, session.lastMessageTs))
-      : topic;
+    const topicDisplay = formatter.formatLink(
+      topic,
+      session.platform.getThreadLink(session.threadId, session.lastMessageId, session.lastMessageTs)
+    );
 
     const displayName = session.startedByDisplayName || session.startedBy;
     const time = formatRelativeTimeShort(session.startedAt);
@@ -722,10 +720,7 @@ export async function buildStickyMessage(
     // Status indicator at end (● active, ○ idle)
     const statusIcon = getStatusIndicator(session);
 
-    // Add platform name for other platforms
-    const platformSuffix = isThisPlatform ? '' : ` · ${formatter.formatItalic(session.platform.displayName)}`;
-
-    lines.push(`${platformIcon} ▸ ${topicDisplay} · ${formatter.formatBold(displayName)}${progressStr}${prStr} · ${time}${platformSuffix} ${statusIcon}`);
+    lines.push(`${platformIcon} ▸ ${topicDisplay} · ${formatter.formatBold(displayName)}${progressStr}${prStr} · ${time} ${statusIcon}`);
 
     // Add description on next line if available
     if (session.sessionDescription) {
@@ -753,14 +748,8 @@ export async function buildStickyMessage(
     }
   };
 
-  // First show sessions from this platform
-  for (const session of thisPlatformSessions) {
-    formatSessionEntry(session, true);
-  }
-
-  // Then show sessions from other platforms
-  for (const session of otherPlatformSessions) {
-    formatSessionEntry(session, false);
+  for (const session of platformSessions) {
+    formatSessionEntry(session);
   }
 
   // Add history section if there are recent completed sessions
