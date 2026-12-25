@@ -40,6 +40,7 @@ Prerequisites: **Bun 1.2.21+** or **Node 22+**, and the **Claude Code CLI** (che
    - **Username**: Choose a username (e.g., `claude-code`, `claude-bot`)
    - **Display Name**: Choose a display name (e.g., "Claude Code Assistant")
    - **Description**: Optional description
+   - **Bot Icon**: Optional. You can use the claude-threads logo, [`website/assets/avatar.png`](https://github.com/anneschuth/claude-threads/blob/main/website/assets/avatar.png)
    - **Role**: Select **Member** (bot doesn't need admin privileges)
    - **Post:All**: ✅ Enable (bot needs to post messages)
    - **Post:Channels**: ✅ Enable (bot needs to post in channels)
@@ -168,6 +169,10 @@ Socket Mode allows real-time communication without exposing a public URL.
 5. Click **Save Changes**
 
 ### Finishing Steps (All Setup Methods)
+
+#### Set the App Icon (Optional)
+
+Under **Basic Information** → **Display Information**, upload an app icon. [`website/assets/avatar.png`](https://github.com/anneschuth/claude-threads/blob/main/website/assets/avatar.png) is the claude-threads logo at the size Slack asks for.
 
 #### Get Channel ID
 

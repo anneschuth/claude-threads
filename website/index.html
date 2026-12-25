@@ -53,16 +53,11 @@
 
       <nav class="wrap" aria-label="Main">
         <a class="brand" href="/">
-          <svg viewBox="0 0 190 100" width="61" height="32" aria-hidden="true">
-            <g class="spine">
-              <circle cx="12" cy="16" r="7" />
-              <path d="M22 16H32M12 24V72Q12 84 24 84H32M12 50H32" />
-            </g>
-            <path class="ct" d="M92 21H52V79H92M112 21H182M147 21V84" />
-          </svg>
+          <img src="assets/logo-small.svg" alt="" width="59" height="36" />
           claude-threads
         </a>
         <div class="nav-links">
+          <a href="#features">What it does</a>
           <a href="#how">How it works</a>
           <a href="#compare">Compare</a>
           <a href="#reference">Reference</a>
@@ -104,10 +99,13 @@
               </div>
             </div>
             <div class="msg">
-              <span class="face claude" aria-hidden="true"
-                ><svg viewBox="44 10 144 80">
-                  <path d="M92 21H52V79H92M112 21H182M147 21V84" /></svg
-              ></span>
+              <img
+                class="face claude"
+                src="assets/favicon.svg"
+                alt=""
+                width="38"
+                height="38"
+              />
               <div>
                 <p class="who"><b>Claude</b> <i>app</i> <time>10:12</time></p>
                 <p>
@@ -124,10 +122,13 @@
               </div>
             </div>
             <div class="msg">
-              <span class="face claude" aria-hidden="true"
-                ><svg viewBox="44 10 144 80">
-                  <path d="M92 21H52V79H92M112 21H182M147 21V84" /></svg
-              ></span>
+              <img
+                class="face claude"
+                src="assets/favicon.svg"
+                alt=""
+                width="38"
+                height="38"
+              />
               <div>
                 <p class="who"><b>Claude</b> <i>app</i> <time>10:13</time></p>
                 <p>⚠️ <b>Permission requested</b></p>
@@ -154,23 +155,495 @@
     </div>
 
     <main>
-      <section class="wrap why" id="why">
-        <h2>Why I built this</h2>
-        <div class="prose">
-          <p>
-            I wanted my team to use Claude Code without everyone needing their
-            own setup. Screen sharing works, but only one person can type. With
-            claude-threads, colleagues watch Claude work in a thread and can
-            jump in to help, approve actions or ask questions.
+      <section class="day" id="features">
+        <div class="wrap day-head">
+          <h2>One Friday in #website</h2>
+          <p class="intro">
+            The people and the messages are made up. The commands work the way
+            you see them here.
           </p>
-          <p>
-            After the first minimal version, I built claude-threads using
-            claude-threads. Colleagues watched, asked questions, and caught bugs
-            in real time. It turns out that multiple people guiding the same AI
-            session actually works.
-          </p>
-          <p class="signed">
-            <a href="https://github.com/anneschuth">Anne Schuth</a>
+        </div>
+        <div class="scenes">
+          <div class="scene night">
+            <svg
+              class="run"
+              viewBox="0 0 120 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M60 -1C60 18 14 26 14 50C14 76 60 80 60 101" />
+              <path
+                class="ply"
+                d="M60 -1C60 18 14 26 14 50C14 76 60 80 60 101"
+              />
+            </svg>
+            <div class="wrap">
+              <div class="say">
+                <p class="time">02:00</p>
+                <h3>The migration stalls. Everyone is asleep.</h3>
+                <p>
+                  A routine wakes the paused session in its own thread, with
+                  everything it knew yesterday still there. Claude looks at what
+                  went wrong and carries on.
+                </p>
+                <p class="type">
+                  <code
+                    >!routine every hour, in this thread, check the migration
+                    and continue or report</code
+                  >
+                </p>
+              </div>
+              <div class="card">
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>02:00</time>
+                    </p>
+                    <p>
+                      🔄 <b>Session resumed</b> by routine
+                      <b>migration check</b>
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>02:04</time>
+                    </p>
+                    <p>
+                      The import stopped at row 412,000 on a duplicate email
+                      address. I merged the two accounts as we agreed yesterday
+                      and restarted from there.
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>03:02</time>
+                    </p>
+                    <p>
+                      All 1.2 million rows are in and the counts match. Nothing
+                      left to do here.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="scene dawn">
+            <svg
+              class="run"
+              viewBox="0 0 120 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M60 -1C60 18 106 26 106 50C106 76 60 80 60 101" />
+              <path
+                class="ply"
+                d="M60 -1C60 18 106 26 106 50C106 76 60 80 60 101"
+              />
+            </svg>
+            <div class="wrap">
+              <div class="say">
+                <p class="time">08:45</p>
+                <h3>Sanne sends a voice note from the train</h3>
+                <p>
+                  The bot posts the transcript, so the rest of the thread can
+                  read what was asked. Then Claude starts on it. (You need an
+                  ElevenLabs key for this one.)
+                </p>
+              </div>
+              <div class="card">
+                <div class="msg">
+                  <span class="face sanne" aria-hidden="true">S</span>
+                  <div>
+                    <p class="who"><b>Sanne</b> <time>08:45</time></p>
+                    <p class="audio">
+                      <span aria-hidden="true">▶</span> voice-note.m4a
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>08:45</time>
+                    </p>
+                    <p>🎙️ <b>Transcript of voice-note.m4a:</b></p>
+                    <blockquote>
+                      The invoice PDF still has our old address on it. Can you
+                      fix that, and check the emails too?
+                    </blockquote>
+                  </div>
+                </div>
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>08:49</time>
+                    </p>
+                    <p>
+                      Fixed in the invoice. Two email templates had the old
+                      address as well, so I changed those.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="scene noon">
+            <svg
+              class="run"
+              viewBox="0 0 120 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M60 -1C60 18 14 26 14 50C14 76 60 80 60 101" />
+              <path
+                class="ply"
+                d="M60 -1C60 18 14 26 14 50C14 76 60 80 60 101"
+              />
+            </svg>
+            <div class="wrap">
+              <div class="say">
+                <p class="time">11:20</p>
+                <h3>Someone new joins in</h3>
+                <p>
+                  Karim isn’t on the list of people who may talk to Claude. The
+                  message waits until one of you lets it through, once or for
+                  the whole session.
+                </p>
+                <p>
+                  Invite people yourself and they type along in the same
+                  session. Everyone who took part can be credited in the commit.
+                </p>
+                <p class="type"><code>!invite @karim</code></p>
+              </div>
+              <div class="card">
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>11:20</time>
+                    </p>
+                    <p>🔒 <b>Message from @karim</b> needs approval:</p>
+                    <blockquote>
+                      Can the export include the VAT number? Finance keeps
+                      asking.
+                    </blockquote>
+                    <p class="picks">
+                      <span>👍 Allow once</span>
+                      <span>✅ Invite to session</span> <span>👎 Deny</span>
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <span class="face joost" aria-hidden="true">J</span>
+                  <div>
+                    <p class="who"><b>Joost</b> <time>11:21</time></p>
+                    <p>Good one. Let Karim in</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="scene sun">
+            <svg
+              class="run"
+              viewBox="0 0 120 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M60 -1C60 18 106 26 106 50C106 76 60 80 60 101" />
+              <path
+                class="ply"
+                d="M60 -1C60 18 106 26 106 50C106 76 60 80 60 101"
+              />
+            </svg>
+            <div class="wrap">
+              <div class="say">
+                <p class="time">13:05</p>
+                <h3>A customer can’t pay, and nobody has to call Claude</h3>
+                <p>
+                  Sanne set a watch last month. When a message in the channel
+                  fits the description, Claude starts working in the thread
+                  under it.
+                </p>
+                <p class="type">
+                  <code
+                    >!watch when someone reports a checkout problem, find the
+                    cause</code
+                  >
+                </p>
+              </div>
+              <div class="card">
+                <div class="msg">
+                  <span class="face joost" aria-hidden="true">J</span>
+                  <div>
+                    <p class="who"><b>Joost</b> <time>13:05</time></p>
+                    <p>
+                      customer on the phone gets a blank page after paying with
+                      iDEAL, anyone seen this?
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>13:07</time>
+                    </p>
+                    <p>
+                      The payment itself goes through. The return page crashes
+                      when the bank leaves out the <code>issuer</code> field,
+                      which started with this morning’s release. I have a fix
+                      ready.
+                    </p>
+                    <p>⚠️ <b>Permission requested</b></p>
+                    <p>Edit <code>payment-return.ts</code></p>
+                    <p class="picks">
+                      <span>👍 Allow</span> <span>✅ Allow all</span>
+                      <span>👎 Deny</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="scene tea">
+            <svg
+              class="run"
+              viewBox="0 0 120 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M60 -1C60 18 14 26 14 50C14 76 60 80 60 101" />
+              <path
+                class="ply"
+                d="M60 -1C60 18 14 26 14 50C14 76 60 80 60 101"
+              />
+            </svg>
+            <div class="wrap">
+              <div class="say">
+                <p class="time">15:30</p>
+                <h3>You read the plan before any code changes</h3>
+                <p>
+                  For bigger work Claude writes a plan first, and asks when
+                  there is something to choose. Answer with an emoji, or type
+                  what you’d rather have.
+                </p>
+              </div>
+              <div class="card">
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>15:30</time>
+                    </p>
+                    <p>❓ <b>Question</b> <em>(1/1)</em></p>
+                    <p>
+                      <b>Old invoices:</b> What should happen to the ones
+                      already sent?
+                    </p>
+                    <p class="picks">
+                      <span>1️⃣ Leave them as they are</span>
+                      <span>2️⃣ Generate them again</span>
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <span class="face sanne" aria-hidden="true">S</span>
+                  <div>
+                    <p class="who"><b>Sanne</b> <time>15:32</time></p>
+                    <p>1, the accountant has those already</p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>15:34</time>
+                    </p>
+                    <p>✅ <b>Plan ready for approval</b></p>
+                    <p class="picks">
+                      <span>👍 Approve and start building</span>
+                      <span>👎 Request changes</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="scene dusk">
+            <svg
+              class="run"
+              viewBox="0 0 120 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M60 -1C60 18 106 26 106 50C106 76 60 80 60 101" />
+              <path
+                class="ply"
+                d="M60 -1C60 18 106 26 106 50C106 76 60 80 60 101"
+              />
+            </svg>
+            <div class="wrap">
+              <div class="say">
+                <p class="time">16:50</p>
+                <h3>It remembers it’s Friday</h3>
+                <p>
+                  Notes you save belong to the channel, and every new session
+                  there starts with them. Claude can add to them when it learns
+                  something about your project.
+                </p>
+                <p class="type">
+                  <code>!remember we never deploy on Fridays</code>
+                </p>
+              </div>
+              <div class="card">
+                <div class="msg">
+                  <span class="face joost" aria-hidden="true">J</span>
+                  <div>
+                    <p class="who"><b>Joost</b> <time>16:50</time></p>
+                    <p>
+                      <span class="at">@claude</span> can you ship the invoice
+                      change?
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <img
+                    class="face claude"
+                    src="assets/favicon.svg"
+                    alt=""
+                    width="38"
+                    height="38"
+                  />
+                  <div>
+                    <p class="who">
+                      <b>Claude</b> <i>app</i> <time>16:51</time>
+                    </p>
+                    <p>
+                      The pull request is open and the tests pass. You don’t
+                      deploy on Fridays, so I’ll leave the release for Monday.
+                    </p>
+                  </div>
+                </div>
+                <div class="msg">
+                  <span class="face joost" aria-hidden="true">J</span>
+                  <div>
+                    <p class="who"><b>Joost</b> <time>16:51</time></p>
+                    <p>oh right. have a good weekend</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="wrap more">
+          <h2>And on other days</h2>
+          <dl class="uses">
+            <div>
+              <dt>!worktree fix/invoice-address</dt>
+              <dd>
+                Gives a thread its own git worktree, so several sessions can
+                work in one repository without getting in each other’s way.
+              </dd>
+            </div>
+            <div>
+              <dt>!permissions auto</dt>
+              <dd>
+                Changes how much Claude asks, halfway through a session if you
+                like.
+              </dd>
+            </div>
+            <div>
+              <dt>!model opus</dt>
+              <dd>
+                Another model for this thread. <code>!effort high</code> makes
+                it think longer.
+              </dd>
+            </div>
+            <div>
+              <dt>!escape</dt>
+              <dd>
+                Interrupts Claude when it goes the wrong way. The session stays
+                open and you tell it what you meant.
+              </dd>
+            </div>
+            <div>
+              <dt>!plugin install …</dt>
+              <dd>
+                Adds a Claude Code plugin from the chat. The MCP servers and
+                skills on your machine already work.
+              </dd>
+            </div>
+          </dl>
+          <p class="aside">
+            Drop a screenshot or a PDF in the thread and Claude reads it; it
+            posts its own files back, up to 100 MB each. After a restart of the
+            bot, sessions are picked up with their history. If your team has
+            several Claude accounts, a new session goes to the one with the most
+            room left. One bot can serve several Slack and Mattermost
+            workspaces, on macOS, Linux or Windows.
           </p>
         </div>
       </section>
@@ -213,41 +686,25 @@
         </figure>
       </section>
 
-      <section class="wrap" id="features">
-        <h2>Things to type in a thread</h2>
-        <dl class="uses">
-          <div>
-            <dt>!invite @joost</dt>
-            <dd>
-              Joost can now type into the same session. When Claude commits
-              something, everyone who took part is credited.
-            </dd>
-          </div>
-          <div>
-            <dt>!routine every weekday at 9am, summarize the open threads</dt>
-            <dd>
-              Claude does it each morning and posts the result as a new thread.
-              You confirm the schedule with a 👍 first.
-            </dd>
-          </div>
-          <div>
-            <dt>!watch when someone reports an outage, look into it</dt>
-            <dd>
-              From then on, a message in the channel that fits the description
-              gets a session in its own thread.
-            </dd>
-          </div>
-          <div>
-            <dt>!remember we never deploy on Fridays</dt>
-            <dd>Every later session in this channel knows that too.</dd>
-          </div>
-        </dl>
-        <p class="aside">
-          You can also drop a screenshot or PDF in the thread, up to 100 MB, and
-          Claude posts its own files back. Each thread is a separate session
-          that picks up again after a restart, so a team can have several going.
-          The bot runs on macOS, Linux and Windows.
-        </p>
+      <section class="wrap why" id="why">
+        <h2>Why I built this</h2>
+        <div class="prose">
+          <p>
+            I wanted my team to use Claude Code without everyone needing their
+            own setup. Screen sharing works, but only one person can type. With
+            claude-threads, colleagues watch Claude work in a thread and can
+            jump in to help, approve actions or ask questions.
+          </p>
+          <p>
+            After the first minimal version, I built claude-threads using
+            claude-threads. Colleagues watched, asked questions, and caught bugs
+            in real time. It turns out that multiple people guiding the same AI
+            session actually works.
+          </p>
+          <p class="signed">
+            <a href="https://github.com/anneschuth">Anne Schuth</a>
+          </p>
+        </div>
       </section>
 
       <section class="hosted" id="self-hosted">
@@ -276,115 +733,145 @@
       </section>
 
       <section class="wrap" id="compare">
-        <h2>How it compares</h2>
+        <h2>claude-threads and Claude Tag</h2>
         <p class="intro">
-          Anthropic, OpenAI, Cursor and Cognition each put their agent in Slack,
-          and they did it well. The main difference is where the session runs.
+          Claude Tag is Anthropic’s own Claude for Slack. Both remember things
+          per channel, run on a schedule, react to messages that don’t mention
+          them, and let several people steer one thread. This is where they
+          differ.
         </p>
         <table class="compare">
           <thead>
             <tr>
-              <th scope="col">Product</th>
-              <th scope="col">Sessions run on</th>
-              <th scope="col">Chat platforms</th>
-              <th scope="col">Account</th>
+              <td></td>
+              <th scope="col">claude-threads</th>
+              <th scope="col">Claude Tag</th>
             </tr>
           </thead>
           <tbody>
-            <tr class="ours">
-              <td data-label="Product">
-                <strong>claude-threads</strong> (open source)
-              </td>
-              <td data-label="Sessions run on">
-                Your machine: local checkout, your MCP servers and plugins
-              </td>
-              <td data-label="Chat platforms">
-                Slack + Mattermost, multiple workspaces at once
-              </td>
-              <td data-label="Account">Any Claude subscription or API key</td>
-            </tr>
             <tr>
-              <td data-label="Product">
-                <a href="https://code.claude.com/docs/en/slack"
-                  >Claude Code in Slack</a
-                >
-                /
-                <a href="https://claude.com/docs/claude-tag/overview"
-                  >Claude Tag</a
-                >
-                (Anthropic)
+              <th scope="row">Where Claude works</th>
+              <td data-label="claude-threads">
+                On your own machine, in the folder you picked.
               </td>
-              <td data-label="Sessions run on">
-                Anthropic's cloud, against GitHub repos
-              </td>
-              <td data-label="Chat platforms">Slack</td>
-              <td data-label="Account">
-                Claude Pro/Max; Claude Tag on Team/Enterprise
+              <td data-label="Claude Tag">
+                In a fresh cloud sandbox at Anthropic. Team and Enterprise
+                organizations can use their own runners (public beta); Anthropic
+                keeps the session transcript.
               </td>
             </tr>
             <tr>
-              <td data-label="Product">
-                <a href="https://slack.com/marketplace/A09F5C369E3-openai-codex"
-                  >Codex in Slack</a
-                >
-                (OpenAI)
+              <th scope="row">Chat</th>
+              <td data-label="claude-threads">
+                Slack and Mattermost, several workspaces at once.
               </td>
-              <td data-label="Sessions run on">OpenAI's Codex cloud</td>
-              <td data-label="Chat platforms">Slack</td>
-              <td data-label="Account">ChatGPT plan</td>
+              <td data-label="Claude Tag">Slack.</td>
             </tr>
             <tr>
-              <td data-label="Product">
-                <a href="https://cursor.com/docs/integrations/slack"
-                  >Cursor in Slack</a
-                >
+              <th scope="row">What you need</th>
+              <td data-label="claude-threads">
+                Claude Code signed in with a subscription, or an API key. The
+                bot is free.
               </td>
-              <td data-label="Sessions run on">Cursor's cloud agents</td>
-              <td data-label="Chat platforms">Slack</td>
-              <td data-label="Account">Cursor plan</td>
+              <td data-label="Claude Tag">
+                A Team or Enterprise plan. Usage is billed to the organization,
+                and people in the channel don’t need a seat.
+              </td>
             </tr>
             <tr>
-              <td data-label="Product">
-                <a href="https://devin.ai/">Devin</a>
-                (Cognition)
+              <th scope="row">Approving actions</th>
+              <td data-label="claude-threads">
+                By default Claude asks in the thread. You can switch to auto
+                mode or no prompts, per session.
               </td>
-              <td data-label="Sessions run on">Cognition's cloud</td>
-              <td data-label="Chat platforms">
-                Slack (also Linear and Jira tickets)
+              <td data-label="Claude Tag">
+                Auto mode. A checker reviews each action and can stop it, and
+                admins set the rules beforehand.
               </td>
-              <td data-label="Account">Devin plan</td>
             </tr>
             <tr>
-              <td data-label="Product">
-                Community bots such as
-                <a href="https://github.com/mpociot/claude-code-slack-bot"
-                  >claude-code-slack-bot</a
-                >
+              <th scope="row">Code</th>
+              <td data-label="claude-threads">
+                Any checkout on the machine, whichever host it came from.
               </td>
-              <td data-label="Sessions run on">Your machine</td>
-              <td data-label="Chat platforms">Slack</td>
-              <td data-label="Account">Claude subscription or API key</td>
+              <td data-label="Claude Tag">
+                Clones GitHub repositories and opens draft pull requests. GitLab
+                works through its API, without cloning private projects or
+                pushing.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Tools and settings</th>
+              <td data-label="claude-threads">
+                Your own Claude Code setup: MCP servers, plugins, hooks and
+                settings.
+              </td>
+              <td data-label="Claude Tag">
+                Admins connect tools per channel, and credentials stay out of
+                the sandbox. <code>CLAUDE.md</code> and skills in the repository
+                are read; <code>.mcp.json</code>, hooks and personal settings
+                aren’t.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Schedules</th>
+              <td data-label="claude-threads">
+                Follow your time zone, daylight saving time included.
+              </td>
+              <td data-label="Claude Tag">
+                Run at a fixed UTC time, so they shift an hour when the clocks
+                change.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Computer off</th>
+              <td data-label="claude-threads">
+                Then the bot is off too. Sessions come back with their history
+                when it restarts.
+              </td>
+              <td data-label="Claude Tag">Keeps working.</td>
+            </tr>
+            <tr>
+              <th scope="row">Upkeep</th>
+              <td data-label="claude-threads">
+                You install the bot and keep it running.
+              </td>
+              <td data-label="Claude Tag">Nothing to host.</td>
+            </tr>
+            <tr>
+              <th scope="row">Costs and control</th>
+              <td data-label="claude-threads">
+                A list of allowed users and an optional audit log, on your
+                machine. No spend limits.
+              </td>
+              <td data-label="Claude Tag">
+                Spend limits and central administration.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">After the pull request</th>
+              <td data-label="claude-threads">
+                Ask in the thread, or set a routine to check on it.
+              </td>
+              <td data-label="Claude Tag">
+                Follows the pull request by itself. It can also publish results
+                as a web page.
+              </td>
             </tr>
           </tbody>
         </table>
-        <div class="columns">
-          <p>
-            With the cloud products you delegate from a thread. The work runs in
-            the vendor's sandbox and comes back as a pull request, and Claude
-            Tag also stays in the conversation as a shared teammate.
-            claude-threads keeps the session itself in the thread and on your
-            hardware, which matters when chat is self-hosted or the code has to
-            stay where it is.
-          </p>
-          <p>
-            The trade-off is that you run the bot yourself. In return any local
-            checkout works, on GitHub or elsewhere, and guests need approval
-            before their messages reach Claude. Comparison current as of August
-            2026.
-          </p>
-        </div>
+        <p class="aside">
+          Checked on December 25, 2026 against the
+          <a href="https://claude.com/docs/claude-tag/overview"
+            >Claude Tag documentation</a
+          >. It changes quickly, so
+          <a href="https://github.com/anneschuth/claude-threads/issues"
+            >tell me</a
+          >
+          if something here is out of date. With either one, what Claude reads
+          goes to a model at Anthropic.
+        </p>
       </section>
-
       <section class="setup" id="quickstart">
         <svg
           class="yarn yarn-setup"
@@ -844,6 +1331,36 @@ claude-threads</code></pre>
             foot.textContent = note;
           });
         });
+      })();
+
+      // The thread through the day unrolls as you scroll down
+      (function () {
+        const day = document.querySelector(".scenes");
+        const runs = [...day.querySelectorAll(".run")];
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        let furthest = 0;
+        let queued = false;
+        function draw() {
+          queued = false;
+          const top = day.getBoundingClientRect().top;
+          furthest = Math.max(furthest, innerHeight * 0.72 - top);
+          runs.forEach((run) => {
+            const start = run.parentElement.offsetTop - day.offsetTop;
+            const drawn = Math.min(
+              Math.max(furthest - start, -4),
+              run.parentElement.offsetHeight + 2,
+            );
+            run.style.setProperty("--drawn", drawn + "px");
+          });
+        }
+        function queue() {
+          if (!queued) requestAnimationFrame(draw);
+          queued = true;
+        }
+        day.classList.add("drawing");
+        addEventListener("scroll", queue, { passive: true });
+        addEventListener("resize", queue);
+        draw();
       })();
 
       // Copy the install commands

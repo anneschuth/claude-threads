@@ -163,26 +163,6 @@ nav {
   text-decoration: none;
 }
 
-.brand svg {
-  fill: none;
-}
-
-.brand .spine {
-  stroke: var(--red);
-  stroke-width: 6;
-  stroke-linecap: round;
-}
-
-.brand circle {
-  fill: var(--red);
-  stroke: none;
-}
-
-.brand .ct {
-  stroke: var(--ink);
-  stroke-width: 12;
-}
-
 .nav-links {
   display: flex;
   flex-wrap: wrap;
@@ -307,15 +287,8 @@ nav {
   background: #7fd1ae;
 }
 
-.claude {
-  background: var(--ink);
-}
-
-.claude svg {
-  width: 26px;
-  fill: none;
-  stroke: #fff;
-  stroke-width: 13;
+.karim {
+  background: #c9b6f2;
 }
 
 .who {
@@ -418,7 +391,7 @@ figcaption {
   align-items: center;
 }
 
-main > .how {
+main > .why {
   padding-top: 0;
 }
 
@@ -443,11 +416,176 @@ main > .how {
   border-radius: 10px;
 }
 
-/* ---------- Uses ---------- */
+/* ---------- One day, along the thread ---------- */
 
-main > #features {
-  padding-top: 0;
+main > .day {
+  padding-block: 0;
 }
+
+.day-head {
+  padding-block: clamp(48px, 7vw, 92px) clamp(32px, 4vw, 52px);
+}
+
+.day-head h2 {
+  font-size: clamp(2.1rem, 4.5vw, 3.6rem);
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+}
+
+.day-head .intro {
+  font-size: 1.16rem;
+}
+
+.scene {
+  position: relative;
+  padding-block: clamp(56px, 8vw, 116px);
+}
+
+.night {
+  background: #1b2a55;
+  color: #fff;
+}
+
+.dawn {
+  background: #fcdcc6;
+}
+
+.noon {
+  background: #cde1fc;
+}
+
+.sun {
+  background: #fbeebb;
+}
+
+.tea {
+  background: #d3ebdc;
+}
+
+.dusk {
+  background: #dccff3;
+}
+
+.scene .wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px 168px;
+  align-items: center;
+}
+
+.scene:nth-child(even) .say {
+  order: 1;
+}
+
+.run {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 120px;
+  height: 100%;
+  margin-left: -60px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--red);
+  pointer-events: none;
+}
+
+/* the script lowers this edge while you scroll */
+.scenes.drawing .run {
+  clip-path: inset(-2px -20px calc(100% - var(--drawn, 0px)));
+}
+
+.run path {
+  stroke-width: 9;
+  vector-effect: non-scaling-stroke;
+}
+
+.run .ply {
+  stroke: #a91f1a;
+  stroke-dasharray: 1.6 7;
+}
+
+.time {
+  font-size: clamp(3.2rem, 7vw, 5.6rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+h3 {
+  margin: 14px 0 0;
+  font-size: clamp(1.4rem, 2.2vw, 1.8rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.say h3 ~ p {
+  margin-top: 14px;
+  max-width: 32em;
+}
+
+.type code {
+  display: inline-block;
+  padding: 9px 13px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.92rem;
+}
+
+.night .type code {
+  background: #fff;
+  color: var(--ink);
+}
+
+.card {
+  padding: 20px 20px 4px;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.card .msg p + p {
+  margin-top: 4px;
+}
+
+blockquote {
+  margin: 6px 0 0;
+  padding-left: 12px;
+  border-left: 3px solid #c3ccdb;
+}
+
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.card .msg .picks {
+  margin-top: 10px;
+}
+
+.picks span {
+  padding: 4px 11px;
+  border: 1px solid #b9c3d5;
+  border-radius: 16px;
+  font-size: 0.94rem;
+}
+
+.audio {
+  display: inline-block;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.more {
+  padding-block: clamp(48px, 7vw, 92px) 0;
+}
+
+/* ---------- Uses ---------- */
 
 .uses {
   margin-top: 28px;
@@ -525,24 +663,18 @@ th {
   margin-top: 28px;
 }
 
-.compare td:first-child {
-  width: 27%;
+.compare {
+  table-layout: fixed;
 }
 
-.compare .ours td {
-  background: #dceafd;
+.compare tr > :first-child {
+  width: 20%;
 }
 
-.compare th:first-child,
-.compare td:first-child {
-  padding-left: 14px;
-}
-
-.columns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px clamp(32px, 6vw, 88px);
-  margin-top: 28px;
+.compare thead th {
+  font-size: 1.16rem;
+  font-weight: 700;
+  color: var(--ink);
 }
 
 /* ---------- Setup ---------- */
@@ -689,8 +821,7 @@ footer a {
   .hero,
   .why,
   .how,
-  .hosted .wrap,
-  .columns {
+  .hosted .wrap {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -709,6 +840,22 @@ footer a {
 
   .yarn-setup {
     display: none;
+  }
+
+  /* the thread moves to the left edge */
+  .scene .wrap {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: clamp(52px, 9vw, 84px);
+  }
+
+  .scene:nth-child(even) .say {
+    order: 0;
+  }
+
+  .run {
+    left: clamp(20px, 4vw, 36px);
+    width: 32px;
+    margin-left: -16px;
   }
 }
 
@@ -757,21 +904,33 @@ footer a {
   }
 
   td,
-  .compare td:first-child,
   details td:first-child {
     width: auto;
     padding: 2px 0;
     border: 0;
   }
 
-  .compare td:not(:first-child)::before {
-    content: attr(data-label) ": ";
-    color: var(--soft);
+  .compare tr > :first-child {
+    width: auto;
   }
 
-  .compare .ours {
-    padding-inline: 14px;
-    background: #dceafd;
+  .compare tbody th {
+    display: block;
+    padding: 0 0 4px;
+    border: 0;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .compare td {
+    padding-block: 4px;
+  }
+
+  .compare td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.88rem;
+    color: var(--soft);
   }
 }
 
