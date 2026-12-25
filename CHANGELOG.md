@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **A session keeps its Claude account when it moves to a worktree.** With `claudeAccounts` configured, creating or joining a worktree in a running session restarted Claude under the bot's default login instead of the session's own account. Rate limits hit after that move were not noticed either, so the account pool kept sending new sessions to a limited account.
+
 ## [1.44.1] - 2026-12-25
 
 ### Security

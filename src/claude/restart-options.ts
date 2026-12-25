@@ -13,11 +13,12 @@
  * manual testing — exactly the failure mode this helper exists to prevent.
  *
  * Callers pass the small set of cross-cutting primitives they have access
- * to (chromeEnabled, permissionTimeoutMs, account); the helper derives
- * uploadDir / outboundFiles from `session` itself.
+ * to (chromeEnabled, permissionTimeoutMs, ops); the helper derives
+ * uploadDir / outboundFiles / account from `session` itself.
  */
 
 import type { ClaudeCliOptions, ClaudeCliAccount } from './cli.js';
+import type { ClaudeAccount } from '../config/types.js';
 import { isDcmThreadId, resolveApprovals } from '../platform/utils.js';
 import type { Session } from '../session/types.js';
 import { getSessionUploadDir } from '../operations/streaming/index.js';
@@ -28,19 +29,22 @@ import { grantBudgetIfExhausted, remainingBudget } from '../session/budget.js';
 export interface RestartContext {
   chromeEnabled: boolean;
   permissionTimeoutMs?: number;
-  /** Pre-resolved account binding. Undefined for single-account mode. */
-  account?: ClaudeCliAccount;
   /**
-   * Feature-gate resolvers (a subset of SessionContext.ops), used to compute
-   * the MCP child's agent-tool gates. REQUIRED so a respawn can't silently
-   * drop the gating — the same hazard class this module exists for.
+   * The subset of SessionContext.ops that yields the agent-tool gates, the
+   * budget and the pooled account. REQUIRED so a respawn can't silently drop
+   * any of them — the same hazard class this module exists for.
    */
-  ops: AgentFeatureOps & SpendLimitOps;
+  ops: AgentFeatureOps & SpendLimitOps & AccountOps;
 }
 
 /** The SessionContext.ops subset that yields the budget for a respawn. */
 export interface SpendLimitOps {
   getSpendLimits(): SpendLimits;
+}
+
+/** The SessionContext.ops subset that looks up the session's pooled account. */
+export interface AccountOps {
+  getClaudeAccount(accountId: string): ClaudeAccount | undefined;
 }
 
 /** The SessionContext.ops subset sessionAgentFeatures needs. */
@@ -87,6 +91,15 @@ export function scopedMcpConfig(session: Session): ReturnType<Session['platform'
   return platformMcpConfig;
 }
 
+/**
+ * The account a respawn must keep using: the session's history lives under that
+ * account's HOME. Undefined in single-account mode.
+ */
+function sessionAccount(session: Session, ops: AccountOps): ClaudeCliAccount | undefined {
+  const account = session.claudeAccountId ? ops.getClaudeAccount(session.claudeAccountId) : undefined;
+  return account && { id: account.id, home: account.home, apiKey: account.apiKey };
+}
+
 export function buildRestartCliOptions(
   session: Session,
   ctx: RestartContext,
@@ -101,7 +114,7 @@ export function buildRestartCliOptions(
     platformConfig: platformMcpConfig,
     logSessionId: session.sessionId,
     permissionTimeoutMs: ctx.permissionTimeoutMs,
-    account: ctx.account,
+    account: sessionAccount(session, ctx.ops),
     uploadDir: getSessionUploadDir(session.platformId, session.threadId),
     outboundFiles: platformMcpConfig.outboundFiles,
     sessionOwnerUsername: session.startedBy,
