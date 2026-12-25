@@ -1,14 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <!-- Background -->
-  <rect width="32" height="32" rx="6" fill="#151517"/>
-
-  <!-- Thread spine: root node, reply branch, closing arc (light) -->
-  <circle cx="6.5" cy="8" r="2.2" fill="#8b90a0"/>
-  <path d="M6.5 10.5 V21 Q6.5 24 9.5 24" stroke="#8b90a0" stroke-width="1.6" stroke-linecap="round"/>
-  <path d="M6.5 16 H10" stroke="#8b90a0" stroke-width="1.6" stroke-linecap="round"/>
-
-  <!-- CT in heavy strokes (blue) -->
-  <path d="M20.5 9.5 H14.5 V22.5 H20.5" stroke="#4a8fe7" stroke-width="3" stroke-linecap="butt" stroke-linejoin="miter"/>
-  <path d="M23 9.5 H30.5" stroke="#4a8fe7" stroke-width="3" stroke-linecap="butt"/>
-  <path d="M26.75 9.5 V24" stroke="#4a8fe7" stroke-width="3" stroke-linecap="butt"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 208" fill="none">
+  <!-- logo-small.svg on a tile; also the bot avatar -->
+  <rect width="208" height="208" rx="38" fill="#a9cdfb"/>
+  <g transform="translate(8 50)">
+    <defs>
+      <!-- Gaps where one strand passes over another -->
+      <mask id="under-t-and-bar" maskUnits="userSpaceOnUse" x="0" y="-8" width="200" height="124"><path d="M0 -8H200V116H0Z" fill="#fff"/><path d="M116.5 54C115 62 115 70 116 78C117 84 119 88 123 90" stroke="#000" stroke-width="24"/><path d="M92 47C110 54 140 38 172 45" stroke="#000" stroke-width="24"/></mask>
+      <mask id="under-bar" maskUnits="userSpaceOnUse" x="0" y="-8" width="200" height="124"><path d="M0 -8H200V116H0Z" fill="#fff"/><path d="M92 47C110 54 140 38 172 45" stroke="#000" stroke-width="24"/></mask>
+    </defs>
+    <g mask="url(#under-t-and-bar)"><path d="M78 34C64 12 18 12 18 58C18 100 64 100 92 84C122 67 151 42 147 20" stroke="#e2382d" stroke-width="17" stroke-linecap="round"/></g>
+    <g mask="url(#under-bar)"><path d="M147 20C143 1 119 5 118 30C117 50 114 62 116 76C119 97 142 99 160 84" stroke="#e2382d" stroke-width="17" stroke-linecap="round"/></g>
+    <path d="M92 47C110 54 140 38 172 45" stroke="#e2382d" stroke-width="17" stroke-linecap="round"/>
+  </g>
 </svg>

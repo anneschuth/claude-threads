@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **A thread follows the pull requests its session opens.** When Claude runs `gh pr create`, the bot reports in the thread when the checks fail or pass, when somebody reviews or comments, when a conflict with the base branch appears, and when it is merged or closed. On a post with something to fix, a 👍 hands it to Claude in the same session, which is resumed first if it had timed out. Claude does not start on its own, so a comment on a public pull request cannot set it to work. `!pr` lists what a thread follows, `!pr follow <url>` adds one, `!pr unfollow <number>` stops it. Needs the `gh` CLI, signed in, on the bot's machine, and covers github.com only. On by default, turn it off per platform with `pullRequests: false`. See [Pull requests](docs/CONFIGURATION.md#pull-requests-pullrequests-default-enabled).
 
+### Changed
+- **claude-threads.run has a light design and plainer copy.** The page opens with an example thread in which visitors can answer the permission prompt themselves. Commands, emoji, permission modes and chat tools moved to a collapsible reference at the bottom. The Node requirement on the page now says 22, matching `package.json`. The features are shown as one day in a channel, and the comparison is now a side-by-side with Claude Tag, including what Claude Tag does that claude-threads doesn't. The README has the same comparison; it still listed Claude Code in Slack, which has been retired.
+- **New logo: the letters ct in one red thread.** It replaces the old mark on the website, in the README, in the browser tab, on the share card and in the terminal header. `website/assets/avatar.png` is a square version to use as your bot's profile picture.
+
 ## [1.43.0] - 2026-12-24
 
 ### Added

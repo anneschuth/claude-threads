@@ -3,7 +3,7 @@
 # Claude Threads
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/anneschuth/claude-threads/main/website/assets/logo.svg" alt="claude-threads logo: a chat-thread spine next to the letters CT" width="200">
+  <img src="https://raw.githubusercontent.com/anneschuth/claude-threads/main/website/assets/logo.svg" alt="claude-threads logo: the letters ct laid out in one red thread" width="200">
 </p>
 
 <p align="center"><sub>Claude Code × Slack &amp; Mattermost</sub></p>
@@ -186,24 +186,25 @@ Who may do what (start sessions, react to permission prompts, approve guest mess
 
 ## How it compares
 
-Driving a coding agent from chat is a busy space: Anthropic, OpenAI, Cursor, and Cognition each ship their own integration, and other open-source projects exist too — several of them excellent. The main difference is where the session actually runs.
+[Claude Tag](https://claude.com/docs/claude-tag/overview) is Anthropic's own Claude for Slack. Both remember things per channel, run on a schedule, react to messages that don't mention them, and let several people steer one thread. This is where they differ:
 
-| Product                                                                                                                              | Sessions run on                                             | Chat platforms                                  | Account                                       |
-| :----------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------- | :---------------------------------------------- | :-------------------------------------------- |
-| **claude-threads** (open source, Apache-2.0)                                                                                          | Your machine — local checkout, your MCP servers and plugins | Slack + Mattermost, multiple workspaces at once | Any Claude subscription or API key            |
-| [Claude Code in Slack](https://code.claude.com/docs/en/slack) / [Claude Tag](https://claude.com/docs/claude-tag/overview) (Anthropic) | Anthropic's cloud, against GitHub repos                     | Slack                                           | Claude Pro/Max; Claude Tag on Team/Enterprise |
-| [Codex in Slack](https://slack.com/marketplace/A09F5C369E3-openai-codex) (OpenAI)                                                     | OpenAI's Codex cloud                                        | Slack                                           | ChatGPT plan                                  |
-| [Cursor in Slack](https://cursor.com/docs/integrations/slack)                                                                         | Cursor's cloud agents                                       | Slack                                           | Cursor plan                                   |
-| [Devin](https://devin.ai/) (Cognition)                                                                                                | Cognition's cloud                                           | Slack (also Linear and Jira tickets)            | Devin plan                                    |
-| Community bots such as [claude-code-slack-bot](https://github.com/mpociot/claude-code-slack-bot)                                      | Your machine                                                | Slack                                           | Claude subscription or API key                |
+|                        | claude-threads | Claude Tag |
+| :--------------------- | :------------- | :--------- |
+| Where Claude works     | On your own machine, in the folder you picked | In a fresh cloud sandbox at Anthropic, or on the organization's own runners (public beta); Anthropic keeps the session transcript |
+| Chat                   | Slack and Mattermost, several workspaces at once | Slack |
+| What you need          | Claude Code signed in with a subscription, or an API key | A Team or Enterprise plan; usage is billed to the organization, no seat needed per person |
+| Approving actions      | Asks in the thread by default; auto mode or no prompts per session | Auto mode with a checker on each action; admins set the rules beforehand |
+| Code                   | Any checkout on the machine, whichever host it came from | Clones GitHub repositories and opens draft pull requests; GitLab through its API only |
+| Tools and settings     | Your own Claude Code setup: MCP servers, plugins, hooks, settings | Admins connect tools per channel, credentials stay out of the sandbox; `CLAUDE.md` and skills in the repository are read, `.mcp.json` and hooks aren't |
+| Schedules              | Follow your time zone, daylight saving time included | Fixed UTC time |
+| Computer off           | The bot is off too; sessions come back with their history when it restarts | Keeps working |
+| Upkeep                 | You install the bot and keep it running | Nothing to host |
+| Costs and control      | Allowed users and an optional audit log on your machine; no spend limits | Spend limits and central administration |
+| After the pull request | Ask in the thread, or set a routine to check on it | Follows the pull request by itself; can also publish results as a web page |
 
-The cloud products share a working style: you delegate from a thread, the work runs in a vendor-hosted sandbox, and progress updates and a pull request come back — Claude Tag additionally stays in the conversation as a shared teammate the whole channel can talk to. If your repositories live on GitHub and you want nothing to host, they are a good choice; Anthropic's own integration in particular runs the same Claude Code this bot does.
+The full Claude Code permission model lives in the thread: every tool use can prompt for 👍/✅/👎 approval, with three modes switchable mid-session. Sessions are multiplayer: `!invite` teammates while Claude works, messages from uninvited users are gated behind approval, and commits credit everyone involved as co-author. An optional [account pool](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#claude-accounts-optional-multi-account-mode) routes each new session to the Claude subscription with the most headroom and cools down rate-limited ones. And nothing assumes GitHub — the session works against any local checkout, whatever its host.
 
-claude-threads makes the opposite choice: the whole session stays in the thread and on your hardware. Output streams live, permission prompts land as emoji reactions, invited teammates type into the same session, and Claude works against a local checkout with whatever MCP servers and plugins you already configured. That fit matters when chat is self-hosted Mattermost, when code cannot leave the building, or when you want a session in chat to behave exactly like the one at your desk. The trade-off: you run the bot yourself, on a machine that has the repository.
-
-A few more things set it apart. The full Claude Code permission model lives in the thread: every tool use can prompt for 👍/✅/👎 approval, with three modes switchable mid-session. Sessions are multiplayer: `!invite` teammates while Claude works, messages from uninvited users are gated behind approval, and commits credit everyone involved as co-author. An optional [account pool](https://github.com/anneschuth/claude-threads/blob/main/docs/CONFIGURATION.md#claude-accounts-optional-multi-account-mode) routes each new session to the Claude subscription with the most headroom and cools down rate-limited ones. And nothing assumes GitHub — the session works against any local checkout, whatever its host.
-
-This table is current as of August 2026. All of these products move quickly — if it has gone stale, [open an issue](https://github.com/anneschuth/claude-threads/issues).
+Checked on December 25, 2026. If something has gone stale, [open an issue](https://github.com/anneschuth/claude-threads/issues).
 
 ## Staying connected
 
