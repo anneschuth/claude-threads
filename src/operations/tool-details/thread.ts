@@ -2,7 +2,7 @@
  * `toolDetails: thread`: the tool stream is posted as replies under the
  * turn's post, streamed by a ContentExecutor of its own — same edit-in-place
  * and splitting as the reply, none of its bookkeeping (no task-list bumps,
- * no "latest message" updates; see docs/quiet-tools-spec.md).
+ * no "latest message" updates; see docs/DESIGN-NOTES.md).
  *
  * The root post may not exist when the first tool starts (the summary header
  * creates it on the next flush), so lines queue until a context is available.

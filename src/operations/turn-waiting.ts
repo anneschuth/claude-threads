@@ -1,5 +1,5 @@
 /**
- * Turn-waiting marker (docs/turn-marker-spec.md): tells an integration that a
+ * Turn-waiting marker (docs/DESIGN-NOTES.md): tells an integration that a
  * turn is blocked on a human decision, and when that stops being true.
  *
  * `opened` stamps the prompt post with `claude_threads_turn_waiting`;

@@ -197,7 +197,7 @@ function createSessionManager(
 
   // Speech-to-text for inbound audio attachments. createTranscriber throws on
   // a bad block, so a misconfigured provider fails the boot, not the first
-  // voice note. See docs/audio-transcription-spec.md.
+  // voice note. See docs/CONFIGURATION.md.
   if (config.transcription) {
     session.setTranscriber(createTranscriber(config.transcription));
     ui.addLog({ level: 'info', component: 'transcription', message: `🎙️ Audio attachments are transcribed via ${config.transcription.provider}` });

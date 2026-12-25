@@ -1,6 +1,6 @@
 /**
  * buildMessageContent + postTranscriptFeedback with a Transcriber attached.
- * See docs/audio-transcription-spec.md.
+ * See docs/DESIGN-NOTES.md.
  */
 
 import { describe, test, expect, mock } from 'bun:test';

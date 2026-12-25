@@ -1,6 +1,6 @@
 /**
  * Transcription: turn an inbound audio attachment into text before the
- * message reaches Claude. See docs/audio-transcription-spec.md.
+ * message reaches Claude. See docs/DESIGN-NOTES.md.
  *
  * The provider is a property of the deployment (one vendor key per daemon),
  * so the config lives at the top level and applies to every platform.

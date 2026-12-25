@@ -56,7 +56,7 @@ export interface BuiltMessageContent {
   /** Files that could not be saved — callers should surface these to the user. */
   skipped: SkippedFile[];
   /**
-   * Transcripts of audio attachments (docs/audio-transcription-spec.md).
+   * Transcripts of audio attachments (docs/DESIGN-NOTES.md).
    * Present only when a transcriber ran; callers echo these into the thread
    * via postTranscriptFeedback() so everyone sees what Claude heard.
    */

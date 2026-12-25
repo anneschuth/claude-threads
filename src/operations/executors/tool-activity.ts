@@ -1,6 +1,6 @@
 /**
  * Keeps the per-turn tool counter behind the summary line and hands every
- * tool line to the details sink. See docs/quiet-tools-spec.md.
+ * tool line to the details sink. See docs/DESIGN-NOTES.md.
  */
 
 import type { PlatformFormatter } from '../../platform/index.js';

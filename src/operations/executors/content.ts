@@ -63,7 +63,7 @@ export class ContentExecutor extends BaseExecutor<ContentState> {
 
   /**
    * Set the one-line header that rides on the first post of the current
-   * turn (the tool-activity summary; docs/quiet-tools-spec.md). `null`
+   * turn (the tool-activity summary; docs/DESIGN-NOTES.md). `null`
    * removes it. The first header of a turn adopts the current post, or the
    * next post created; the header is rendered on the next flush, which
    * happens even with nothing else pending.
@@ -790,7 +790,7 @@ export class ContentExecutor extends BaseExecutor<ContentState> {
     content: string,
     pendingAtFlushStart: string
   ): Promise<boolean> {
-    // The first post of a turn with a header carries it (docs/quiet-tools-spec.md).
+    // The first post of a turn with a header carries it (docs/DESIGN-NOTES.md).
     const header = this.state.header;
     const becomesHeaderPost = this.state.turnOpen && this.state.headerPostId === null && header !== null;
     const rendered = becomesHeaderPost && header !== null ? (content ? `${header}\n\n${content}` : header) : content;

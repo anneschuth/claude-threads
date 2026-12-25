@@ -13,12 +13,12 @@ bun run dev
 
 ## Development
 
-Requires [Bun](https://bun.sh/) 1.2.21+ and Node 20+.
+Requires [Bun](https://bun.sh/) 1.2.21+ and Node 22+.
 
 - `bun install` - Install dependencies
 - `bun run dev` - Watch mode for development
 - `bun run build` - Build for production
-- `bun run test` - Run the unit tests (~2500 of them)
+- `bun run test` - Run the unit tests (about 4,000)
 - `bun run lint` - Check code style
 
 ### Integration Tests
