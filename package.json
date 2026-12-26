@@ -1,6 +1,6 @@
 {
   "name": "claude-threads",
-  "version": "1.46.0",
+  "version": "1.46.1-probe.0",
   "description": "Work on code with Claude, together, in the Slack or Mattermost channel your team already uses.",
   "main": "dist/index.js",
   "type": "module",
@@ -149,5 +149,8 @@
     "proxy-addr": ">=2.0.8",
     "body-parser": ">=2.4.0",
     "minimatch": ">=11.0.12"
+  },
+  "publishConfig": {
+    "tag": "probe"
   }
 }
