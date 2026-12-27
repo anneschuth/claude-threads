@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   detectPullRequests,
-  extractPullRequestUrl,
+  findSessionPullRequestUrl,
   formatPullRequestLink,
 } from './pr-detector.js';
 import { mockFormatter } from '../test-utils/mock-formatter.js';
@@ -115,19 +115,22 @@ describe('detectPullRequests', () => {
   });
 });
 
-describe('extractPullRequestUrl', () => {
-  test('returns first PR URL from text', () => {
-    const text = 'Created PR https://github.com/owner/repo/pull/123';
-    const url = extractPullRequestUrl(text);
+describe('findSessionPullRequestUrl', () => {
+  const github = 'https://github.com/owner/repo/pull/123';
 
-    expect(url).toBe('https://github.com/owner/repo/pull/123');
+  test('takes a GitHub link only when the first message has it too', () => {
+    expect(findSessionPullRequestUrl(`See ${github}`, undefined)).toBeNull();
+    expect(findSessionPullRequestUrl(`See ${github}`, 'see https://github.com/owner/repo/pull/12')).toBeNull();
+    expect(findSessionPullRequestUrl(`See ${github}`, `review ${github}/files please`)).toBe(github);
   });
 
-  test('returns null when no PR found', () => {
-    const text = 'No PR here';
-    const url = extractPullRequestUrl(text);
+  test('takes any link of the other hosts', () => {
+    const gitlab = 'https://gitlab.com/owner/repo/-/merge_requests/5';
+    expect(findSessionPullRequestUrl(`${github} and ${gitlab}`, undefined)).toBe(gitlab);
+  });
 
-    expect(url).toBeNull();
+  test('returns null without a pull request', () => {
+    expect(findSessionPullRequestUrl('No PR here', undefined)).toBeNull();
   });
 });
 
