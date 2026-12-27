@@ -102,7 +102,7 @@ describe('buildStickyMessage', () => {
     // depending on the CLI installed on the machine running the tests — the
     // regex must tolerate it or `bun test` goes red the day the local CLI
     // outruns the verified range.
-    expect(result).toMatch(/`CT v\d+\.\d+\.\d+( · CC v\d+\.\d+\.\d+( ⚠️ (untested|unsupported))?)?`/);
+    expect(result).toMatch(/`CT v\d+\.\d+\.\d+(-[\w.]+)?( · CC v\d+\.\d+\.\d+( ⚠️ (untested|unsupported))?)?`/);
     // Should contain session count
     expect(result).toContain('`0/5 sessions`');
     // Should contain uptime
