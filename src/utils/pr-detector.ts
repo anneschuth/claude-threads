@@ -92,15 +92,16 @@ export function detectPullRequests(text: string): PullRequestInfo[] {
 }
 
 /**
- * Extract the first pull request URL from text.
- * Returns null if no PR URL is found.
+ * The first pull request in Claude's text that is this session's own.
  *
- * @param text - Text to search for PR URLs
- * @returns First detected PR URL or null
+ * A github.com link counts only when the person's first message has it too, as
+ * in "review <url>": Claude also links pull requests it merely mentions, and
+ * the ones it opens are recognized from the tool call (`pull-requests/detect.ts`).
+ * That recognition does not exist for other hosts, so there any link counts.
  */
-export function extractPullRequestUrl(text: string): string | null {
-  const prs = detectPullRequests(text);
-  return prs.length > 0 ? prs[0].url : null;
+export function findSessionPullRequestUrl(text: string, firstPrompt: string | undefined): string | null {
+  const asked = new Set(detectPullRequests(firstPrompt ?? '').map((pr) => pr.url));
+  return detectPullRequests(text).find((pr) => pr.platform !== 'github' || asked.has(pr.url))?.url ?? null;
 }
 
 /**

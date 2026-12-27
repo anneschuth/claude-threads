@@ -23,7 +23,7 @@ import type { SessionContext } from '../session-context/index.js';
 import { createLogger } from '../../utils/logger.js';
 import { auditDetailForTool, auditLog, isAuditEnabled } from '../../persistence/audit-log.js';
 import { createSessionLog } from '../../utils/session-log.js';
-import { extractPullRequestUrl } from '../../utils/pr-detector.js';
+import { findSessionPullRequestUrl } from '../../utils/pr-detector.js';
 import { trackOpenedPullRequests } from '../../pull-requests/detect.js';
 import { changeDirectory, reportBug } from '../commands/index.js';
 import { buildWorktreeListMessage } from '../worktree/index.js';
@@ -188,41 +188,27 @@ async function executeClaudeCommand(
   }
 }
 
-/**
- * Extract and update pull request URL from text.
- * Unlike title/description, PR URLs are detected from the actual content
- * (not from special markers), as Claude outputs them when running gh pr create.
- *
- * Only updates if we don't already have a PR URL (first one wins).
- */
-function extractAndUpdatePullRequest(
-  text: string,
-  session: Session,
-  ctx: SessionContext
-): void {
-  // Skip if we already have a PR URL
-  if (session.pullRequestUrl) return;
+/** Show this pull request in the session header and the sticky message. */
+function showPullRequest(session: Session, url: string, ctx: SessionContext): void {
+  if (session.pullRequestUrl === url) return;
+  session.pullRequestUrl = url;
+  sessionLog(session).info(`🔗 Pull request of this session: ${url}`);
 
-  const prUrl = extractPullRequestUrl(text);
-  if (prUrl) {
-    session.pullRequestUrl = prUrl;
-    sessionLog(session).info(`🔗 Detected PR URL: ${prUrl}`);
-
-    // Persist and update UI
-    ctx.ops.persistSession(session);
-    ctx.ops.updateStickyMessage().catch(() => {});
-    ctx.ops.updateSessionHeader(session).catch(() => {});
-  }
+  ctx.ops.persistSession(session);
+  ctx.ops.updateStickyMessage().catch(() => {});
+  ctx.ops.updateSessionHeader(session).catch(() => {});
 }
 
 /**
- * Start following a pull request the moment Claude has opened it. Subagents
- * count, theirs are this session's too. Silent on purpose: the follower says so
- * in the thread once it has been able to read the pull request.
+ * Show and follow a pull request the moment Claude has opened it. The latest
+ * one replaces whatever the header showed before. Subagents count, theirs are
+ * this session's too. Silent on purpose: the follower says so in the thread once
+ * it has been able to read the pull request.
  */
-function followOpenedPullRequests(session: Session, event: ClaudeEvent, ctx: SessionContext): void {
+function handleOpenedPullRequests(session: Session, event: ClaudeEvent, ctx: SessionContext): void {
   for (const pr of trackOpenedPullRequests(session, event)) {
-    if (!ctx.ops.isPullRequestsEnabled(session.platformId)) return;
+    showPullRequest(session, pr.url, ctx);
+    if (!ctx.ops.isPullRequestsEnabled(session.platformId)) continue;
     ctx.state.pullRequestsStore.add(session.platformId, {
       ...pr,
       threadId: session.threadId,
@@ -311,7 +297,7 @@ export function handleEventPreProcessing(
   resetSessionActivity(session);
   clearStallNotice(session);
   trackOpenToolUses(session, event);
-  followOpenedPullRequests(session, event, ctx);
+  handleOpenedPullRequests(session, event, ctx);
 
   // Most turns are opened by handleUserMessage, but not all: the first prompt,
   // an approval sent over stdin, and a message queued during the previous turn
@@ -487,10 +473,13 @@ export function handleEventPostProcessing(
     };
     for (const block of msg?.content || []) {
       if (block.type === 'text' && block.text) {
-        // Detect and store pull request URLs. Sidechain (subagent) text is
-        // included on purpose — a PR opened by a subagent is still this
-        // session's PR.
-        extractAndUpdatePullRequest(block.text, session, ctx);
+        // Sidechain (subagent) text is included on purpose — a PR opened by a
+        // subagent is still this session's PR. The first one found stays,
+        // until the session is seen opening one.
+        if (!session.pullRequestUrl) {
+          const url = findSessionPullRequestUrl(block.text, session.firstPrompt);
+          if (url) showPullRequest(session, url, ctx);
+        }
         // Detect and execute Claude commands (e.g., !cd) — but never from
         // sidechain text: the transformer doesn't display subagent output,
         // and invisible output must not drive visible side effects like a

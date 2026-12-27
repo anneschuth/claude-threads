@@ -1,10 +1,9 @@
 /**
  * Recognize the moment a session opens a GitHub pull request.
  *
- * `utils/pr-detector.ts` finds any pull request link Claude mentions, which is
- * right for a link in the session header and wrong here: a session that reviews
- * or merely quotes somebody else's pull request must not start following it.
- * So this looks at the tool call that creates one, and at that call's result.
+ * `utils/pr-detector.ts` finds pull request links in text, which is not enough
+ * here: a session that reviews or merely quotes somebody else's pull request must
+ * not start following it. So this looks at the tool call that creates one, and at that call's result.
  */
 
 import type { ClaudeEvent } from '../claude/cli.js';
