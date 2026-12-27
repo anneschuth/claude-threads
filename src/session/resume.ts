@@ -387,8 +387,9 @@ async function resumeSessionImpl(
     // sessions and for sessions where everyone has already registered.
     await postResumeCoAuthorOnboarding(session, ctx);
 
-    // Update persistence with new activity time
-    ctx.ops.persistSession(session);
+    // Update persistence with new activity time. Not when Claude already exited
+    // again: handleExit stored that, and this would store it as active.
+    if (ctx.state.sessions.get(sessionId) === session) ctx.ops.persistSession(session);
   } catch (err) {
     log.error(`Failed to resume session ${shortId}`, err instanceof Error ? err : undefined);
     await cleanupSession(session, ctx, { auditReason: 'resume-failed' });
@@ -450,7 +451,7 @@ async function postResumeNotices(
         : ` after bot restart (v${VERSION})`;
     const resumeMsg = `🔄 ${sessionFormatter.formatBold('Session resumed')}${by}\n${sessionFormatter.formatItalic(outcome)}`;
     // The return is not kept: lifecyclePostId is cleared just below.
-    await updateLifecycleNotice(
+    const updated = updateLifecycleNotice(
       session,
       'resumed',
       () => withErrorHandling(
@@ -462,9 +463,11 @@ async function postResumeNotices(
         { action: 'Post resume notice', session }
       ),
     );
-    // Clear the paused state since we're now active again
+    // Clear the paused state since we're now active again. Before the await, so
+    // it cannot undo the pause of a process that exits in the meantime.
     session.lifecyclePostId = undefined;
     transitionTo(session, 'active');
+    await updated;
   } else if (shouldPostLifecycle(
     ctx.ops.getPlatformOverhead(session.platformId).lifecycle,
     'resumed'

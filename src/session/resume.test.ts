@@ -55,6 +55,19 @@ describe('the resume notice tells the truth about what continued', () => {
     ...(platform.updatePost as any).mock.calls.map((c: unknown[]) => String(c[1])),
   ].filter((t) => t.includes('Session resumed'));
 
+  it('stores nothing when Claude exits again while the resume is still posting', async () => {
+    const { ctx } = bootContext();
+    // handleExit removes the session and stores the outcome itself, for example as paused.
+    ctx.ops.updateSessionHeader = mock(async () => {
+      (ctx.state.sessions as Map<string, Session>).clear();
+    }) as never;
+
+    await resumeSession(bootState() as never, ctx, 'alice');
+
+    expect(ctx.ops.updateSessionHeader).toHaveBeenCalled();
+    expect(ctx.ops.persistSession).not.toHaveBeenCalled();
+  });
+
   it('a restart-triggered resume does not promise the interrupted work continued', async () => {
     const { ctx, platform } = bootContext();
 

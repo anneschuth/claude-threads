@@ -134,7 +134,13 @@ describe.skipIf(SKIP)('Session Resume', () => {
         } finally {
           delete process.env.MOCK_RESUME_FAIL;
         }
-        expect(hasPausedSession(bot.sessionManager, rootPost.id)).toBe(true);
+        // The failed resume still finishes its own posts; a message in that
+        // window joins it. No human types that fast.
+        await new Promise((r) => setTimeout(r, 2000));
+        const stored = JSON.parse(readFileSync(bot.sessionsPath, 'utf-8')) as {
+          sessions: Record<string, { threadId: string; isPaused?: boolean }>;
+        };
+        expect(Object.values(stored.sessions).find((s) => s.threadId === rootPost.id)?.isPaused).toBe(true);
 
         await sendFollowUp(ctx, rootPost.id, 'and now it works');
         await waitForSessionActive(bot.sessionManager, rootPost.id, { timeout: 15000 });
