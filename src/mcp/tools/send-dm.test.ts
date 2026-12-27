@@ -418,6 +418,25 @@ describe('handleSendDmWith', () => {
     expect(state.counts.get(DM_RECIPIENT_ID) ?? 0).toBe(0);
   });
 
+  it('sends nothing when the turn is interrupted while the prompt is open', async () => {
+    const api = new FakeApi();
+    api.resolveRecipientImpl = async () => ({ id: DM_RECIPIENT_ID, username: 'bob' });
+    api.getChannelMembersImpl = async () => [DM_RECIPIENT_ID];
+    api.waitForReaction = () => new Promise(() => {});
+    const aborter = new AbortController();
+    const state = makeSendDmState();
+    const pending = handleSendDmWith(
+      { recipient: 'bob', message: 'hi' },
+      { ...makeSendDmCfg(api, state), signal: aborter.signal },
+    );
+    await new Promise((r) => setTimeout(r, 0));
+
+    aborter.abort();
+    expect(await pending).toMatchObject({ ok: false, reason: expect.stringContaining('interrupted') });
+    expect(api.sendDirectMessageCalls).toEqual([]);
+    expect(state.counts.get(DM_RECIPIENT_ID) ?? 0).toBe(0);
+  });
+
   it('refuses a parallel call to the same recipient while a prompt is pending', async () => {
     // RED test: the in-flight guard. Without it, two parallel send_dm
     // tool_use blocks for the same recipient would each post a permission

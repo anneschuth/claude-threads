@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **The sticky message lists only the sessions of its own platform.** With more than one platform entry, each channel also showed the sessions of the others. The `n/max sessions` count still covers the whole bot, because `limits.maxSessions` does.
 
+### Fixed
+- **`!escape` and ⏸️ stop the answer and keep the session running,** as the README said. The bot sent a signal that made Claude Code exit, so the session was paused and the next message had to resume it. An open permission prompt, plan or question of the stopped answer is dropped (thanks @jonaaix).
+- **A session that fails to resume three times is paused, not deleted.** The bot removed its data and told you to start over. Now you can send a message to try again (thanks @jonaaix).
+
 ## [1.46.0] - 2026-12-25
 
 ### Security

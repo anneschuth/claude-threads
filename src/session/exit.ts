@@ -182,7 +182,7 @@ export async function handleExit(
     // plain fact — exit with this code — not a guessed resume history. A
     // signal death (code null) matches the normal-exit path's plain 'exit'.
     auditSessionEnd(session, code === null ? 'exit' : `exit:${code}`);
-    if (isPermanent || session.lifecycle.resumeFailCount >= MAX_RESUME_FAILURES) {
+    if (isPermanent) {
       session.messageManager?.cancelWaitingMarkers();
     }
     await cleanupSession(session, ctx, {
@@ -209,18 +209,20 @@ export async function handleExit(
     }
 
     if (session.lifecycle.resumeFailCount >= MAX_RESUME_FAILURES) {
-      // Too many failures - give up and delete from persistence
-      sessionLog(session).warn(`Exceeded ${MAX_RESUME_FAILURES} resume failures, removing from persistence`);
-      // Unregister from worktree but don't cleanup - user may want to recover work
-      // Orphan cleanup will handle it after 24h
-      if (session.worktreeInfo) {
-        ctx.ops.unregisterWorktreeUser(session.worktreeInfo.worktreePath, session.sessionId);
-      }
-      ctx.ops.unpersistSession(session.sessionId);
-      await withErrorHandling(
-        () => postError(session, `${resumeFailFormatter.formatBold('Session permanently failed')} after ${MAX_RESUME_FAILURES} resume attempts (exit code ${code}). Session data has been removed. Please start a new session.`),
-        { action: 'Post session permanent failure', session }
+      // Stop retrying at every bot start, but keep the conversation: the next
+      // message or 🔄 resumes it, with a new set of attempts.
+      sessionLog(session).warn(`Exceeded ${MAX_RESUME_FAILURES} resume failures, pausing`);
+      session.lifecycle.resumeFailCount = 0;
+      transitionTo(session, 'paused');
+      const pausePost = await withErrorHandling(
+        () => post(session, 'warning', `${resumeFailFormatter.formatBold('Session paused')} after ${MAX_RESUME_FAILURES} failed attempts to resume it (exit code ${code}). The conversation is kept. Send a message to try again.`),
+        { action: 'Post session resume pause', session }
       );
+      if (pausePost) {
+        session.lifecyclePostId = pausePost.id;
+        ctx.ops.registerPost(pausePost.id, session);
+      }
+      ctx.ops.persistSession(session);
     } else {
       // Still have retries left - persist with updated fail count
       ctx.ops.persistSession(session);

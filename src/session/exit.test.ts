@@ -363,7 +363,7 @@ describe('handleExit', () => {
     expect(ctx.ops.persistSession).not.toHaveBeenCalled();
   });
 
-  it('unpersists resumed session after MAX_RESUME_FAILURES', async () => {
+  it('pauses a resumed session after MAX_RESUME_FAILURES and keeps its data', async () => {
     const session = createExitTestSession({
       hasClaudeResponded: true,
       resumeFailCount: 2, // will increment to 3 = MAX
@@ -372,8 +372,12 @@ describe('handleExit', () => {
     const ctx = createMockSessionContext(sessions);
 
     await handleExit(session.sessionId, 1, ctx);
-    expect(session.lifecycle.resumeFailCount).toBe(3);
-    expect(ctx.ops.unpersistSession).toHaveBeenCalledWith(session.sessionId);
+    expect(ctx.ops.unpersistSession).not.toHaveBeenCalled();
+    expect(ctx.ops.persistSession).toHaveBeenCalledWith(session);
+    // Paused: not resumed at the next bot start. The count starts over for the next message.
+    expect(session.lifecycle.state).toBe('paused');
+    expect(session.lifecycle.resumeFailCount).toBe(0);
+    expect(session.lifecyclePostId).toBeDefined();
   });
 
   it('persists resumed session with retries left after transient failure', async () => {

@@ -99,6 +99,8 @@ export interface PermissionHandlerConfig {
   };
   /** Tells the bot that a permission prompt opened or closed. Unset: no bridge. */
   notifyPrompt?: NotifyPrompt;
+  /** Aborts when the CLI cancels the call, because the turn was interrupted. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -228,7 +230,7 @@ export async function handlePermissionWith(
     });
 
     // Wait for authorized user's reaction (keep waiting if unauthorized users react)
-    const decision = await awaitReactionDecision(api, post.id, botUserId, cfg.timeoutMs, now).catch((err) => {
+    const decision = await awaitReactionDecision(api, post.id, botUserId, cfg.timeoutMs, now, cfg.signal).catch((err) => {
       closePrompt(message, 'cancelled');
       throw err;
     });
@@ -241,6 +243,12 @@ export async function handlePermissionWith(
       await showOutcome(`⏱️ ${formatter.formatBold('Timed out')} - permission denied\n\n${toolInfo}`);
       mcpLogger.info(`Timeout: ${toolName}`);
       return { behavior: 'deny', message: 'Permission request timed out' };
+    }
+
+    if (decision.kind === 'cancelled') {
+      await showOutcome(`⏸️ ${formatter.formatBold('Interrupted')} - no longer needed\n\n${toolInfo}`);
+      mcpLogger.info(`Cancelled: ${toolName}`);
+      return { behavior: 'deny', message: 'The turn was interrupted' };
     }
 
     const { username } = decision;
@@ -267,7 +275,8 @@ export async function handlePermissionWith(
 
 async function handlePermission(
   toolName: string,
-  toolInput: Record<string, unknown>
+  toolInput: Record<string, unknown>,
+  signal?: AbortSignal
 ): Promise<PermissionResult> {
   return handlePermissionWith(toolName, toolInput, {
     api: getApi(),
@@ -281,6 +290,7 @@ async function handlePermission(
       ? { path: DECISION_BRIDGE_PATH, timeoutMs: DECISION_BRIDGE_TIMEOUT_MS }
       : undefined,
     notifyPrompt: NOTIFY_PROMPT,
+    signal,
   });
 }
 
@@ -294,5 +304,5 @@ export function registerPermissionPrompt(server: McpServer): void {
   registerJsonTool(server, 'permission_prompt',
     'Handle permission requests via chat platform reactions',
     permissionInputSchema,
-    async ({ tool_name, input }) => handlePermission(tool_name, input));
+    async ({ tool_name, input }, signal) => handlePermission(tool_name, input, signal));
 }

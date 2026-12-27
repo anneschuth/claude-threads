@@ -23,6 +23,8 @@
  * - on SIGINT: rejected tool_result + `error_during_execution` result with
  *   terminal_reason "aborted_streaming", then exit — the real CLI exits
  *   after SIGINT (verified empirically)
+ * - on a `control_request` with subtype "interrupt": the same abort shape after
+ *   a `control_response`, and the process STAYS ALIVE (verified on 2.1.358)
  *
  * Documented divergences (test conveniences, marked per scenario):
  * - `exitAtEnd: true` makes the process exit after the final turn's result.
@@ -32,6 +34,7 @@
  *
  * Environment:
  *   CLAUDE_SCENARIO  - scenario name from ./scenarios/*.json (default: 'default')
+ *   MOCK_RESUME_FAIL - '1' makes a CLI started with --resume exit with code 1
  *   MOCK_DELAY       - base delay between events in ms (default: 100)
  *   DEBUG / INTEGRATION_TEST - stderr logging (tests assert on these lines)
  */
@@ -390,10 +393,11 @@ class McpPermissionClient {
    * Reject every pending request immediately. SIGINT must be able to abort
    * a permission wait that would otherwise park for MCP_TOOL_TIMEOUT (an
    * hour under the bot) — the real CLI aborts and exits on SIGINT even with
-   * a permission prompt outstanding.
+   * a permission prompt outstanding. The server hears about it too.
    */
   abortAll(reason: string): void {
-    for (const reject of [...this.rejecters.values()]) {
+    for (const [requestId, reject] of [...this.rejecters]) {
+      this.notify('notifications/cancelled', { requestId, reason });
       reject(new Error(reason));
     }
   }
@@ -533,6 +537,8 @@ function loadScenario(name: string): ScenarioV2 {
 /** Tool uses currently in flight — SIGINT rejects them like the real CLI. */
 const inFlightToolUses: Array<{ id: string; name: string }> = [];
 let interrupted = false;
+/** Set by SIGINT, not by an interrupt request: the real CLI exits only on the first. */
+let exitAfterInterrupt = false;
 
 async function stepDelay(step: { delay?: number }): Promise<void> {
   await sleep(step.delay ?? BASE_DELAY);
@@ -709,8 +715,13 @@ async function playTurn(state: SessionState): Promise<void> {
       emitToolResult(t.id, "The user doesn't want to proceed with this tool use. The tool use was rejected.", true);
     }
     emitResult({ isError: true, subtype: 'error_during_execution', terminalReason: 'aborted_streaming' });
-    log('Interrupted — exiting like the real CLI after SIGINT');
-    process.exit(0);
+    interrupted = false;
+    if (exitAfterInterrupt) {
+      log('Interrupted — exiting like the real CLI after SIGINT');
+      process.exit(0);
+    }
+    log('Interrupted — staying alive like the real CLI after a control request');
+    return;
   }
 
   const wasLastTurn = state.turnIndex >= scenario.turns.length;
@@ -721,6 +732,10 @@ async function playTurn(state: SessionState): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  if (ARGS.resumed && process.env.MOCK_RESUME_FAIL === '1') {
+    log('MOCK_RESUME_FAIL: exiting with code 1');
+    process.exit(1);
+  }
   log(`Starting mock Claude CLI (modern dialect) scenario=${scenario.name} session=${ARGS.sessionId} resumed=${ARGS.resumed} bypass=${ARGS.bypassPermissions}`);
 
   // The real CLI blocks startup on --mcp-config server connects (capped by
@@ -747,6 +762,14 @@ async function main(): Promise<void> {
     try {
       const input = JSON.parse(line);
       log(`Received input type: ${input.type}`);
+      if (input.type === 'control_request' && input.request?.subtype === 'interrupt') {
+        emit({ type: 'control_response', response: { subtype: 'success', request_id: input.request_id } });
+        if (playing) {
+          interrupted = true;
+          mcpClient?.abortAll('Interrupted by control request');
+        }
+        return;
+      }
       if (input.type !== 'user') return;
 
       const message = input.message;
@@ -795,6 +818,7 @@ async function main(): Promise<void> {
       // MCP_TOOL_TIMEOUT — an hour under the bot), so reject those pending
       // calls too; the deny path runs, then the turn loop sees `interrupted`.
       interrupted = true;
+      exitAfterInterrupt = true;
       mcpClient?.abortAll('Interrupted by SIGINT');
     } else {
       // Idle: the real CLI exits promptly.

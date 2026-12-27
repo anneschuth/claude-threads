@@ -1198,14 +1198,25 @@ export class ClaudeCli extends EventEmitter {
     });
   }
 
-  /** Interrupt current processing (like Escape in CLI) - keeps process alive */
+  /**
+   * Interrupt the current turn (like Escape in the CLI) and keep the process
+   * alive, so the next sendMessage() continues the session.
+   *
+   * This is a control request on stdin and not a signal: with stream-json input
+   * the CLI exits on SIGINT (verified on 2.1.358). The turn ends with an
+   * `error_during_execution` result, and pending permission calls are cancelled.
+   */
   interrupt(): boolean {
-    if (!this.process) {
+    if (!this.process?.stdin) {
       this.log.debug('Interrupt called but process not running');
       return false;
     }
-    this.log.debug(`Interrupting Claude process (pid=${this.process.pid})`);
-    this.process.kill('SIGINT');
+    this.log.debug(`Interrupting Claude (pid=${this.process.pid})`);
+    this.process.stdin.write(JSON.stringify({
+      type: 'control_request',
+      request_id: `interrupt_${randomUUID()}`,
+      request: { subtype: 'interrupt' },
+    }) + '\n');
     return true;
   }
 

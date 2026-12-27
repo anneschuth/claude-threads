@@ -286,11 +286,13 @@ export async function interruptSession(
     return;
   }
 
-  // Set interrupted state BEFORE interrupt - if Claude exits due to SIGINT, we won't unpersist
+  // Claude's next event sets the state back to active. If the process exits
+  // instead, handleExit sees 'interrupted' and keeps the session for a resume.
   transitionTo(session, 'interrupted');
   const interrupted = session.claude.interrupt();
 
   if (interrupted) {
+    session.messageManager?.abandonPendingDecisions('The turn was interrupted');
     sessionLog(session).info(`⏸️ Interrupted by @${username}`);
     session.threadLogger?.logCommand('escape', undefined, username);
     const formatter = session.platform.getFormatter();

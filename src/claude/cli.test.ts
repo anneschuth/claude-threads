@@ -115,6 +115,27 @@ describe('ClaudeCli', () => {
       const cli = new ClaudeCli({ workingDir: '/test', memory: null, agentFeatures: null, maxBudgetUsd: null });
       expect(cli.interrupt()).toBe(false);
     });
+
+    test('sends an interrupt request over stdin and no signal, which would end the CLI', () => {
+      const cli = new ClaudeCli({ workingDir: '/test', memory: null, agentFeatures: null, maxBudgetUsd: null });
+      const written: string[] = [];
+      const signals: string[] = [];
+      (cli as unknown as { process: unknown }).process = {
+        pid: 1,
+        stdin: { write: (line: string) => written.push(line) },
+        kill: (signal: string) => signals.push(signal),
+      };
+
+      expect(cli.interrupt()).toBe(true);
+      expect(signals).toEqual([]);
+      expect(written).toHaveLength(1);
+      expect(written[0].endsWith('\n')).toBe(true);
+      expect(JSON.parse(written[0])).toEqual({
+        type: 'control_request',
+        request_id: expect.any(String),
+        request: { subtype: 'interrupt' },
+      });
+    });
   });
 
   describe('sendMessage', () => {
