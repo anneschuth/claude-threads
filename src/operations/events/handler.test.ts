@@ -534,39 +534,31 @@ describe('handleEventPostProcessing', () => {
     expect(session.isProcessing).toBe(false);
   });
 
-  test('extracts PR URL from assistant text', () => {
-    const event = {
-      type: 'assistant' as const,
-      message: {
-        content: [{
-          type: 'text',
-          text: 'Created PR: https://github.com/user/repo/pull/123',
-        }],
-      },
-    };
+  const say = (text: string) => handleEventPostProcessing(
+    session, { type: 'assistant', message: { content: [{ type: 'text', text }] } }, ctx);
 
-    handleEventPostProcessing(session, event, ctx);
+  test('does not show a GitHub pull request that Claude only mentions', () => {
+    session.firstPrompt = 'good morning';
+    say('The last release was https://github.com/user/repo/pull/733');
+
+    expect(session.pullRequestUrl).toBeUndefined();
+    expect(ctx.ops.updateSessionHeader).not.toHaveBeenCalled();
+  });
+
+  test('shows the pull request the session was started for', () => {
+    session.firstPrompt = 'review https://github.com/user/repo/pull/123';
+    say('After https://github.com/user/repo/pull/12 came https://github.com/user/repo/pull/123');
 
     expect(session.pullRequestUrl).toBe('https://github.com/user/repo/pull/123');
     expect(ctx.ops.persistSession).toHaveBeenCalled();
+    expect(ctx.ops.updateSessionHeader).toHaveBeenCalled();
   });
 
-  test('does not overwrite existing PR URL', () => {
-    session.pullRequestUrl = 'https://github.com/user/repo/pull/100';
+  test('a later link does not replace the one shown', () => {
+    say('Created https://gitlab.com/user/repo/-/merge_requests/100');
+    say('Compare https://gitlab.com/user/repo/-/merge_requests/200');
 
-    const event = {
-      type: 'assistant' as const,
-      message: {
-        content: [{
-          type: 'text',
-          text: 'Created PR: https://github.com/user/repo/pull/200',
-        }],
-      },
-    };
-
-    handleEventPostProcessing(session, event, ctx);
-
-    expect(session.pullRequestUrl).toBe('https://github.com/user/repo/pull/100');
+    expect(session.pullRequestUrl).toBe('https://gitlab.com/user/repo/-/merge_requests/100');
   });
 
   // NOTE: Subagent toggle reaction tests have been moved to subagent.test.ts
@@ -759,15 +751,16 @@ describe('openTurnAt', () => {
 });
 
 describe('following opened pull requests', () => {
-  const run = (enabled: boolean, result: unknown = { ok: true, created: true }) => {
+  const run = (enabled: boolean, result: unknown = { ok: true, created: true }, shown?: string) => {
     const session = createTestSession(createMockPlatform());
+    session.pullRequestUrl = shown;
     const ctx = createSessionContext();
     (ctx.ops as { isPullRequestsEnabled: unknown }).isPullRequestsEnabled = () => enabled;
     (ctx.state.pullRequestsStore as { add: unknown }).add = mock(async () => result);
     const event = (e: unknown) => handleEventPreProcessing(session, e as never, ctx);
     event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'gh pr create --fill' } }] } });
     event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'https://github.com/acme/app/pull/12' }] } });
-    return { add: ctx.state.pullRequestsStore.add as ReturnType<typeof mock>, session };
+    return { add: ctx.state.pullRequestsStore.add as ReturnType<typeof mock>, session, ctx };
   };
 
   test('hands the pull request to the store, for this thread', () => {
@@ -786,8 +779,18 @@ describe('following opened pull requests', () => {
     expect(texts.some((t) => t.includes('Not following') && t.includes('limit reached'))).toBe(true);
   });
 
-  test('does nothing with the option off', () => {
-    expect(run(false).add).not.toHaveBeenCalled();
+  test('follows nothing with the option off, and still shows the pull request', () => {
+    const { add, session } = run(false);
+    expect(add).not.toHaveBeenCalled();
+    expect(session.pullRequestUrl).toBe('https://github.com/acme/app/pull/12');
+  });
+
+  test('replaces the pull request the header showed before', () => {
+    const { session, ctx } = run(true, undefined, 'https://github.com/acme/app/pull/7');
+    expect(session.pullRequestUrl).toBe('https://github.com/acme/app/pull/12');
+    expect(ctx.ops.persistSession).toHaveBeenCalled();
+    expect(ctx.ops.updateSessionHeader).toHaveBeenCalledTimes(1);
+    expect(ctx.ops.updateStickyMessage).toHaveBeenCalledTimes(1);
   });
 });
 
