@@ -1687,6 +1687,33 @@ describe('MessageManager turn_waiting marker (#660)', () => {
     ]);
   });
 
+  it('an interrupt drops the question, so the next one is posted', async () => {
+    const m = withMarker();
+    await m.handleEvent(question('First'));
+    const old = m.getPendingQuestionSet()?.currentPostId as string;
+    const bridged = m.handleBridgeRequest({ kind: 'question', toolName: 'AskUserQuestion', input: {} });
+
+    m.abandonPendingDecisions('interrupted');
+    expect(await bridged).toEqual({ behavior: 'deny', message: 'interrupted' });
+    expect(await m.handleReaction(old, 'one', 'alice', 'added')).toBe(false);
+    await settle();
+    expect(markers().at(-1)).toMatchObject({ kind: 'question', outcome: 'cancelled', postId: old });
+
+    await m.handleEvent(question('Second'));
+    expect(m.getPendingQuestionSet()?.questions[0].header).toBe('Second');
+  });
+
+  it('an interrupt drops the plan, so a late 👍 approves nothing', async () => {
+    const m = withMarker();
+    await m.handleEvent(plan);
+    await settle();
+    const postId = markers()[0].postId as string;
+
+    m.abandonPendingDecisions('interrupted');
+    expect(m.hasPendingApproval()).toBe(false);
+    expect(await m.handleReaction(postId, '+1', 'alice', 'added')).toBe(false);
+  });
+
   it('a session that ends for good lifts everything', async () => {
     const m = withMarker();
     await m.handleEvent(question('Which'));

@@ -842,6 +842,19 @@ export class MessageManager {
   }
 
   /**
+   * Drop the plan and the questions of an interrupted turn.
+   * Claude lives on, so a question left pending would block every later one,
+   * and a late reaction would reach Claude as a message. Permission prompts are
+   * not touched: the MCP child closes those itself when the CLI cancels the call.
+   */
+  abandonPendingDecisions(reason: string): void {
+    this.questionApprovalExecutor.cancelPlanMarker(this.getExecutorContext());
+    this.clearPendingApproval();
+    this.clearPendingQuestionSet();
+    this.denyBridgeDecisions(reason);
+  }
+
+  /**
    * Clear pending approval state
    */
   clearPendingApproval(): void {
@@ -1401,6 +1414,10 @@ export class MessageManager {
    */
   denyPendingBridgeRequests(reason: string): void {
     this.turnWaiting.cancelPermissionPrompts();
+    this.denyBridgeDecisions(reason);
+  }
+
+  private denyBridgeDecisions(reason: string): void {
     this.pendingBridgePlan?.resolve({ behavior: 'deny', message: reason });
     this.pendingBridgePlan = null;
     this.pendingBridgeQuestion?.resolve({ behavior: 'deny', message: reason });

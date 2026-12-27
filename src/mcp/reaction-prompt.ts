@@ -39,12 +39,14 @@ export function reportPrompt(
 
 export function promptOutcome(decision: ReactionDecision): PromptOutcome {
   if (decision.kind === 'timeout') return 'timed_out';
+  if (decision.kind === 'cancelled') return 'cancelled';
   return decision.kind === 'deny' ? 'denied' : 'allowed';
 }
 
 export type ReactionDecision =
   | { kind: 'approve' | 'allow-all' | 'deny'; username: string }
-  | { kind: 'timeout' };
+  | { kind: 'timeout' }
+  | { kind: 'cancelled' };
 
 /**
  * Wait on an interactive prompt post for an AUTHORIZED user's reaction and
@@ -53,6 +55,8 @@ export type ReactionDecision =
  * the remaining time. Never touches the post: callers own the wording of
  * the outcome update. Shared by permission_prompt and the send_dm
  * recipient prompt so the authorization loop can't drift between them.
+ * An aborted `signal` ends the wait: nobody is asking anymore, so a later
+ * reaction must not count.
  */
 export async function awaitReactionDecision(
   api: McpPlatformApi,
@@ -60,9 +64,33 @@ export async function awaitReactionDecision(
   botUserId: string,
   timeoutMs: number,
   now: () => number,
+  signal?: AbortSignal,
+): Promise<ReactionDecision> {
+  if (!signal) return waitForDecision(api, postId, botUserId, timeoutMs, now);
+  let onAbort = () => {};
+  const cancelled = new Promise<ReactionDecision>((resolve) => {
+    onAbort = () => resolve({ kind: 'cancelled' });
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([cancelled, waitForDecision(api, postId, botUserId, timeoutMs, now, signal)]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
+async function waitForDecision(
+  api: McpPlatformApi,
+  postId: string,
+  botUserId: string,
+  timeoutMs: number,
+  now: () => number,
+  signal?: AbortSignal,
 ): Promise<ReactionDecision> {
   const startTime = now();
   while (true) {
+    if (signal?.aborted) return { kind: 'cancelled' };
     const remainingTime = timeoutMs - (now() - startTime);
     if (remainingTime <= 0) return { kind: 'timeout' };
 

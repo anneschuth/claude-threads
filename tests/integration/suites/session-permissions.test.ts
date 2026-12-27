@@ -23,6 +23,7 @@ import {
   getPlatformBotOptions,
   waitForPostMatching,
   addReaction,
+  sendCommand,
   type TestSessionContext,
 } from '../helpers/session-helpers.js';
 import { startTestBot, type TestBot } from '../helpers/bot-starter.js';
@@ -262,6 +263,24 @@ describe.skipIf(SKIP)('Session Permissions', () => {
           expect(decided.id).toBe(prompt.id);
         });
       }
+
+      it('closes an open prompt on !escape and keeps the session', async () => {
+        bot = await startTestBot(getPlatformBotOptions(platformType, {
+          scenario: 'permission-request',
+          skipPermissions: false,
+          debug: process.env.DEBUG === '1',
+        }, ctx));
+
+        const rootPost = await startSession(ctx, 'Write a file', getBotUsername());
+        testThreadIds.push(rootPost.id);
+        const prompt = await waitForPostMatching(ctx, rootPost.id, /Permission requested/i, { timeout: responseTimeout });
+
+        await sendCommand(ctx, rootPost.id, '!escape');
+        const closed = await waitForPostMatching(ctx, rootPost.id, /Interrupted.*no longer needed/i, { timeout: 20000 });
+        expect(closed.id).toBe(prompt.id);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
+      });
     });
   });
 });

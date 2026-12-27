@@ -159,7 +159,7 @@ Two things to know before the next re-capture:
 | `compact` | Manual `/compact`: `system/status` `"compacting"` → `compact_result: "success"` → `system/compact_boundary` with `compact_metadata` (pre/post tokens) |
 | `compact-failed` | A **failed** compact emits no boundary — only `compact_result: "failed"` + `compact_error` ("Not enough messages to compact.") |
 | `error-max-turns` | `subtype: error_max_turns`, `terminal_reason: max_turns` result shape |
-| `interrupt` | SIGINT mid-turn: in-flight tools get rejected tool_results, then an `error_during_execution` result with `terminal_reason: aborted_streaming`, then the process **exits** |
+| `interrupt` | SIGINT mid-turn: in-flight tools get rejected tool_results, then an `error_during_execution` result with `terminal_reason: aborted_streaming`, then the process **exits**. The bot sends a `control_request` interrupt instead: same events after a `control_response`, but the process stays alive |
 | `resume-seed` / `resume` | `--session-id` / `--resume` round trip: the resumed process recalls prior context |
 
 ## Re-capturing

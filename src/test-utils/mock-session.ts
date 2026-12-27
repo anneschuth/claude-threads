@@ -15,6 +15,7 @@ export function createMockMessageManager(overrides: Partial<Record<keyof Message
     clearClaudeSessionState: mock(() => {}),
     clearTurnState: mock(() => {}),
     denyPendingBridgeRequests: mock(() => {}),
+    abandonPendingDecisions: mock(() => {}),
     resolveBridgePlan: mock(() => false),
     closeCurrentPost: mock(() => Promise.resolve()),
     handleEvent: mock(() => Promise.resolve()),

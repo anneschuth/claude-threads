@@ -209,9 +209,11 @@ describe.skipIf(SKIP)('Session Commands', () => {
         // Wait for interrupt message
         const interruptPost = await waitForPostMatching(ctx, rootPost.id, /interrupt|escape|paused/i, { timeout: 5000 });
 
-        // Session may still be tracked (paused state)
-        // The key is that interrupt message was posted
         expect(interruptPost).toBeDefined();
+
+        // Long enough for an exiting CLI to have ended the session.
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
     });
 
@@ -351,12 +353,13 @@ describe.skipIf(SKIP)('Session Commands', () => {
           rootPost.id,
           'double_vertical_bar',
           getTestUsername(),
-          'ended', // Pause kills the mock CLI which ends the session
+          'active',
           { timeout: 15000 }
         );
 
-        // Session should have been interrupted (which ends the mock CLI session)
-        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(false);
+        await waitForPostMatching(ctx, rootPost.id, /Interrupted/, { timeout: 5000 });
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
       });
     });
 

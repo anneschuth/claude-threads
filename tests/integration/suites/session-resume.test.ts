@@ -114,6 +114,41 @@ describe.skipIf(SKIP)('Session Resume', () => {
       return config.slack?.testUsers[0]?.username || 'testuser1';
     }
 
+    describe('Resume that keeps failing', () => {
+      it('pauses the session after three failures and resumes it on a later message', async () => {
+        const rootPost = await startSession(ctx, 'Test failing resume', getBotUsername());
+        testThreadIds.push(rootPost.id);
+        await waitForSessionActive(bot.sessionManager, rootPost.id, { timeout: 15000 });
+        await waitForSessionHeader(ctx, rootPost.id, { timeout: 30000, sessionManager: bot.sessionManager });
+        await new Promise((r) => setTimeout(r, 200));
+        await killSession(bot.sessionManager, rootPost.id, false);
+        await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 5000 });
+
+        process.env.MOCK_RESUME_FAIL = '1';
+        try {
+          for (const notice of [/attempt 1\/3/, /attempt 2\/3/, /Session paused/]) {
+            await sendFollowUp(ctx, rootPost.id, 'try again');
+            await waitForPostMatching(ctx, rootPost.id, notice, { timeout: 15000 });
+            await waitForSessionEnded(bot.sessionManager, rootPost.id, { timeout: 5000 });
+          }
+        } finally {
+          delete process.env.MOCK_RESUME_FAIL;
+        }
+        // The failed resume still finishes its own posts; a message in that
+        // window joins it. No human types that fast.
+        await new Promise((r) => setTimeout(r, 2000));
+        const stored = JSON.parse(readFileSync(bot.sessionsPath, 'utf-8')) as {
+          sessions: Record<string, { threadId: string; isPaused?: boolean }>;
+        };
+        expect(Object.values(stored.sessions).find((s) => s.threadId === rootPost.id)?.isPaused).toBe(true);
+
+        await sendFollowUp(ctx, rootPost.id, 'and now it works');
+        await waitForSessionActive(bot.sessionManager, rootPost.id, { timeout: 15000 });
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(isInSessionThread(bot.sessionManager, rootPost.id)).toBe(true);
+      });
+    });
+
     describe('Resume via Emoji Reaction', () => {
       it('should resume killed session with arrows_counterclockwise reaction on session header', async () => {
         // Start a session

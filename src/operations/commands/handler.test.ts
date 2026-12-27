@@ -547,6 +547,7 @@ describe('interruptSession', () => {
 
     expect(session.lifecycle.state).toBe('interrupted');
     expect(session.claude.interrupt).toHaveBeenCalled();
+    expect(session.messageManager?.abandonPendingDecisions).toHaveBeenCalled();
     expect(mockPlatform.createPost).toHaveBeenCalledWith(
       expect.stringContaining('Interrupted'),
       session.threadId

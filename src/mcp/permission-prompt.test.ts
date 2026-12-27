@@ -167,6 +167,20 @@ describe('handlePermissionWith', () => {
     expect(api.updatedPosts[0].message).toContain('Timed out');
   });
 
+  it('stops waiting when the turn is interrupted, and a later 👍 allows nothing', async () => {
+    const api = new FakeApi();
+    let react: (r: { postId: string; userId: string; emojiName: string }) => void = () => {};
+    api.waitForReaction = () => new Promise((resolve) => { react = resolve; });
+    const aborter = new AbortController();
+    const pending = handlePermissionWith('Bash', { command: 'ls' }, { ...makeCfg(api), signal: aborter.signal });
+    await new Promise((r) => setTimeout(r, 0));
+
+    aborter.abort();
+    react({ postId: 'post-1', userId: 'u-alice', emojiName: 'white_check_mark' });
+    expect(await pending).toEqual({ behavior: 'deny', message: 'The turn was interrupted' });
+    expect(api.updatedPosts.map((p) => p.message)).toEqual([expect.stringContaining('Interrupted')]);
+  });
+
   it('times out when cumulative elapsed time exceeds timeoutMs', async () => {
     // fake clock: start at 0, then each call advances by 60s; timeout is 100s.
     let fakeTime = 0;

@@ -57,7 +57,7 @@ interface Flow {
   bridgeDecide?: 'approve' | 'deny';
   /**
    * Send SIGINT this long after the first assistant event — captures what
-   * the CLI emits when the bot interrupts (!escape sends SIGINT).
+   * the CLI emits when it is killed mid-turn (!escape sends a control request).
    */
   sigintAfterFirstAssistantMs?: number;
 }
@@ -390,7 +390,7 @@ const FLOWS: Flow[] = [
   },
   {
     name: 'interrupt',
-    description: 'SIGINT mid-turn (what the bot sends on !escape) — captures the abort shape',
+    description: 'SIGINT mid-turn — captures the abort shape',
     args: ['--dangerously-skip-permissions'],
     steps: [
       { text: 'Count slowly from 1 to 50 using one Bash echo call per number.' },

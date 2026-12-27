@@ -90,6 +90,8 @@ export interface SendDmHandlerConfig {
   promptTimeoutMs: number;
   /** See PermissionHandlerConfig.notifyPrompt. */
   notifyPrompt?: NotifyPrompt;
+  /** See PermissionHandlerConfig.signal. */
+  signal?: AbortSignal;
   /**
    * State plumbing: a per-MCP-child Map<recipient, count> for the rate
    * limit, a Set<recipient> for the allow-all promotion, and a
@@ -222,6 +224,10 @@ export async function handleSendDmWith(
       rollbackCounter();
       return { ok: false, reason: 'permission prompt timed out' };
     }
+    if (decision === 'cancelled') {
+      rollbackCounter();
+      return { ok: false, reason: 'the turn was interrupted before the user answered' };
+    }
     if (decision === 'error') {
       rollbackCounter();
       return { ok: false, reason: 'permission prompt failed; refusing to send' };
@@ -289,7 +295,7 @@ async function isRecipientChannelMember(
   };
 }
 
-type DmDecision = 'allow-once' | 'allow-all' | 'deny' | 'timeout' | 'error';
+type DmDecision = 'allow-once' | 'allow-all' | 'deny' | 'timeout' | 'cancelled' | 'error';
 
 async function promptForDmPermission(
   recipientId: string,
@@ -321,7 +327,7 @@ async function promptForDmPermission(
   const closePrompt = reportPrompt(cfg.notifyPrompt, {
     postId: post.id, text: message, options, expiresAt: now() + cfg.promptTimeoutMs,
   });
-  const decision = await awaitReactionDecision(cfg.api, post.id, botUserId, cfg.promptTimeoutMs, now).catch((err) => {
+  const decision = await awaitReactionDecision(cfg.api, post.id, botUserId, cfg.promptTimeoutMs, now, cfg.signal).catch((err) => {
     closePrompt(message, 'cancelled');
     throw err;
   });
@@ -333,6 +339,9 @@ async function promptForDmPermission(
     case 'timeout':
       await showOutcome(`⏱️ ${formatter.formatBold('Timed out')} — DM to ${recipientLabel} not sent`);
       return 'timeout';
+    case 'cancelled':
+      await showOutcome(`⏸️ ${formatter.formatBold('Interrupted')} — DM to ${recipientLabel} not sent`);
+      return 'cancelled';
     case 'approve':
       await showOutcome(`✅ ${formatter.formatBold('Allowed')} by ${formatter.formatUserMention(decision.username)} — sending DM to ${recipientLabel}`);
       return 'allow-once';
@@ -380,6 +389,7 @@ function buildAttributionPrefix(ownerUsername: string, channelLabel: string): st
 
 async function handleSendDm(
   args: { recipient: string; message: string },
+  signal?: AbortSignal,
 ): Promise<SendDmResult> {
   return handleSendDmWith(args, {
     api: getApi(),
@@ -389,6 +399,7 @@ async function handleSendDm(
     threadId: PLATFORM_THREAD_ID || undefined,
     promptTimeoutMs: PERMISSION_TIMEOUT_MS,
     notifyPrompt: NOTIFY_PROMPT,
+    signal,
     counts: sendDmCounts,
     allowedRecipients: sendDmAllowedRecipients,
     allowAllReaction: PERMISSION_ALLOW_ALL,
@@ -413,5 +424,5 @@ export function registerSendDm(server: McpServer): void {
       'Returns { ok: true, postId } on success or { ok: false, reason } on failure (denied, ' +
       'rate-limited, recipient not in channel, etc.).',
     sendDmInputSchema,
-    async ({ recipient, message }) => handleSendDm({ recipient, message }));
+    async ({ recipient, message }, signal) => handleSendDm({ recipient, message }, signal));
 }
