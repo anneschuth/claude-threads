@@ -69,14 +69,14 @@
     "package.json"
   ],
   "dependencies": {
-    "@hono/node-server": "2.1.13",
+    "@hono/node-server": "2.2.0",
     "@inkjs/ui": "^2.0.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@redactpii/node": "^1.0.19",
     "cli-spinners": "^3.3.0",
     "commander": "^14.0.2",
     "cross-spawn": "^7.0.6",
-    "diff": "^8.0.3",
+    "diff": "^10.0.1",
     "express-rate-limit": "^8.7.6",
     "hono": "4.13.28",
     "ink": "^8.0.0",
