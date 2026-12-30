@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.47.1] - 2026-12-30
+
+### Security
+- **Setup checks the Slack CLI it downloads.** An archive that is not the one we tested with is refused, and setup continues with the link route.
+- **The copy setup makes of your `config.yaml` no longer holds tokens.** `config.yaml.before-setup` keeps your settings and comments. A copy from an older version still has them: delete it if you don't need it.
+- **Releases are tested and built without the right to publish.** A separate job, which runs no code from the repository or its dependencies, tags and publishes the package.
+
 ## [1.47.0] - 2026-12-30
 
 ### Security

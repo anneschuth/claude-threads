@@ -395,7 +395,7 @@ checks again, tags, makes the GitHub release and publishes to npm.
      read `**Feature or fix.** Description (#PR)`.
 2. Merge it when CI is green.
 
-`release.yml` stops when the tag for the current version already exists, so running
+`release.yml` stops when the current version is already on npm, so running
 it again is safe, and forgetting the bump releases nothing. Start it from the Actions
 tab if the push did not.
 
@@ -404,6 +404,9 @@ pushing the bump and its tag by hand. That triggers `publish.yml`.
 
 - **Never change the trigger of `publish.yml`** (`release: published`). To automate
   something about a release, change `release.yml`.
+- **Nothing from the repository runs in a job that can publish.** In both workflows
+  `build` has read access and packs the tarball; `publish` has `id-token: write` and
+  only downloads and publishes it. No checkout, install or script there.
 - `release.yml` publishes by itself because a release made with `GITHUB_TOKEN` does
   not start another workflow.
 - Both use npm [trusted publishing](https://docs.npmjs.com/trusted-publishers/), so

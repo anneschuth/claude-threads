@@ -19,6 +19,11 @@ name: Release
 # bump) can never cut a bad release. If the tag exists but npm is missing the
 # version (a publish that failed after tagging, e.g. a registry error),
 # a re-run or workflow_dispatch retries just the publish.
+#
+# Two jobs, so that code from the repository and its dependencies never runs with
+# the right to publish: `build` tests, builds and packs with read access only,
+# and `publish` releases that package without checking out or installing anything
+# from it.
 
 on:
   push:
@@ -37,44 +42,37 @@ env:
   BUN_VERSION: 1.4.2
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write # create the tag and the release
-      id-token: write # npm trusted publishing (OIDC)
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.check.outputs.release }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Read version from package.json
         id: version
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
-      # Two independent decisions, so a publish that failed after the tag was
-      # created (e.g. a registry error) can be retried with a plain
-      # workflow_dispatch: tag exists + version absent
-      # from npm → skip tagging, still verify/build/publish. Tag exists +
-      # version on npm → full no-op (an unrelated package.json edit stays a
-      # non-release, same as before).
-      - name: Decide what this run must do
+      # Tagging is decided in the publish job, so a publish that failed after the
+      # tag was created can be retried. Version on npm → full no-op (an unrelated
+      # package.json edit stays a non-release).
+      - name: Decide whether to publish
         id: check
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version="${{ steps.version.outputs.version }}"
-          tag="v$version"
-          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            echo "Tag $tag already exists — will not tag."
-            echo "tag=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Tag $tag does not exist — will tag and release."
-            echo "tag=true" >> "$GITHUB_OUTPUT"
-          fi
-          if [ "$(npm view "claude-threads@$version" version 2>/dev/null)" = "$version" ]; then
-            echo "claude-threads@$version is already on npm — will not publish."
+          if [ "$(npm view "claude-threads@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
+            echo "claude-threads@$VERSION is already on npm — will not publish."
             echo "release=false" >> "$GITHUB_OUTPUT"
           else
-            echo "claude-threads@$version is not on npm — will publish."
+            echo "claude-threads@$VERSION is not on npm — will publish."
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -89,7 +87,6 @@ jobs:
         if: steps.check.outputs.release == 'true'
         with:
           node-version: "22"
-          registry-url: "https://registry.npmjs.org"
 
       - run: bun install --frozen-lockfile
         if: steps.check.outputs.release == 'true'
@@ -122,32 +119,67 @@ jobs:
           test -f dist/mcp/mcp-server.js
           test -f dist/statusline/writer.js
 
-      # Creates the tag on this commit and the release in one call.
+      - name: Pack
+        if: steps.check.outputs.release == 'true'
+        run: mkdir package && npm pack --pack-destination package
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.check.outputs.release == 'true'
+        with:
+          name: package
+          path: package/*.tgz
+          if-no-files-found: error
+          retention-days: 5
+
+  publish:
+    needs: build
+    if: needs.build.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag and the release
+      id-token: write # npm trusted publishing (OIDC)
+    env:
+      TAG: v${{ needs.build.outputs.version }}
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: package
+          path: package
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      # Creates the tag on this commit and the release in one call. An existing
+      # tag means an earlier run got this far and only the publish is left.
       - name: Create tag and GitHub release
-        if: steps.check.outputs.release == 'true' && steps.check.outputs.tag == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          tag="v${{ steps.version.outputs.version }}"
-          gh release create "$tag" \
-            --target "${{ github.sha }}" \
-            --title "$tag" \
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" --silent 2>/dev/null; then
+            echo "Tag $TAG already exists — will not tag."
+            exit 0
+          fi
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
             --generate-notes
           # Append a sponsor footer below the auto-generated notes. gh has no
           # flag to combine --generate-notes with extra body text in the right
           # order, so fetch the generated body and edit the release once.
-          body="$(gh release view "$tag" --json body --jq .body)"
+          body="$(gh release view "$TAG" --json body --jq .body)"
           printf '%s\n\n---\n\n💛 *Enjoying claude-threads? Consider [sponsoring the project](https://github.com/sponsors/axolotl-systems).*\n' "$body" > "$RUNNER_TEMP/release-notes.md"
-          gh release edit "$tag" --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
 
       # Trusted publishing needs npm >= 11.5.1; Node 22 bundles npm 10.
       - name: Install npm with trusted publishing support
-        if: steps.check.outputs.release == 'true'
         run: npm install -g npm@11.21.3
 
       # No token: npm exchanges the job's OIDC identity for a short-lived one.
       # The trusted publisher on npmjs.com is tied to this workflow's filename,
       # so renaming release.yml breaks publishing.
       - name: Publish to npm
-        if: steps.check.outputs.release == 'true'
-        run: npm publish
+        run: npm publish ./package/*.tgz --ignore-scripts

@@ -7,7 +7,7 @@
  * Tokens never appear in a report or an argument; see token-form.ts.
  */
 import { spawn } from 'child_process';
-import { chmodSync, copyFileSync, statSync } from 'fs';
+import { chmodSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { homedir } from 'os';
 import { parse, resolve } from 'path';
 import { CONFIG_PATH, loadConfigWithMigration, saveConfig, type Config, type MattermostPlatformConfig, type SlackPlatformConfig } from '../config/index.js';
@@ -489,12 +489,32 @@ function freeId(base: string, config: Config | null): string {
   return id;
 }
 
+const SECRET_KEY = /(token|apiKey|secret|password)$/i;
+const REMOVED = 'removed-by-setup';
+
+/** The text of a config file, comments and all, without its tokens and keys. */
+export function withoutSecrets(text: string, config: unknown): string {
+  const secrets: string[] = [];
+  const collect = (value: unknown): void => {
+    if (typeof value !== 'object' || value === null) return;
+    for (const [key, child] of Object.entries(value)) {
+      if (typeof child === 'string' && child && SECRET_KEY.test(key)) secrets.push(child);
+      else collect(child);
+    }
+  };
+  collect(config);
+  // Longest first: one secret can be the start of another.
+  for (const secret of secrets.sort((a, b) => b.length - a.length)) text = text.replaceAll(secret, REMOVED);
+  // A line someone commented out is not in the parsed config.
+  return text.replace(/^(\s*#.*?(?:token|apiKey|secret|password)["']?\s*:\s*)\S+/gim, `$1${REMOVED}`);
+}
+
 function writeConfig(state: SetupState, config: Config | null, entry: ChatPlatform): void {
   const dir = state.dir as string;
   if (config) {
     // Rewriting the file loses its comments, so keep the original next to it.
     const copy = `${CONFIG_PATH}.before-setup`;
-    copyFileSync(CONFIG_PATH, copy);
+    writeFileSync(copy, withoutSecrets(readFileSync(CONFIG_PATH, 'utf8'), config), { mode: 0o600 });
     chmodSync(copy, 0o600);
     if (config.workingDir && resolve(expandHomeDir(config.workingDir)) !== dir) entry.workingDir = dir;
     saveConfig({ ...config, workingDir: config.workingDir || dir, platforms: [...(config.platforms ?? []), entry] });
