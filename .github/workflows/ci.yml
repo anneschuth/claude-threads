@@ -254,7 +254,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Not macos-latest: GitHub often had no runner for that label, and then
+        # cancels the job after 15 minutes.
+        os: [ubuntu-latest, macos-15]
     runs-on: ${{ matrix.os }}
 
     steps:
