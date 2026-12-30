@@ -132,7 +132,7 @@
     "shell-quote": ">=1.12.0",
     "proxy-addr": ">=2.0.8",
     "body-parser": ">=2.4.0",
-    "minimatch": ">=11.0.12"
+    "minimatch": ">=11.0.25"
   },
   "resolutions": {
     "hono": "$hono",
@@ -148,6 +148,6 @@
     "shell-quote": ">=1.12.0",
     "proxy-addr": ">=2.0.8",
     "body-parser": ">=2.4.0",
-    "minimatch": ">=11.0.12"
+    "minimatch": ">=11.0.25"
   }
 }

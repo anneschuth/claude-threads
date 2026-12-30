@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `diff` 8.0.4 → 10.0.1. It makes the diffs in detailed tool output, which look the same as before and are computed faster.
+- `minimatch` 11.0.22 → 11.0.31, which fixes a moderate advisory. Only the linter uses it.
 
 ## [1.46.1] - 2026-12-27
 
