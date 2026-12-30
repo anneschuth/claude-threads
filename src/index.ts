@@ -14,7 +14,7 @@ import { checkClaudeCli, lockInstance, warnAboutEnvScrub } from './startup/check
 import { parseCommandLine, readCliArgs, runSubcommand } from './startup/cli-options.js';
 import { shouldUseDaemon, startDaemon } from './startup/daemon.js';
 import { loadStartupConfig } from './startup/load-config.js';
-import { connectPlatforms, createPlatforms, setUpDmDiscovery } from './startup/platforms.js';
+import { connectPlatforms, createPlatforms, lookUpUsers, setUpDmDiscovery } from './startup/platforms.js';
 import { resolveRuntimeDefaults, type RuntimeDefaults } from './startup/runtime-settings.js';
 import { createShutdown, installShutdownHandlers } from './startup/shutdown.js';
 import { createToggleCallbacks } from './startup/toggles.js';
@@ -70,6 +70,7 @@ async function startBot() {
     isHeadless,
     sessionStore,
     platforms: new Map(),
+    identities: new Map(),
     platformEnabled,
     // Slack entries on one app token share one Socket Mode connection: Slack
     // round-robins envelopes across an app's connections, so a socket per entry
@@ -131,6 +132,7 @@ async function startBot() {
   // nothing looks just like a healthy one. Exit before any session state is
   // touched, so a supervisor retries and a script sees the failure.
   const { connected, allFailed } = await connectPlatforms(bot);
+  void lookUpUsers(bot, connected);
   if (allFailed && isHeadless) process.exit(1);
 
   // Resume any persisted sessions from before restart

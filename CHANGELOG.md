@@ -5,10 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.47.0] - 2026-12-30
+
+### Security
+- **Rights belong to an account, not to whoever has the username.** The bot remembers which account is behind each name in `allowedUsers`, each participant of a session and each creator of a routine or watch. Someone who takes over a username that was given up no longer gets its rights, and someone who renames keeps theirs. `config.yaml` stays the same. The accounts are in `~/.config/claude-threads/user-ids.yaml`; the bot logs a warning with what to do when a name in it belongs to someone else.
+- **Permission prompts for Write and Edit show the text that goes into the file,** up to 1,500 characters. They showed only the path.
+- **`!remember` is for the session owner and allowed users.** Every later session in the channel starts with these notes, and an invited guest could add to them.
+- **`doctor` warns about a Mattermost address that starts with `http://`,** unless it is on the same computer. The bot's token travels unencrypted there.
 
 ### Changed
 - `diff` 8.0.4 → 10.0.1. It makes the diffs in detailed tool output, which look the same as before and are computed faster.
+- `minimatch` 11.0.22 → 11.0.31, which fixes a moderate advisory. Only the linter uses it.
 
 ## [1.46.1] - 2026-12-27
 

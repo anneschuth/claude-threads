@@ -44,7 +44,7 @@ beforeEach(() => {
   fetchResponder = () => jsonResponse({ ok: true });
 });
 
-function makeApi() {
+function makeApi(userIds?: Record<string, string>) {
   return createSlackMcpPlatformApi({
     platformType: 'slack',
     botToken: 'xoxb-bot',
@@ -52,6 +52,7 @@ function makeApi() {
     channelId: 'C0123456789',
     threadTs: '1234567890.123456',
     allowedUsers: ['alice', 'bob'],
+    userIds,
     debug: false,
   });
 }
@@ -221,6 +222,12 @@ describe('SlackMcpPlatformApi.readThread', () => {
 // =============================================================================
 
 describe('SlackMcpPlatformApi read methods use GET (#622)', () => {
+  it('getUsername does not take a new owner of a username for the old one', async () => {
+    fetchResponder = slack(() => jsonResponse({ ok: true, user: { id: 'U-2', name: 'alice' } }));
+    const api = makeApi({ alice: 'U-1' });
+    expect(api.isUserAllowed((await api.getUsername('U-2'))!)).toBe(false);
+  });
+
   it('getUsername resolves the user, where a JSON POST got user_not_found', async () => {
     fetchResponder = slack((method, params) => (method === 'users.info'
       ? jsonResponse({ ok: true, user: { id: params.get('user'), name: 'alice' } })

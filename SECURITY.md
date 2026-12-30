@@ -41,6 +41,17 @@ Claude-threads uses a multi-layer authorization model:
    - Some actions require session ownership (owner or globally allowed)
    - Enforced via `requireSessionOwner()` in commands
 
+The code compares usernames, but a username can move to another account. So the bot
+remembers which account is behind each name with rights (`src/platform/user-identity.ts`,
+stored in `user-ids.yaml`), and the platform clients report every account under the name
+its rights are under. An account that took over someone else's name is known as
+`name#<account id>`, which matches nothing.
+
+- The account is recorded the first time the bot sees it: at startup for the names in
+  `allowedUsers`. A name that no account has yet goes to the first one that takes it.
+- To hand a name over to a new account on purpose, remove its line from `user-ids.yaml`
+  and restart the bot.
+
 ## Authorization Matrix
 
 | Action                     | Session Owner | Invited User | Global Allowed | Unauthorized    |
@@ -56,6 +67,7 @@ Claude-threads uses a multi-layer authorization model:
 | `!update` force/defer      | Yes           | No           | Yes            | No              |
 | `!plugin` install/uninstall | Yes          | No           | Yes            | No              |
 | `!worktree list`, `!update` status | Yes   | Yes          | Yes            | No              |
+| `!remember` channel note   | Yes           | No           | Yes            | No              |
 | `!bug` report: send it out | Yes           | No           | Yes            | No              |
 | Update prompt (reaction)   | No            | No           | Yes            | No              |
 | `!kill` emergency shutdown | N/A           | N/A          | Yes            | No              |

@@ -23,6 +23,7 @@
  *   - PLATFORM_CHANNEL_ID: Channel to post permission requests
  *   - PLATFORM_THREAD_ID: Thread ID for the current session
  *   - ALLOWED_USERS: Comma-separated list of authorized usernames
+ *   - USER_IDS: JSON object, username to account id
  *   - DEBUG: Set to '1' for debug logging
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

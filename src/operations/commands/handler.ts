@@ -623,6 +623,8 @@ export async function inviteUser(
     return;
   }
 
+  // Not the name as typed: see user-identity.ts for when they differ.
+  invitedUser = user.username;
   session.sessionAllowedUsers.add(invitedUser);
   await post(session, 'success', `${formatter.formatUserMention(invitedUser)} can now participate in this session (invited by ${formatter.formatUserMention(invitedBy)})`);
   sessionLog(session).info(`👋 @${invitedUser} invited by @${invitedBy}`);
@@ -655,11 +657,14 @@ export async function kickUser(
   // Validate that the user exists on the platform
   const user = await session.platform.getUserByUsername(kickedUser);
   const formatter = session.platform.getFormatter();
-  if (!user) {
+  if (!user && !session.sessionAllowedUsers.has(kickedUser)) {
     await post(session, 'warning', `User ${formatter.formatUserMention(kickedUser)} does not exist on this platform`);
     sessionLog(session).warn(`🚫 User @${kickedUser} not found`);
     return;
   }
+
+  // The account that has this name now, or else whoever got in under it.
+  if (user && session.sessionAllowedUsers.has(user.username)) kickedUser = user.username;
 
   // Can't kick session owner
   if (kickedUser === session.startedBy) {

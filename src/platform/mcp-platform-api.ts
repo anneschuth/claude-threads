@@ -8,6 +8,7 @@
  */
 
 import type { PlatformFormatter } from './formatter.js';
+import type { UserIds } from './user-identity.js';
 
 /**
  * Reaction event from WebSocket
@@ -278,6 +279,8 @@ export interface MattermostMcpApiConfig {
   channelId: string;
   threadId?: string;
   allowedUsers: string[];
+  /** Which account each username with rights belongs to. */
+  userIds?: UserIds;
   debug?: boolean;
 }
 
@@ -293,5 +296,7 @@ export interface SlackMcpApiConfig {
   channelId: string;
   threadTs?: string;   // Thread timestamp
   allowedUsers: string[];
+  /** Which account each username with rights belongs to. */
+  userIds?: UserIds;
   debug?: boolean;
 }

@@ -19,6 +19,7 @@ import type {
   McpPost,
 } from '../mcp-platform-api.js';
 import type { PlatformFormatter } from '../formatter.js';
+import { knownUsername } from '../user-identity.js';
 import type {
   AuthTestResponse,
   PostMessageResponse,
@@ -182,7 +183,9 @@ class SlackMcpPlatformApi implements McpPlatformApi {
       if (username) {
         mcpLogger.debug(`User ${userId} is @${username}`);
       }
-      return username ?? null;
+      return username
+        ? knownUsername(this.config.userIds ?? {}, this.config.allowedUsers, userId, username)
+        : null;
     } catch (err) {
       mcpLogger.warn(`Failed to get username for ${userId}: ${err}`);
       return null;

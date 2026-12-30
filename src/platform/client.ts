@@ -10,6 +10,7 @@ import type {
   PostWriteOptions,
 } from './types.js';
 import type { PlatformFormatter } from './formatter.js';
+import type { UserIdentities, UserIds } from './user-identity.js';
 
 /**
  * Events emitted by PlatformClient
@@ -150,6 +151,15 @@ export interface PlatformClient extends EventEmitter {
   getUserByUsername(username: string): Promise<PlatformUser | null>;
 
   /**
+   * These usernames got rights in a session: remember the accounts behind them,
+   * so that the rights do not move along when a username does.
+   */
+  grantRights?(usernames: Iterable<string>): void;
+
+  /** Tie usernames with rights to accounts. Called once, before connecting. */
+  useIdentities?(identities: UserIdentities): void;
+
+  /**
    * Check if a username is in the allowed users list
    */
   isUserAllowed(username: string): boolean;
@@ -168,6 +178,7 @@ export interface PlatformClient extends EventEmitter {
     token: string;
     channelId: string;
     allowedUsers: string[];
+    userIds?: UserIds;
     appToken?: string;
     outboundFiles?: { enabled?: boolean; maxBytes?: number };
     mcpServers?: Record<string, McpServerConfig>;

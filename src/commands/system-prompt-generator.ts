@@ -125,7 +125,8 @@ export async function resolveCollaborators(
     let name = username;
     try {
       const user = await platform.getUserByUsername(username);
-      if (user) name = user.displayName || user.username;
+      // Someone else may have the name by now.
+      if (user?.username === username) name = user.displayName || username;
     } catch (err) {
       log.debug(`Display name lookup failed for @${username}: ${(err as Error).message}`);
     }

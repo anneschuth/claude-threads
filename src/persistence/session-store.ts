@@ -287,6 +287,14 @@ export class SessionStore {
     return sessions;
   }
 
+  /** Everyone who takes part in a stored session, ended ones included. */
+  getParticipants(matches: (platformId: string) => boolean): string[] {
+    return Object.values(this.loadRaw().sessions)
+      .filter((session) => matches(session.platformId ?? 'default'))
+      .flatMap((session) => [session.startedBy, ...(session.sessionAllowedUsers ?? [])])
+      .filter((name) => !!name);
+  }
+
   /**
    * Save a session (creates or updates)
    * @param sessionId - Composite key "platformId:threadId"

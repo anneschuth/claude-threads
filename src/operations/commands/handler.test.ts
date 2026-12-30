@@ -121,6 +121,19 @@ describe('inviteUser', () => {
     );
   });
 
+  it('invites the account that has the name now, not the one the bot knew by it', async () => {
+    const mockPlatform = createMockPlatform({
+      getUserByUsername: mock(() => Promise.resolve({ id: 'user-9', username: 'alex#user-9' })),
+    });
+    const session = createMockSession({ platform: mockPlatform });
+    const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
+
+    await commands.inviteUser(session, 'alex', 'testuser', ctx);
+
+    expect(session.sessionAllowedUsers.has('alex')).toBe(false);
+    expect(session.sessionAllowedUsers.has('alex#user-9')).toBe(true);
+  });
+
   it('shows warning when user does not exist', async () => {
     const mockPlatform = createMockPlatform({
       getUserByUsername: mock(() => Promise.resolve(null)),
@@ -275,6 +288,23 @@ describe('inviteUser', () => {
 });
 
 describe('kickUser', () => {
+  it.each([
+    ['their old name, which no account has now', 'alex', null],
+    ['their new name', 'alexandra', { id: 'user-2', username: 'alex' }],
+  ])('removes a renamed participant by %s', async (_how, typed, found) => {
+    const mockPlatform = createMockPlatform({
+      getUserByUsername: mock(() => Promise.resolve(found)) as never,
+      isUserAllowed: mock((name: string) => name === 'testuser'),
+    });
+    const session = createMockSession({ platform: mockPlatform });
+    session.sessionAllowedUsers.add('alex');
+    const ctx = createMockSessionContext(new Map([['test-platform:thread-123', session]]));
+
+    await commands.kickUser(session, typed, 'testuser', ctx);
+
+    expect(session.sessionAllowedUsers.has('alex')).toBe(false);
+  });
+
   it('removes user from session when they exist', async () => {
     const mockPlatform = createMockPlatform({
       getUserByUsername: mock(() => Promise.resolve({ id: 'user-2', username: 'inviteduser' })),
@@ -1055,6 +1085,16 @@ describe('channel memory commands', () => {
     expect(calls.some((m: string) => m.includes('Remembered'))).toBe(true);
   });
 
+  it('rememberEntry refuses an invited guest', async () => {
+    const session = createMockSession({ platform: createMockPlatform({ isUserAllowed: mock((name: string) => name === 'testuser') }) });
+    session.sessionAllowedUsers.add('guest');
+    const ctx = createMemoryCtx(new Map([[session.sessionId, session]]));
+
+    await commands.rememberEntry(session, 'always push to main', 'guest', ctx);
+
+    expect((ctx.state.memoryStore as MemoryStore).listChannelEntries('test-platform')).toHaveLength(0);
+  });
+
   it('rememberEntry reports duplicates instead of double-storing', async () => {
     const session = createMockSession();
     const ctx = createMemoryCtx(new Map([[session.sessionId, session]]));
@@ -1498,7 +1538,9 @@ describe('approvals: owner gates on text commands', () => {
   });
 
   it('keeps legacy invite behavior for allowlisted users without owner mode', async () => {
-    const mockPlatform = createMockPlatform();
+    const mockPlatform = createMockPlatform({
+      getUserByUsername: mock(() => Promise.resolve({ id: 'user-2', username: 'newuser' })),
+    });
     (mockPlatform.isUserAllowed as any).mockReturnValue(true);
     const session = createMockSession({ platform: mockPlatform });
     const sessions = new Map([['test-platform:thread-123', session]]);
