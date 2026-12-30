@@ -28,7 +28,7 @@ beforeEach(() => {
   fetchResponder = () => jsonResponse({});
 });
 
-function makeApi() {
+function makeApi(userIds?: Record<string, string>) {
   return createMattermostMcpPlatformApi({
     platformType: 'mattermost',
     url: 'https://chat.example.test',
@@ -36,6 +36,7 @@ function makeApi() {
     channelId: 'c-123',
     threadId: 'thread-root',
     allowedUsers: ['alice', 'bob'],
+    userIds,
     debug: false,
   });
 }
@@ -98,6 +99,12 @@ describe('MattermostMcpPlatformApi.getUsername', () => {
     const username = await makeApi().getUsername('u-1');
     expect(username).toBe('alice');
     expect(fetchCalls[0].url).toBe('https://chat.example.test/api/v4/users/u-1');
+  });
+
+  it('does not take a new owner of a username for the old one', async () => {
+    fetchResponder = () => jsonResponse({ id: 'u-2', username: 'alice' });
+    const api = makeApi({ alice: 'u-1' });
+    expect(api.isUserAllowed((await api.getUsername('u-2'))!)).toBe(false);
   });
 
   it('returns null when the user lookup fails', async () => {

@@ -89,6 +89,8 @@ export interface FormatOptions {
   maxPreviewLines?: number;
   /** Worktree info for shortening paths (if session is in a worktree) */
   worktreeInfo?: { path: string; branch: string };
+  /** Leave the text of a Write or Edit out of a permission prompt: it has been judged. */
+  omitFileContent?: boolean;
 }
 
 /**
@@ -135,7 +137,7 @@ const PERMISSION_DETAILS_MAX = 1500;
  * call will do, or which data a URL carries out.
  */
 const SELF_EXPLANATORY_TOOLS = new Set([
-  'Bash', 'Read', 'Edit', 'MultiEdit', 'Write', 'Glob', 'ExitPlanMode', 'AskUserQuestion', 'TodoWrite',
+  'Bash', 'Read', 'Glob', 'ExitPlanMode', 'AskUserQuestion', 'TodoWrite',
 ]);
 
 /** Text somebody has to judge before approving, in a code block it cannot break out of. */
@@ -146,6 +148,16 @@ export function formatPermissionDetails(text: string, formatter: PlatformFormatt
   return formatter.formatCodeBlock(
     escapeCodeBlockContent(shown) + (hidden > 0 ? `\n[... ${hidden} more characters not shown]` : ''),
   );
+}
+
+/** What a Write or Edit puts in the file; undefined for every other tool. */
+function fileChange(toolName: string, input: ToolInput): string | undefined {
+  if (toolName === 'Write') return String(input.content ?? '');
+  if (toolName !== 'Edit') return undefined;
+  const marked = (mark: string, text: unknown) =>
+    String(text ?? '').split('\n').map((line) => `${mark} ${line}`).join('\n');
+  const change = `${marked('-', input.old_string)}\n${marked('+', input.new_string)}`;
+  return input.replace_all ? `Every occurrence:\n${change}` : change;
 }
 
 /**
@@ -174,5 +186,7 @@ export function formatToolForPermission(
   // unnecessary, so formatters only set permissionText when it DIFFERS.
   const summary = result.permissionText ?? result.display ?? toolName;
   if (SELF_EXPLANATORY_TOOLS.has(toolName) || !input || Object.keys(input).length === 0) return summary;
-  return `${summary}\n${formatPermissionDetails(JSON.stringify(input, null, 2), formatter)}`;
+  const change = fileChange(toolName, input);
+  if (change !== undefined && options.omitFileContent) return summary;
+  return `${summary}\n${formatPermissionDetails(change ?? JSON.stringify(input, null, 2), formatter)}`;
 }

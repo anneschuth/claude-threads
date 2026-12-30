@@ -458,6 +458,16 @@ describe('buildPermissionArgs', () => {
     expect(argvWithoutMcpConfig.join(' ')).not.toContain('SECRET-TOKEN');
   });
 
+  it('tells the MCP server which accounts the usernames belong to', () => {
+    const { args } = buildPermissionArgs({
+      ...baseOpts,
+      platformConfig: { ...baseOpts.platformConfig, userIds: { alice: 'u-1' } },
+      permissionMode: 'default',
+    });
+    const config = JSON.parse(args[args.indexOf('--mcp-config') + 1]);
+    expect(JSON.parse(config.mcpServers['claude-threads-mcp'].env.USER_IDS)).toEqual({ alice: 'u-1' });
+  });
+
   it("bypass without platformConfig still works (legacy / dry-run path)", () => {
     // The original behavior: someone running with bypass + no platform
     // (e.g. headless test fixtures) gets the dangerous-skip flag and no

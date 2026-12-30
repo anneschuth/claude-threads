@@ -275,7 +275,7 @@ export class SlackClient extends BasePlatformClient {
 
     return {
       id: slackUser.id,
-      username: slackUser.name,
+      username: this.knownUsername(slackUser.id, slackUser.name),
       displayName,
       email: slackUser.profile?.email,
     };
@@ -941,10 +941,13 @@ export class SlackClient extends BasePlatformClient {
    * Get a user by username.
    */
   async getUserByUsername(username: string): Promise<PlatformUser | null> {
-    // Check cache first
+    // The cache only says where to look: the name may have moved since.
     const cachedId = this.usernameToIdCache.get(username);
     if (cachedId) {
-      return this.getUser(cachedId);
+      this.usernameToIdCache.delete(username);
+      this.userCache.delete(cachedId);
+      const user = await this.getUser(cachedId);
+      if (this.usernameToIdCache.get(username) === cachedId) return user;
     }
 
     try {
@@ -991,6 +994,7 @@ export class SlackClient extends BasePlatformClient {
       token: this.botToken,
       channelId: this.channelId,
       allowedUsers: this.allowedUsers,
+      userIds: this.userIds(),
       // No appToken: the MCP child no longer opens Socket Mode (#622), and a
       // credential it does not use should not reach it.
       // The MCP child calls the same Web API the bot does.

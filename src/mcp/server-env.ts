@@ -17,6 +17,8 @@ export const ALLOWED_USERS = (process.env.ALLOWED_USERS || '')
   .split(',')
   .map(u => u.trim())
   .filter(u => u.length > 0);
+// Which account each username with rights belongs to (src/platform/user-identity.ts).
+const USER_IDS: Record<string, string> = JSON.parse(process.env.USER_IDS || '{}');
 
 export const PERMISSION_TIMEOUT_MS = parseInt(process.env.PERMISSION_TIMEOUT_MS || '120000', 10);
 // '0' turns off the ✅ allow-all reaction (platform option `allowAllReaction: false`).
@@ -61,6 +63,7 @@ const apiConfig: MattermostMcpApiConfig | SlackMcpApiConfig =
         channelId: PLATFORM_CHANNEL_ID,
         threadTs: PLATFORM_THREAD_ID || undefined,
         allowedUsers: ALLOWED_USERS,
+        userIds: USER_IDS,
         debug: process.env.DEBUG === '1',
       }
     : {
@@ -70,6 +73,7 @@ const apiConfig: MattermostMcpApiConfig | SlackMcpApiConfig =
         channelId: PLATFORM_CHANNEL_ID,
         threadId: PLATFORM_THREAD_ID || undefined,
         allowedUsers: ALLOWED_USERS,
+        userIds: USER_IDS,
         debug: process.env.DEBUG === '1',
       };
 

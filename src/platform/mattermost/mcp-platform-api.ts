@@ -16,6 +16,7 @@ import type {
   McpPost,
 } from '../mcp-platform-api.js';
 import type { PlatformFormatter } from '../formatter.js';
+import { knownUsername } from '../user-identity.js';
 import { MattermostFormatter } from './formatter.js';
 import { createLogger, mcpLogger } from '../../utils/logger.js';
 import { formatShortId } from '../../utils/format.js';
@@ -367,7 +368,9 @@ class MattermostMcpPlatformApi implements McpPlatformApi {
       if (user?.username) {
         mcpLogger.debug(`User ${userId} is @${user.username}`);
       }
-      return user?.username ?? null;
+      return user?.username
+        ? knownUsername(this.config.userIds ?? {}, this.config.allowedUsers, userId, user.username)
+        : null;
     } catch (err) {
       mcpLogger.warn(`Failed to get username for ${userId}: ${err}`);
       return null;

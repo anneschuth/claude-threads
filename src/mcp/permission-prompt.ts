@@ -218,6 +218,8 @@ export async function handlePermissionWith(
 
     // Post permission request with reaction options
     const toolInfo = formatToolForPermission(toolName, toolInput, formatter);
+    // Once allowed, the change itself shows up in the thread.
+    const allowedInfo = formatToolForPermission(toolName, toolInput, formatter, { omitFileContent: true });
     const allowAllReaction = cfg.allowAllReaction ?? true;
     const message = `⚠️ ${formatter.formatBold('Permission requested')}\n\n${toolInfo}\n\n` +
       (allowAllReaction ? `👍 Allow | ✅ Allow all | 👎 Deny` : `👍 Allow | 👎 Deny`);
@@ -254,12 +256,12 @@ export async function handlePermissionWith(
     const { username } = decision;
     // With allowAllReaction off, a ✅ that arrives anyway approves this call only.
     if (decision.kind === 'approve' || (decision.kind === 'allow-all' && !allowAllReaction)) {
-      await showOutcome(`✅ ${formatter.formatBold('Allowed')} by ${formatter.formatUserMention(username)}\n\n${toolInfo}`);
+      await showOutcome(`✅ ${formatter.formatBold('Allowed')} by ${formatter.formatUserMention(username)}\n\n${allowedInfo}`);
       mcpLogger.info(`Allowed: ${toolName}`);
       return { behavior: 'allow', updatedInput: toolInput };
     } else if (decision.kind === 'allow-all' && allowAllReaction) {
       cfg.setAllowAll(true);
-      await showOutcome(`✅ ${formatter.formatBold('Allowed all')} by ${formatter.formatUserMention(username)}\n\n${toolInfo}`);
+      await showOutcome(`✅ ${formatter.formatBold('Allowed all')} by ${formatter.formatUserMention(username)}\n\n${allowedInfo}`);
       mcpLogger.info(`Allowed all: ${toolName}`);
       return { behavior: 'allow', updatedInput: toolInput };
     } else {

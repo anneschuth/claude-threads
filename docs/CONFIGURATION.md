@@ -220,7 +220,7 @@ What happens: every `audio/*` attachment (or a file with an audio extension when
 | `token` | Yes | Bot access token |
 | `channelId` | Yes | Channel to listen in |
 | `botName` | No | Mention name (default: `claude-code`) |
-| `allowedUsers` | Yes | List of usernames who can use the bot. `[]` allows everyone in the channel; the bot does not start when the key is missing. Posts made through an incoming webhook have the author `webhook:<creator>`, so list that name if a webhook has to start sessions. |
+| `allowedUsers` | Yes | List of usernames who can use the bot. The bot remembers which account each name belongs to, so a rename keeps its rights and a new owner of the name does not get them (see [Accounts behind usernames](#accounts-behind-usernames)). `[]` allows everyone in the channel; the bot does not start when the key is missing. Posts made through an incoming webhook have the author `webhook:<creator>`, so list that name if a webhook has to start sessions. |
 | `workingDir` | No | Working directory for new sessions in this channel; overrides the bot-wide working directory. `~` expands to `$HOME`. `!cd` still wins. The channel sticky shows it. A directory that does not exist is reported in the log at startup. |
 | `additionalDirectories` | No | Extra directories this channel's sessions use as if they were the working directory: passed to Claude as `--add-dir`, accepted as `send_file` roots, and counted in the sticky (`📂 ~/dir +2`). `~` expands to `$HOME`. A directory as wide as `/opt`, `/tmp` or `/home` still reaches Claude through `--add-dir`, but `send_file` does not accept files from it; the log says so at startup. |
 | `permissionMode` | No | How tool-use is gated: `default` / `auto` / `bypass` (default: `default`). See [Permission Modes](#permission-modes). |
@@ -251,7 +251,7 @@ What happens: every `audio/*` attachment (or a file with an audio extension when
 | `appToken` | Yes | App-Level Token for Socket Mode (`xapp-...`) |
 | `channelId` | Yes | Channel ID (e.g., `C0123456789`) |
 | `botName` | No | Mention name (default: `claude`) |
-| `allowedUsers` | Yes | List of Slack usernames. `[]` allows everyone in the channel; the bot does not start when the key is missing. |
+| `allowedUsers` | Yes | List of Slack usernames. The bot remembers which account each name belongs to, so a rename keeps its rights and a new owner of the name does not get them (see [Accounts behind usernames](#accounts-behind-usernames)). `[]` allows everyone in the channel; the bot does not start when the key is missing. |
 | `workingDir` | No | Working directory for new sessions in this channel; overrides the bot-wide working directory. `~` expands to `$HOME`. `!cd` still wins. The channel sticky shows it. A directory that does not exist is reported in the log at startup. |
 | `additionalDirectories` | No | Extra directories this channel's sessions use as if they were the working directory: passed to Claude as `--add-dir`, accepted as `send_file` roots, and counted in the sticky (`📂 ~/dir +2`). `~` expands to `$HOME`. A directory as wide as `/opt`, `/tmp` or `/home` still reaches Claude through `--add-dir`, but `send_file` does not accept files from it; the log says so at startup. |
 | `permissionMode` | No | How tool-use is gated: `default` / `auto` / `bypass` (default: `default`). See [Permission Modes](#permission-modes). |
@@ -643,7 +643,7 @@ platforms:
 
 **Commands** (any session-authorized user; `forget` is owner-gated):
 
-- `!remember <text>` — save a note to the channel's shared memory
+- `!remember <text>` — save a note to the channel's shared memory (session owner and allowed users)
 - `!memory` — show the channel memory as a numbered list
 - `!memory forget <n|text>` — remove one entry; `!memory forget all` clears it
 
@@ -1029,6 +1029,14 @@ Options:
   --version                Show version
   --help                   Show help
 ```
+
+## Accounts behind usernames
+
+`allowedUsers` holds usernames, and a username can move to another account. The bot therefore writes down which account it found behind each name in `~/.config/claude-threads/user-ids.yaml`, and keeps to that account:
+
+- Someone who renames keeps their rights. The bot goes on using the old name for them until you put the new one in `allowedUsers`.
+- A different account that takes the name gets no rights, and the log says so. If the name was handed over on purpose, for example to a new colleague, remove its line from `user-ids.yaml` and restart the bot.
+- A name you remove from `allowedUsers` is forgotten at the next start, once no session, routine or watch uses it either.
 
 ## Session Persistence
 

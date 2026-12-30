@@ -97,6 +97,8 @@ export interface PlatformMcpConfig {
   token: string;
   channelId: string;
   allowedUsers: string[];
+  /** Which account each username with rights belongs to. */
+  userIds?: Readonly<Record<string, string>>;
   /** Slack Web API base the MCP child should use (the bot's own `apiUrl`). */
   apiUrl?: string;
   /**
@@ -567,6 +569,7 @@ export function buildPermissionArgs(opts: {
     PLATFORM_CHANNEL_ID: opts.platformConfig.channelId,
     PLATFORM_THREAD_ID: opts.threadId || '',
     ALLOWED_USERS: opts.platformConfig.allowedUsers.join(','),
+    USER_IDS: JSON.stringify(opts.platformConfig.userIds ?? {}),
     DEBUG: opts.debug ? '1' : '',
     PERMISSION_TIMEOUT_MS: String(opts.permissionTimeoutMs),
     SESSION_OWNER_USERNAME: opts.sessionOwnerUsername || '',

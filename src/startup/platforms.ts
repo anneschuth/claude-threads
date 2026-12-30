@@ -12,6 +12,8 @@ import { handleMessage } from '../message-handler.js';
 import { configureAuditLog } from '../persistence/audit-log.js';
 import { createDmDiscoveryRuntime } from '../platform/dm-discovery-runtime.js';
 import { DM_PLATFORM_SEP } from '../platform/dm-discovery.js';
+import { UserIdentities } from '../platform/user-identity.js';
+import { UserIdsStore } from '../persistence/user-ids-store.js';
 import { MattermostClient, SlackClient, type PlatformClient, type PlatformPost, type PlatformUser } from '../platform/index.js';
 import {
   buildPlatformClients,
@@ -20,7 +22,10 @@ import {
 } from '../platform/slack/event-source-plan.js';
 import type { DirectChannelModeConfig } from '../platform/utils.js';
 import { isDirectory } from '../utils/is-directory.js';
+import { createLogger } from '../utils/logger.js';
 import { isPlatformEnabled, type Bot } from './bot.js';
+
+const log = createLogger('startup');
 
 /**
  * Create a platform client based on the config type.
@@ -112,6 +117,7 @@ export function createPlatforms(bot: Bot): void {
     (platformConfig, parent?: PlatformClient) => createPlatformClient(platformConfig, parent as SlackClient | undefined),
   );
 
+  const userIdsStore = new UserIdsStore();
   for (const platformConfig of bot.config.platforms) {
     const typedConfig = platformConfig as MattermostPlatformConfig | SlackPlatformConfig;
     const isEnabled = isPlatformEnabled(bot, platformConfig.id); // Default to enabled
@@ -134,6 +140,14 @@ export function createPlatforms(bot: Bot): void {
     const client = platformClients.get(platformConfig.id);
     if (!client) throw new Error(`No client was built for platform ${platformConfig.id}`);
     bot.platforms.set(platformConfig.id, client);
+    const identities = new UserIdentities(
+      userIdsStore,
+      platformConfig.id,
+      typedConfig.allowedUsers,
+      bot.session.usernamesWithRights(platformConfig.id),
+    );
+    bot.identities.set(platformConfig.id, identities);
+    client.useIdentities?.(identities);
     configureAuditLog(platformConfig.id, resolveAuditLogEnabled(platformConfig.auditLog, `platforms[${platformConfig.id}].auditLog`));
     for (const problem of findChannelDirProblems(platformConfig, isDirectory)) {
       bot.ui.addLog({ level: 'error', component: 'init', message: problem });
@@ -160,6 +174,11 @@ export function setUpDmDiscovery(bot: Bot): void {
     registerPlatform: (dmConfig) => {
       const dmClient = createPlatformClient(dmConfig);
       bot.platforms.set(dmConfig.id, dmClient);
+      // Same server, same accounts, so the same names as the parent entry.
+      const parentId = dmConfig.id.slice(0, dmConfig.id.lastIndexOf(DM_PLATFORM_SEP));
+      const identities = bot.identities.get(parentId);
+      if (!identities) throw new Error(`No parent platform for ${dmConfig.id}`);
+      dmClient.useIdentities?.(identities);
       bot.ui.setPlatformStatus(dmConfig.id, {
         displayName: dmConfig.displayName,
         botName: dmConfig.botName,
@@ -217,6 +236,24 @@ export function setUpDmDiscovery(bot: Bot): void {
       platformType: 'mattermost',
       enabled: false,
     });
+  }
+}
+
+/**
+ * Look up the usernames with rights that the bot has not seen an account for,
+ * so that they are tied to one before anyone writes. Looking a user up is
+ * enough: the client reports every account it reads to its `UserIdentities`.
+ */
+export async function lookUpUsers(bot: Pick<Bot, 'config' | 'platforms' | 'identities'>, connected: string[]): Promise<void> {
+  for (const { id, allowedUsers } of bot.config.platforms as Array<MattermostPlatformConfig | SlackPlatformConfig>) {
+    const client = bot.platforms.get(id);
+    const identities = bot.identities.get(id);
+    if (!client || !identities || !connected.includes(id)) continue;
+    for (const username of identities.pending()) await client.getUserByUsername(username);
+    const missing = identities.pending().filter((name) => allowedUsers.includes(name));
+    if (missing.length > 0) {
+      log.warn(`No account found on ${id} for ${missing.map((name) => `@${name}`).join(', ')}. The first account with that name gets its rights; remove it from allowedUsers if it is a mistake.`);
+    }
   }
 }
 

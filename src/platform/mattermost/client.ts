@@ -98,7 +98,7 @@ export class MattermostClient extends BasePlatformClient {
 
     return {
       id: mattermostUser.id,
-      username: mattermostUser.username,
+      username: this.knownUsername(mattermostUser.id, mattermostUser.username),
       displayName,
       email: mattermostUser.email,
     };
@@ -796,6 +796,7 @@ export class MattermostClient extends BasePlatformClient {
       token: this.token,
       channelId: this.channelId,
       allowedUsers: this.allowedUsers,
+      userIds: this.userIds(),
       outboundFiles: this.outboundFiles,
       mcpServers: this.mcpServers,
       strictMcpConfig: this.strictMcpConfig,

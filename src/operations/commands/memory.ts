@@ -35,9 +35,8 @@ async function requireChannelMemory(session: Session, ctx: SessionContext): Prom
 }
 
 /**
- * `!remember <text>` — save a note to the channel's shared memory. Any
- * session-authorized user may add entries (authorization is enforced
- * upstream by the executor's `isAllowed` gate).
+ * `!remember <text>` — save a note to the channel's shared memory. Not for
+ * invited guests: every later session in the channel starts with these notes.
  *
  * New sessions see the entry immediately; running sessions pick it up on
  * their next respawn/resume.
@@ -49,6 +48,7 @@ export async function rememberEntry(
   ctx: SessionContext,
 ): Promise<void> {
   if (!await requireChannelMemory(session, ctx)) return;
+  if (!await requireSessionOwner(session, username, 'save channel notes')) return;
   const formatter = session.platform.getFormatter();
 
   const sanitized = sanitizeEntryText(text);

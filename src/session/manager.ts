@@ -15,6 +15,7 @@
 import { EventEmitter } from 'events';
 import { ClaudeEvent, resolveChannelWorkingDir } from '../claude/cli.js';
 import type { ClaudeCli } from '../claude/cli.js';
+import { DM_PLATFORM_SEP } from '../platform/dm-discovery.js';
 import type { PlatformClient, PlatformUser, PlatformPost, PlatformFile } from '../platform/index.js';
 import { SessionStore, PersistedSession, PersistedContextPrompt } from '../persistence/session-store.js';
 import type { PersistedTrackedTask } from '../operations/task-tracker.js';
@@ -854,6 +855,20 @@ export class SessionManager extends EventEmitter {
       budget: session.budget,
     };
     this.sessionStore.save(session.sessionId, state);
+    session.platform.grantRights?.([state.startedBy, ...state.sessionAllowedUsers]);
+  }
+
+  /**
+   * Usernames with rights on a platform entry that are not in its
+   * `allowedUsers`. Includes the DM instances derived from it.
+   */
+  usernamesWithRights(platformId: string): string[] {
+    const matches = (id: string) => id === platformId || id.startsWith(`${platformId}${DM_PLATFORM_SEP}`);
+    return [
+      ...this.sessionStore.getParticipants(matches),
+      ...this.routinesStore.list(platformId).map((routine) => routine.createdBy),
+      ...this.watchesStore.list(platformId).map((watch) => watch.createdBy),
+    ];
   }
 
   private unpersistSession(sessionId: string): void {

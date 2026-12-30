@@ -14,6 +14,9 @@ things are, the invariants, and how to test and release.
 - **Commit messages, pull request titles and bodies are written in English.** This is an open-source project with an international audience. That includes the subject of a squash merge and a release commit. Keep the CHANGELOG in English as well.
 - **No import cycles in `src/`**, type imports included; `src/import-cycles.test.ts` fails on one. Usually a type is in the wrong file, or a barrel (`index.ts`) is imported from inside its own directory.
 - **No unused exports.** Knip runs in CI and before each commit.
+- **Get usernames from the platform client, never from a raw API answer.** Rights are compared by username, and
+  `src/platform/user-identity.ts` makes sure a name stands for one account. A new way to read a user goes through
+  `knownUsername`; a new place that stores a username with rights goes in `SessionManager.usernamesWithRights`.
 - Text from people outside `allowedUsers` that goes into a prompt passes through `src/utils/untrusted-text.ts`, because the CLI attaches `@path` files without asking.
 
 ## Architecture

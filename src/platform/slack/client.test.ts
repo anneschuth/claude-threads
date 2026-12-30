@@ -207,6 +207,19 @@ describe('SlackClient pure helpers', () => {
 });
 
 describe('SlackClient API methods', () => {
+  it('getUserByUsername notices that a name moved to another account', async () => {
+    let first = 'alice';
+    fetchResponder = (url) => {
+      const users = [{ id: 'U1', name: first }, { id: 'U2', name: first === 'alice' ? 'zoe' : 'alice' }];
+      if (url.includes('users.list')) return ok({ members: users });
+      return ok({ user: users.find((u) => url.includes(u.id)) });
+    };
+    const c = makeClient();
+    expect((await c.getUserByUsername('alice'))?.id).toBe('U1');
+    first = 'alicia';
+    expect((await c.getUserByUsername('alice'))?.id).toBe('U2');
+  });
+
   it('createPost calls chat.postMessage with channel + thread + unfurl flags', async () => {
     fetchResponder = () =>
       ok({ ts: '1000.0001', channel: 'C123', message: { text: 'hi' } });

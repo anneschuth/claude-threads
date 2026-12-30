@@ -3,6 +3,7 @@
  * `global.fetch`; WebSocket paths are exercised via the pure helpers.
  */
 
+import { UserIdentities } from '../user-identity.js';
 import { installFetchHarness, jsonResponse, type FetchResponder } from '../test-helpers/fetch-harness.js';
 import { describe, it, expect } from 'bun:test';
 import { MattermostClient } from './client.js';
@@ -110,6 +111,7 @@ describe('MattermostClient pure helpers', () => {
       token: 't',
       channelId: 'cc',
       allowedUsers: ['u'],
+      userIds: undefined,
       outboundFiles: undefined,
       mcpServers: undefined,
       strictMcpConfig: undefined,
@@ -135,6 +137,7 @@ describe('MattermostClient pure helpers', () => {
       token: 't',
       channelId: 'cc',
       allowedUsers: ['u'],
+      userIds: undefined,
       outboundFiles: { enabled: false, maxBytes: 5_000_000 },
     });
     expect(c.getMcpConfig().outboundFiles).toEqual({ enabled: false, maxBytes: 5_000_000 });
@@ -335,6 +338,21 @@ describe('MattermostClient HTTP methods', () => {
     expect(first?.username).toBe('alice');
     expect(second?.username).toBe('alice');
     expect(calls).toBe(1);
+  });
+
+  it('does not take a new owner of a username for the old one', async () => {
+    const c = makeClient({ allowedUsers: ['alice'] });
+    c.useIdentities(new UserIdentities({ get: () => ({ alice: 'u-1' }), set: () => {}, file: '' } as never, 'mm-main', ['alice']));
+    fetchResponder = (url) => jsonResponse(url.endsWith('/u-1')
+      ? { id: 'u-1', username: 'alicia', email: '', first_name: '' }
+      : { id: 'u-2', username: 'alice', email: '', first_name: '' });
+
+    const renamed = await c.getUser('u-1');
+    const successor = await c.getUser('u-2');
+
+    expect(c.isUserAllowed(renamed!.username)).toBe(true);
+    expect(c.isUserAllowed(successor!.username)).toBe(false);
+    expect(c.getMcpConfig().userIds).toEqual({ alice: 'u-1' });
   });
 
   it('getUser returns null on 404', async () => {

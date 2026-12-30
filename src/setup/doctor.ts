@@ -49,6 +49,16 @@ export function checkClaude(config: Config | null): Check[] {
   return checks;
 }
 
+/** Plain http to another computer: anyone on the way can read the bot's token. */
+export function sendsTokenUnencrypted(address: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(address);
+    return protocol === 'http:' && !/^(localhost|127\..*|\[::1\])$/.test(hostname);
+  } catch {
+    return false;
+  }
+}
+
 export async function checkPlatform(p: ChatPlatform): Promise<Check[]> {
   const id = (what: string) => `${p.id}.${what}`;
   const checks: Check[] = [];
@@ -59,6 +69,13 @@ export async function checkPlatform(p: ChatPlatform): Promise<Check[]> {
       : { id: id('allowed_users'), ok: true, warning: true, detail: 'Everyone in the channel can use the bot', fix: `List the usernames under allowedUsers in ${CONFIG_PATH}` });
   } catch (err) {
     checks.push({ id: id('allowed_users'), ok: false, detail: (err as Error).message, fix: `Edit ${CONFIG_PATH}` });
+  }
+
+  if (p.type === 'mattermost' && sendsTokenUnencrypted(p.url)) {
+    checks.push({
+      id: id('https'), ok: true, warning: true, detail: `The bot sends its token to ${p.url} without encryption`,
+      fix: `Use the https:// address of the server in ${CONFIG_PATH}, if it has one`,
+    });
   }
 
   const result = p.type === 'mattermost'

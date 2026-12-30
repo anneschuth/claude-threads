@@ -31,6 +31,7 @@ import type {
 } from './types.js';
 import type { PlatformFormatter } from './formatter.js';
 import type { McpServerConfig } from '../config/mcp-servers.js';
+import type { UserIdentities, UserIds } from './user-identity.js';
 
 const log = createLogger('base-client');
 
@@ -44,6 +45,8 @@ export interface BaseMcpConfig {
   token: string;
   channelId: string;
   allowedUsers: string[];
+  /** Which account each username with rights belongs to (see user-identity.ts). */
+  userIds?: UserIds;
   /** Operator-declared MCP servers for the `--mcp-config` blob (resolved at startup). */
   mcpServers?: Record<string, McpServerConfig>;
   /** Pass `--strict-mcp-config` (opt-in; see PlatformInstanceConfig). */
@@ -122,6 +125,7 @@ export abstract class BasePlatformClient extends EventEmitter implements Platfor
   // ============================================================================
 
   protected allowedUsers: string[] = [];
+  private identities?: UserIdentities;
   protected botName: string = '';
 
   // Connection state
@@ -321,6 +325,24 @@ export abstract class BasePlatformClient extends EventEmitter implements Platfor
   // ============================================================================
   // Shared Implementations
   // ============================================================================
+
+  /** From here on, usernames with rights are tied to the accounts behind them. */
+  useIdentities(identities: UserIdentities): void {
+    this.identities = identities;
+  }
+
+  /** The username of an account, as the rest of the bot should know it. */
+  protected knownUsername(userId: string, currentUsername: string): string {
+    return this.identities?.resolve(userId, currentUsername) ?? currentUsername;
+  }
+
+  protected userIds(): UserIds | undefined {
+    return this.identities?.snapshot();
+  }
+
+  grantRights(usernames: Iterable<string>): void {
+    this.identities?.grant(usernames);
+  }
 
   /**
    * Check if a username is in the allowed users list.
