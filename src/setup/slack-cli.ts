@@ -8,6 +8,7 @@
  * a directory of its own and is revoked as soon as the tokens are in.
  */
 import { spawnSync } from 'child_process';
+import { createHash } from 'crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import yaml from 'js-yaml';
@@ -18,6 +19,17 @@ import { loadTokens, saveTokens } from './state.js';
 
 /** Pinned: the hook contract below was tested against it. */
 const SLACK_CLI_VERSION = '4.16.0';
+/**
+ * SHA-256 of each archive of that version. Slack publishes none, so these come
+ * from our own download; Homebrew's cask for 4.16.0 lists the same ones,
+ * except for Linux on ARM. A new version needs new ones.
+ */
+const SLACK_CLI_SHA256: Record<string, string> = {
+  macOS_amd64: '25c12bad391250e795660e6ca1e86393d595eb423b0f4361b301a8155b3f9c28',
+  macOS_arm64: '8042a77a7fe7a71621a426b11113c1db47d146f90a61525c653861797bfe9766',
+  linux_amd64: 'b18170ee1b76b3650f2640790965a5d5b8c5339a04dc6103c7666341d8dc050c',
+  linux_arm64: '8728f5c0a16d8c6ff6f9963bf2166dbe3df3ee06971a7ef4a8c658073db3b308',
+};
 const DOWNLOAD_TIMEOUT_MS = 90_000;
 
 const workDir = () => join(stateHome(), '.config', 'claude-threads', 'slack-setup');
@@ -30,13 +42,19 @@ export class SlackCliError extends Error {}
 /** The workspace wants an administrator to approve the app. */
 export class SlackApprovalPending extends Error {}
 
-function downloadName(): string | undefined {
+function downloadTarget(): string | undefined {
   const os = { darwin: 'macOS', linux: 'linux' }[process.platform as string];
   const arch = { x64: 'amd64', arm64: 'arm64' }[process.arch as string];
-  return os && arch ? `slack_cli_${SLACK_CLI_VERSION}_${os}_${arch}.tar.gz` : undefined;
+  return os && arch ? `${os}_${arch}` : undefined;
 }
 
-export const slackCliSupported = (): boolean => !!process.env.CLAUDE_THREADS_SLACK_CLI || downloadName() !== undefined;
+/** Throws unless these bytes are the archive we tested with. */
+export function checkSlackCliArchive(target: string, archive: Uint8Array): void {
+  const actual = createHash('sha256').update(archive).digest('hex');
+  if (actual !== SLACK_CLI_SHA256[target]) throw new Error(`its checksum is not the expected one (${actual})`);
+}
+
+export const slackCliSupported = (): boolean => !!process.env.CLAUDE_THREADS_SLACK_CLI || downloadTarget() !== undefined;
 
 /** Path of the CLI, downloaded from Slack on first use. */
 async function slackCli(): Promise<string> {
@@ -45,14 +63,18 @@ async function slackCli(): Promise<string> {
   const binary = join(dir, 'bin', 'slack');
   if (existsSync(binary)) return binary;
 
+  const target = downloadTarget();
+  if (!target) throw new SlackCliError('Slack has no CLI for this computer');
   const partial = `${dir}.partial`;
   rmSync(partial, { recursive: true, force: true });
   mkdirSync(partial, { recursive: true, mode: 0o700 });
   const archive = join(partial, 'slack-cli.tar.gz');
   try {
-    const response = await fetch(`https://downloads.slack-edge.com/slack-cli/${downloadName()}`, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+    const response = await fetch(`https://downloads.slack-edge.com/slack-cli/slack_cli_${SLACK_CLI_VERSION}_${target}.tar.gz`, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    writeFileSync(archive, Buffer.from(await response.arrayBuffer()));
+    const bytes = Buffer.from(await response.arrayBuffer());
+    checkSlackCliArchive(target, bytes);
+    writeFileSync(archive, bytes);
   } catch (err) {
     throw new SlackCliError(`Could not download the Slack CLI: ${(err as Error).message}`);
   }

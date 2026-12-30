@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { parseChannelLink } from './setup.js';
+import yaml from 'js-yaml';
+import { parseChannelLink, withoutSecrets } from './setup.js';
+import { checkSlackCliArchive } from './slack-cli.js';
 import { botEnv, launchdPlist, systemdUnitFile } from './service.js';
 import { missingSlackScopes, slackCreateAppUrl } from './slack-manifest.js';
 import { findSlackUsers, getMattermostBot } from './chat-api.js';
@@ -25,6 +27,34 @@ describe('parseChannelLink', () => {
     'javascript:alert(1)',
   ])('refuses %s', (link) => {
     expect(parseChannelLink(link)).toBeUndefined();
+  });
+});
+
+describe('the copy of config.yaml', () => {
+  test('keeps the comments and loses the tokens, also the commented-out ones', () => {
+    const text = [
+      '# our channels',
+      'workingDir: /work',
+      'platforms:',
+      '  - id: chat',
+      '    token: mm-secret-1 # the release bot',
+      '    # token: mm-secret-0',
+      '  - {id: team, botToken: "xoxb-secret", appToken: "xoxb-secret-longer"}',
+      'claudeAccounts:',
+      '  - {id: a, apiKey: sk-secret}',
+    ].join('\n');
+    const copy = withoutSecrets(text, yaml.load(text));
+    expect(copy).not.toContain('secret');
+    expect(copy).toContain('# our channels');
+    expect(copy).toContain('token: removed-by-setup # the release bot');
+    expect(yaml.load(copy)).toMatchObject({ workingDir: '/work', platforms: [{ id: 'chat' }, { id: 'team', botToken: 'removed-by-setup' }] });
+  });
+});
+
+describe('the Slack CLI download', () => {
+  test('refuses an archive with another checksum', () => {
+    expect(() => checkSlackCliArchive('linux_amd64', new Uint8Array([1, 2, 3]))).toThrow('checksum');
+    expect(() => checkSlackCliArchive('plan9_amd64', new Uint8Array())).toThrow('checksum');
   });
 });
 
