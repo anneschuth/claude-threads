@@ -48,6 +48,12 @@ export const CLAUDE_CLI_VERIFIED_RANGE = '>=2.0.74 <2.2.0';
 export const CLAUDE_CLI_SUPPORTED_MAJOR = 2;
 /** Newest CLI version actually verified against; used in messages. */
 export const CLAUDE_CLI_LATEST_VERIFIED = '2.1.358';
+/**
+ * The first version without a published advisory of high severity. An older one
+ * still runs, with a warning. Raise it when a newer high advisory is published:
+ * https://github.com/advisories?query=%40anthropic-ai%2Fclaude-code
+ */
+export const CLAUDE_CLI_SECURE_VERSION = '2.1.251';
 
 /**
  * Result of checking Claude CLI version.
@@ -262,6 +268,13 @@ export function getClaudePath(): string {
   return 'claude';
 }
 
+/** What to tell somebody whose CLI has known vulnerabilities; undefined when it has none. */
+export function claudeSecurityWarning(version: string): string | undefined {
+  const semverVersion = coerce(version);
+  if (!semverVersion || !lt(semverVersion, CLAUDE_CLI_SECURE_VERSION)) return undefined;
+  return `Claude CLI ${version} has known vulnerabilities of high severity, fixed in ${CLAUDE_CLI_SECURE_VERSION}`;
+}
+
 /**
  * Validation result from validateClaudeCli.
  */
@@ -273,6 +286,8 @@ export interface ClaudeValidationResult {
   /** Policy tier; 'untested' means compatible-but-warn (see version policy). */
   status: ClaudeVersionStatus;
   message: string;
+  /** Set when a compatible version has known vulnerabilities. */
+  securityWarning?: string;
   /** Raw output from claude --version (for debugging) */
   rawOutput?: string;
   /** Error message if command failed */
@@ -354,6 +369,7 @@ export function validateClaudeCli(): ClaudeValidationResult {
     compatible: true,
     status,
     message: `Claude CLI ${result.version} ✓`,
+    securityWarning: claudeSecurityWarning(result.version),
     rawOutput: result.rawOutput ?? undefined,
   };
 }

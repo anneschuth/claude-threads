@@ -354,6 +354,9 @@ so an API that only newer Node has breaks the build. Bun is pinned in every work
 | Newer 2.x | Runs with an "⚠️ untested" marker. A new CLI minor must not take every bot down |
 | 3.x and up | Error and exit |
 
+Below `CLAUDE_CLI_SECURE_VERSION` the bot runs, with a warning at startup and in
+`doctor`: those versions have published advisories of high severity.
+
 `--skip-version-check` bypasses the exits, with an "⚠️ unsupported" marker.
 
 **Updating the verified range:** when a new CLI minor ships, run the manual

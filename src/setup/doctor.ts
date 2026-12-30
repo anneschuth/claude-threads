@@ -34,7 +34,12 @@ export function checkClaude(config: Config | null): Check[] {
       fix: `npm install -g @anthropic-ai/claude-code@${CLAUDE_CLI_LATEST_VERIFIED}`,
     }];
   }
-  const checks: Check[] = [{ id: 'claude_code', ok: true, detail: `Claude Code ${cli.version}` }];
+  const checks: Check[] = [cli.securityWarning
+    ? {
+      id: 'claude_code', ok: true, warning: true, detail: cli.securityWarning,
+      fix: `npm install -g @anthropic-ai/claude-code@${CLAUDE_CLI_LATEST_VERIFIED}`,
+    }
+    : { id: 'claude_code', ok: true, detail: `Claude Code ${cli.version}` }];
   if (config?.claudeAccounts?.length) {
     checks.push({ id: 'claude_signed_in', ok: true, detail: `${config.claudeAccounts.length} Claude accounts in config.yaml (their sign-in is not checked)` });
   } else if (isClaudeSignedIn(undefined, botEnv()) === false) {
