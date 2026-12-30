@@ -1,6 +1,6 @@
 /** What has to be in order on this machine before the bot starts. */
 
-import { validateClaudeCli, type ClaudeValidationResult } from '../claude/version-check.js';
+import { CLAUDE_CLI_LATEST_VERIFIED, validateClaudeCli, type ClaudeValidationResult } from '../claude/version-check.js';
 import type { Config, MattermostPlatformConfig, SlackPlatformConfig } from '../config/index.js';
 import { dim, red, yellow } from '../utils/colors.js';
 import { acquireInstanceLock, LOCKED_EXIT_CODE } from '../utils/instance-lock.js';
@@ -22,6 +22,10 @@ export function checkClaudeCli(skipVersionCheck: boolean): ClaudeValidationResul
   }
   if (claudeValidation.status === 'untested') {
     console.error(yellow(`  ⚠️  ${claudeValidation.message}`));
+    console.error('');
+  }
+  if (claudeValidation.securityWarning) {
+    console.error(yellow(`  ⚠️  ${claudeValidation.securityWarning}. Update with: npm install -g @anthropic-ai/claude-code@${CLAUDE_CLI_LATEST_VERIFIED}`));
     console.error('');
   }
   // The bypassed hard exit must not be silent — an unsupported CLI is more

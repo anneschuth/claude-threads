@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, spyOn } from 'bun:test';
 import * as childProcess from 'child_process';
 import {
   classifyClaudeVersion,
+  claudeSecurityWarning,
+  CLAUDE_CLI_LATEST_VERIFIED,
+  CLAUDE_CLI_SECURE_VERSION,
   CLAUDE_CLI_MIN_VERSION,
   CLAUDE_CLI_VERIFIED_RANGE,
   CLAUDE_CLI_SUPPORTED_MAJOR,
@@ -50,6 +53,19 @@ describe('version-check', () => {
     it('classifies unparseable versions as incompatible', () => {
       expect(classifyClaudeVersion('')).toBe('incompatible');
       expect(classifyClaudeVersion('invalid')).toBe('incompatible');
+    });
+  });
+
+  describe('claudeSecurityWarning', () => {
+    it('warns below the first version without high advisories, and not from there on', () => {
+      expect(claudeSecurityWarning('2.1.250')).toContain('2.1.250');
+      expect(claudeSecurityWarning('2.1.250')).toContain(CLAUDE_CLI_SECURE_VERSION);
+      expect(claudeSecurityWarning(CLAUDE_CLI_SECURE_VERSION)).toBeUndefined();
+      expect(claudeSecurityWarning('2.2.0')).toBeUndefined();
+    });
+
+    it('is silent about the version we tell people to install', () => {
+      expect(claudeSecurityWarning(CLAUDE_CLI_LATEST_VERIFIED)).toBeUndefined();
     });
   });
 
