@@ -25,6 +25,11 @@ updates:
         versions: [">=8.0.0"]
       - dependency-name: "hono"
         versions: [">=5.0.0"]
+      # @hono/node-server 2.2 needs Node 22.12, also above our floor. An ignored
+      # version gets no security PR either: if a fix only lands in 2.2 or later,
+      # raise the floor and drop this entry.
+      - dependency-name: "@hono/node-server"
+        versions: [">=2.2.0"]
     groups:
       dev-dependencies:
         dependency-type: "development"
